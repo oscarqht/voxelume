@@ -8,6 +8,7 @@ Open **[Voxelume.html](outputs/Voxelume.html)** directly in a modern WebGL 2 bro
 
 - Drag in a `.schem` or click **Import**. The filename menu can reload or download the sample.
 - In **Orbit**, drag to orbit, right-drag to pan, and scroll to zoom. Touch: drag, two-finger pan, pinch. Use **F** to refit, **+** or **−** to zoom, or click a colored axis for a straight-on view.
+- Choose a solid **Background** independently of lighting. **Soft shadows** adds a seamless shadow beneath the lowest visible blocks. This floor follows the sun and does not affect walking or flying. Reset settings restores off-white.
 - Change time of day, sun angle and exposure. Turning off bloom and shadows can help on slower devices. On small screens, open settings with the sliders icon.
 - **Export PNG** saves the view without the UI, centered in the full canvas. Its resolution follows the viewport and device pixel ratio, capped at about 3.2 megapixels.
 
@@ -24,7 +25,7 @@ Select **Walk** to enter the build at eye level, or **Fly** to pass through wall
 | Rise / descend in Fly | Space or E / Q | Hold Up / Down | Right stick up / down |
 | Reset position | R or circular arrow | Circular arrow | Left grip |
 
-The on-screen coordinates are X / Y / Z in the schematic, not the original world's coordinates. The first-person camera uses a wider field of view and a world-locked sky. On touch devices first-person render resolution is capped at about 1.4 megapixels.
+The on-screen coordinates are X / Y / Z in the schematic, not the original world's coordinates. The first-person camera uses a wider field of view. On touch devices first-person render resolution is capped at about 1.4 megapixels.
 
 ### Using a headset
 

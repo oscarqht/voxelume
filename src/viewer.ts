@@ -6,7 +6,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
-import { sky, surfaces } from './textures.ts'
+import { surfaces } from './textures.ts'
 import { stride, type Batch } from './mesh.ts'
 
 const directions = [
@@ -100,10 +100,18 @@ export function viewer(canvas: HTMLCanvasElement) {
   })
   const rim = new T.DirectionalLight(0xffecc9, 1.25)
   rim.position.set(3, 4, -5)
-  scene.add(model, sun, hemi, rim)
+  // Only shadowed pixels contribute; keep the receiver out of model bounds and physics.
+  const floor = new T.Mesh(
+    new T.PlaneGeometry(),
+    new T.ShadowMaterial({ opacity: 0.36, depthWrite: false }),
+  )
+  floor.rotation.x = -Math.PI / 2
+  floor.receiveShadow = true
+  floor.renderOrder = -1
+  scene.add(model, sun, hemi, rim, floor)
   sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
-  sun.shadow.radius = 2.2
+  sun.shadow.radius = 5
   sun.shadow.bias = -0.00016
   const target = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: 2 })
   const composer = new EffectComposer(renderer, target)
@@ -139,11 +147,8 @@ export function viewer(canvas: HTMLCanvasElement) {
       dirty = false
     }
   })
-  const panoramas: T.Texture[] = []
-  const skies: T.Texture[] = []
   let preset = 0,
     azimuth = 332,
-    background = true,
     view = 0,
     side = 0,
     w = 1,
@@ -158,13 +163,17 @@ export function viewer(canvas: HTMLCanvasElement) {
     model.position.copy(center).multiplyScalar(-scale)
     const unit = scale / orbitScale,
       r = 36 * unit
+    // Allow for the entire projected height even at the lowest sun (Sunset).
+    const reach = size.y / Math.min(...lights.map((light) => light.height))
+    floor.scale.setScalar((Math.max(size.x, size.z) + 2 * reach) * scale + 4 * unit)
+    floor.position.y = -size.y * scale * 0.5 - 0.01 * unit
     Object.assign(sun.shadow.camera, {
       left: -r,
       right: r,
       top: r,
       bottom: -r,
       near: 5 * unit,
-      far: 165 * unit,
+      far: 240 * unit,
     })
     sun.shadow.normalBias = 0.034 * unit
     sun.shadow.camera.updateProjectionMatrix()
@@ -172,15 +181,6 @@ export function viewer(canvas: HTMLCanvasElement) {
   function lighting() {
     const l = lights[preset],
       angle = (azimuth * Math.PI) / 180
-    const texture = (skies[preset] ??= sky(preset))
-    if (!background) scene.background = new T.Color(0x2c323c)
-    else if (controls.enabled) scene.background = texture
-    else {
-      // World-locked sky rather than a flat image attached to the headset.
-      const pano = (panoramas[preset] ??= texture.clone())
-      pano.mapping = T.EquirectangularReflectionMapping
-      scene.background = pano
-    }
     sun.position
       .set(Math.sin(angle), l.height, Math.cos(angle))
       .normalize()
@@ -306,6 +306,10 @@ export function viewer(canvas: HTMLCanvasElement) {
     fit,
     controls,
     explore,
+    background(color: string) {
+      scene.background = new T.Color(color)
+      invalidate()
+    },
     environment(i: number) {
       preset = i
       lighting()
@@ -320,15 +324,12 @@ export function viewer(canvas: HTMLCanvasElement) {
     },
     toggle(id: string, on: boolean) {
       if (id === 'shadows') {
+        floor.visible = on
         sun.castShadow = on
         renderer.shadowMap.needsUpdate = true
       }
       if (id === 'ao') occlusion.value = Number(on)
       if (id === 'bloom') bloom.enabled = on
-      if (id === 'sky') {
-        background = on
-        lighting()
-      }
       invalidate()
     },
   }

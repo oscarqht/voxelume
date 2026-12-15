@@ -21,7 +21,6 @@ import {
   Eclipse,
   Layers,
   Sparkles,
-  Cloud,
   Orbit,
   Hand,
   Minus,
@@ -38,7 +37,7 @@ import {
 } from 'lucide'
 import { MOUSE, TOUCH, Vector3 } from 'three'
 import { viewer } from './viewer.ts'
-import { landscape } from './textures.ts'
+import { lightingPreview } from './textures.ts'
 
 createIcons({
   icons: {
@@ -60,7 +59,6 @@ createIcons({
     Eclipse,
     Layers,
     Sparkles,
-    Cloud,
     Orbit,
     Hand,
     Minus,
@@ -130,7 +128,7 @@ function menu(trigger?: HTMLButtonElement) {
 document.addEventListener('click', (e) => menu(menus.find((el) => el.contains(e.target as Node))))
 const presets = buttons('.presets button')
 presets.forEach((el, i) => {
-  el.prepend(landscape(i, true))
+  el.prepend(lightingPreview(i))
   el.onclick = () => {
     presets.forEach((b, j) => (b.ariaPressed = String(j === i)))
     app.environment(i)
@@ -138,7 +136,12 @@ presets.forEach((el, i) => {
 })
 const settings = [...document.querySelectorAll<HTMLInputElement>('aside input')]
 for (const input of settings) {
+  if (input.type === 'radio') input.style.backgroundColor = input.value
   const update = () => {
+    if (input.type === 'radio') {
+      if (input.checked) app.background(input.value)
+      return
+    }
     if (input.type === 'checkbox') return app.toggle(input.id, input.checked)
     const v = input.valueAsNumber,
       angle = input.id === 'angle'

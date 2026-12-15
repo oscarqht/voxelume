@@ -171,7 +171,7 @@ header > .divider {
 main {
   height: calc(100dvh - var(--bar));
   position: relative;
-  background: linear-gradient(#9acee6, #ffe9d8);
+  background: #f2f2ee;
 }
 #stage {
   display: block;
@@ -362,6 +362,30 @@ input[type='range']::-moz-range-thumb {
   border: none;
   background: var(--mint);
   border-radius: 50%;
+}
+.background {
+  border-top: 1px solid var(--border);
+}
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+}
+.swatches input {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid #ffffff30;
+  outline-offset: 2px;
+}
+.swatches input:hover {
+  outline: 1px solid var(--dim);
+}
+.swatches input:checked {
+  outline: 2px solid var(--mint);
+}
+.swatches input:focus-visible {
+  outline: 2px dashed white;
 }
 .effects {
   border-top: 1px solid var(--border);

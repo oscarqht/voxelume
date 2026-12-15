@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#15181e" />
+    <title>Voxelume · Schematic viewer</title>
+    <link rel="icon" href="./mark.svg" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <header>
+      <strong class="brand"
+        ><img src="./mark.svg" alt="" width="33" height="33" /><span>Voxelume</span></strong
+      >
+      <span class="divider"></span>
+      <div class="dropdown">
+        <button id="file" aria-expanded="false" aria-controls="files">
+          <i data-lucide="file-box"></i><span id="name">Loading…</span><i data-lucide="chevron-down"></i>
+        </button>
+        <div id="files" class="menu surface" hidden>
+          <button id="open"><i data-lucide="folder-open"></i>Open .schem file</button>
+          <button id="demo"><i data-lucide="boxes"></i>Load sample cottage</button>
+          <a href="./Sakura%20Cottage.schem" download="Sakura Cottage.schem"
+            ><i data-lucide="download"></i>Download sample</a
+          >
+        </div>
+      </div>
+      <input hidden type="file" id="picker" accept=".schem" />
+      <div class="actions">
+        <button id="help" title="Controls and file support" aria-label="Help">
+          <i data-lucide="circle-help"></i>
+        </button>
+        <button id="save" aria-label="Export PNG" disabled>
+          <i data-lucide="camera"></i><span>Export PNG</span>
+        </button>
+        <button id="import">
+          <i data-lucide="upload"></i><span>Import<span class="extension"> .schem</span></span>
+        </button>
+      </div>
+    </header>
+    <main>
+      <canvas
+        id="stage"
+        aria-label="Interactive 3D schematic. Drag to orbit, right drag to pan, and scroll to zoom."
+      ></canvas>
+      <div id="camera-row">
+        <div id="views" class="dropdown">
+          <button class="surface" aria-expanded="false" aria-controls="angles">
+            <i data-lucide="box"></i><span id="view">Perspective</span><i data-lucide="chevron-down"></i>
+          </button>
+          <div id="angles" class="menu surface" hidden>
+            <button>Perspective</button><button>Front</button><button>Right</button><button>Top</button
+            ><button>Three-quarter</button>
+          </div>
+        </div>
+        <div class="surface" id="modes" role="group" aria-label="Explore schematic" hidden>
+          <button id="overview" title="Back to orbit (Esc)"><i data-lucide="orbit"></i>Orbit</button>
+          <button id="walk" aria-pressed="false" title="First person · Walk">
+            <i data-lucide="footprints"></i>Walk
+          </button>
+          <button id="fly" aria-pressed="false" title="First person · Fly">
+            <i data-lucide="navigation"></i>Fly
+          </button>
+          <span class="divider"></span>
+          <button id="vr" title="Immersive WebXR" aria-label="Enter VR">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round">
+              <path
+                d="M3 6 Q12 4 21 6 L23 15 Q23 18 20 18 H17 Q16 18 14 15 Q12 12 10 15 Q8 18 7 18 H4 Q1 18 1 15 Z"
+              />
+              <circle cx="7" cy="11.5" r="1.6" />
+              <circle cx="17" cy="11.5" r="1.6" /></svg
+            ><span>VR</span>
+          </button>
+        </div>
+      </div>
+      <div id="pov" hidden>
+        <div id="reticle"></div>
+        <div class="surface" id="guide">
+          <button id="respawn" title="Return to start (R)" aria-label="Return to start">
+            <i data-lucide="rotate-ccw"></i>
+          </button>
+          <span class="desktop"><b>WASD</b> move</span><span class="desktop" id="vertical"></span>
+          <span class="desktop" id="look-tip">Drag to look</span>
+          <button id="lock" class="desktop" title="Lock mouse to look around">
+            <i data-lucide="mouse-pointer-2"></i>Lock mouse
+          </button>
+          <span class="touch">Drag to look</span>
+          <span class="divider"></span><span id="coords" title="Position in blocks · X Y Z"></span>
+          <button id="pov-full" title="Fullscreen" aria-label="Fullscreen">
+            <i data-lucide="maximize"></i>
+          </button>
+        </div>
+        <div id="stick" class="touch" aria-label="Movement joystick"><span></span></div>
+        <div id="lift" class="touch">
+          <button id="up" aria-label="Jump"><i data-lucide="arrow-up"></i><span>Jump</span></button>
+          <button id="down" aria-label="Descend"><i data-lucide="arrow-down"></i>Down</button>
+        </div>
+      </div>
+      <button
+        id="expand"
+        class="surface"
+        aria-label="Show render settings"
+        title="Render settings"
+        hidden
+      >
+        <i data-lucide="sliders-horizontal"></i>
+      </button>
+      <aside class="surface" aria-label="Render settings">
+        <div class="heading">
+          <i data-lucide="sliders-horizontal"></i>
+          <h1>Render settings</h1>
+          <button id="collapse" title="Hide render settings" aria-label="Hide render settings">
+            <i data-lucide="panel-right-close"></i>
+          </button>
+        </div>
+        <section>
+          <h2>Lighting</h2>
+          <div class="presets">
+            <button aria-pressed="true">Daylight</button><button aria-pressed="false">Sunset</button
+            ><button aria-pressed="false">Night</button>
+          </div>
+          <label class="range"
+            ><span><i data-lucide="sun"></i>Sun angle<output for="angle"></output></span
+            ><input id="angle" type="range" min="0" max="360" value="152"
+          /></label>
+          <label class="range"
+            ><span><i data-lucide="sun-medium"></i>Exposure<output for="exposure"></output></span
+            ><input id="exposure" type="range" min="30" max="170" value="100"
+          /></label>
+        </section>
+        <section class="effects">
+          <h2>Effects</h2>
+          <label
+            ><i data-lucide="layers"></i>Soft shadows<input
+              type="checkbox"
+              role="switch"
+              id="shadows"
+              checked
+          /></label>
+          <label
+            ><i data-lucide="eclipse"></i>Ambient occlusion<input
+              type="checkbox"
+              role="switch"
+              id="ao"
+              checked
+          /></label>
+          <label
+            ><i data-lucide="sparkles"></i>Bloom<input type="checkbox" role="switch" id="bloom" checked
+          /></label>
+          <label
+            ><i data-lucide="cloud"></i>Sky background<input
+              type="checkbox"
+              role="switch"
+              id="sky"
+              checked
+          /></label>
+        </section>
+        <button id="reset"><i data-lucide="rotate-ccw"></i>Reset settings</button>
+      </aside>
+      <div class="stats surface" hidden>
+        <i data-lucide="boxes"></i><span id="count"></span><span class="divider"></span
+        ><i data-lucide="scaling"></i><span id="size" title="Width × height × length"></span>
+      </div>
+      <nav class="surface" aria-label="Camera tools">
+        <button id="orbit" aria-pressed="true" title="Orbit"><i data-lucide="orbit"></i></button>
+        <button id="pan" aria-pressed="false" title="Pan"><i data-lucide="hand"></i></button>
+        <span class="divider"></span>
+        <button id="out" title="Zoom out (−)"><i data-lucide="minus"></i></button>
+        <button id="in" title="Zoom in (+)"><i data-lucide="plus"></i></button>
+        <button id="fit" title="Fit view (F)"><i data-lucide="scan"></i></button>
+        <span class="divider"></span>
+        <button id="spin" aria-pressed="false" title="Auto-rotate">
+          <i data-lucide="rotate-3d"></i>
+        </button>
+        <button id="fullscreen" title="Fullscreen"><i data-lucide="maximize"></i></button>
+      </nav>
+      <div id="gizmo" aria-label="Axis views">
+        <button title="Right view">X</button><button title="Top view">Y</button
+        ><button title="Front view">Z</button>
+      </div>
+      <div id="status" class="surface" role="status">Building scene…</div>
+      <div id="drop" hidden><i data-lucide="upload"></i>Drop a .schem file to open</div>
+    </main>
+    <dialog>
+      <div class="heading">
+        <h1>Using Voxelume</h1>
+        <button aria-label="Close help" id="close"><i data-lucide="x"></i></button>
+      </div>
+      <section>
+        <p>Drop a <b>.schem</b> file anywhere or use Import. Your files stay in this browser.</p>
+        <dl>
+          <dt>Orbit</dt>
+          <dd>Drag with one finger or left mouse</dd>
+          <dt>Pan</dt>
+          <dd>Two fingers or right mouse</dd>
+          <dt>Zoom</dt>
+          <dd>Scroll, pinch, or + / −</dd>
+          <dt>Fit view</dt>
+          <dd>F</dd>
+        </dl>
+        <p>
+          <b>Walk &amp; Fly</b> · WASD to move, Shift for speed. Drag or lock the mouse to look; Esc
+          releases it. Space jumps or rises, Q descends. F switches modes, R returns to start. On
+          touchscreens use the stick, drag the scene and hold Up or Down.
+        </p>
+        <p>
+          <b>VR</b> · Move with the left stick, snap-turn with the right. Right trigger toggles flight,
+          right stick up/down changes altitude. Left trigger jumps, left grip returns to start.
+        </p>
+        <p>
+          Sponge v1–3 · Up to 32 MB, 16.7 million positions and 750,000 visible faces. Some block shapes
+          and materials are approximated. Entities and custom resource packs aren't rendered.
+        </p>
+      </section>
+    </dialog>
+    <dialog id="vr-info">
+      <div class="heading">
+        <h1>Explore in VR</h1>
+        <button aria-label="Close VR help" id="close-vr"><i data-lucide="x"></i></button>
+      </div>
+      <section>
+        <p id="vr-status" role="status"></p>
+        <dl>
+          <dt>Left stick</dt>
+          <dd>Move where you look</dd>
+          <dt>Right stick</dt>
+          <dd>Snap turn · up/down to fly</dd>
+          <dt>Right trigger</dt>
+          <dd>Switch Walk / Fly</dd>
+          <dt>Left trigger</dt>
+          <dd>Jump in Walk</dd>
+          <dt>Left grip</dt>
+          <dd>Return to start</dd>
+        </dl>
+        <p>Stay inside your play area. Use your headset's system menu to exit VR.</p>
+        <button id="start-vr" hidden>Enter VR</button>
+      </section>
+    </dialog>
+  </body>
+</html>

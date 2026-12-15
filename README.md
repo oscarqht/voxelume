@@ -1,0 +1,53 @@
+# Voxelume
+
+Open **[Voxelume.html](outputs/Voxelume.html)** directly in a modern WebGL 2 browser, or use the development setup below. No account, upload service or resource pack required. An original [Sakura Cottage](public/Sakura%20Cottage.schem) is loaded through the same parser used for imports.
+
+## Using the viewer
+
+- Drag in a `.schem` or click **Import**. The filename menu can reload or download the sample.
+- In **Orbit**, drag to orbit, right-drag to pan, and scroll to zoom. Touch: drag, two-finger pan, pinch. Use **F** to refit, **+** or **−** to zoom, or click a colored axis for a straight-on view.
+- Change time of day, sun angle and exposure. Turning off bloom and shadows can help on slower devices. On small screens, open settings with the sliders icon.
+- **Export PNG** saves the view without the UI, centered in the full canvas. Its resolution follows the viewport and device pixel ratio, capped at about 3.2 megapixels.
+
+## First-person navigation
+
+Select **Walk** to enter the build at eye level, or **Fly** to pass through walls and floors. Movement uses one block per metre. Walk supports gravity, jumping, sliding against walls, and stepping up stairs and slabs. Falling below the schematic returns you to the start. Switching from Fly to Walk lands on the nearest surface below, or returns to the start if the current location is obstructed or over empty space. **Orbit** returns to your previous overview. A successful import resets the camera to Orbit.
+
+| Action | Laptop | Touch | WebXR controllers |
+| --- | --- | --- | --- |
+| Move | WASD; Shift for speed | Left joystick | Left stick, relative to headset direction |
+| Look | Drag, or Lock mouse; Esc releases | Drag the scene | Turn your head; right stick left/right turns 30° |
+| Switch Walk / Fly | F or toolbar | Toolbar | Right trigger |
+| Jump in Walk | Space | Jump | Left trigger |
+| Rise / descend in Fly | Space or E / Q | Hold Up / Down | Right stick up / down |
+| Reset position | R or circular arrow | Circular arrow | Left grip |
+
+The on-screen coordinates are X / Y / Z in the schematic, not the original world's coordinates. The first-person camera uses a wider field of view and a world-locked sky. On touch devices first-person render resolution is capped at about 1.4 megapixels.
+
+### Using a headset
+
+1. Serve the **contents** of `dist/` at the root of a trusted HTTPS site (or serve just `outputs/Voxelume.html` over HTTPS). A LAN address over plain HTTP is not a secure context. For a tethered headset, a browser on the same computer can use a loopback development server.
+2. Open the site in a WebXR browser that supports immersive VR and floor tracking. Load a `.schem` on that device before entering VR. Imported files stay local to that browser; they are not synced between devices.
+3. Choose **VR → Enter VR** and allow the headset prompt. Starting in Orbit defaults to Walk; otherwise the current first-person mode and position carry over. Use two tracked controllers with thumbsticks. Stay within the headset's physical boundary; virtual collisions do not protect against real obstacles.
+4. End the session from the headset system menu or **Exit VR** on the desktop. The viewer returns to first person. Choose **Orbit** to inspect the whole build again.
+
+VR uses direct stereo rendering and skips screen-space bloom and PNG export. Hand-only locomotion and phone cardboard viewers are not supported. If the browser reports no immersive headset, the VR dialog shows setup guidance instead. Controller layout and graphics performance can vary with headset and scene complexity.
+
+## Development
+
+Use a current Node release with native TypeScript stripping (Node 24+ recommended) and npm. Tested with Node 26.15.0. From this directory:
+
+```sh
+npm ci --include=dev
+npm run dev
+```
+
+`npm run sample` regenerates the demo. `npm test` runs parser, mesh, movement and input tests. `npm run build` checks TypeScript, builds the static site in `dist/` and generates `outputs/Voxelume.html`. `npm run preview` serves the static build. After building, `npm run test:browser` uses Playwright and a locally installed Google Chrome to check the site and offline artifact and write screenshots to `outputs/`. It exercises desktop input, emulated multitouch and a stereo Quest 3 profile via IWER. Emulation is test-only and does not replace physical headset testing.
+
+## How it renders
+
+A browser worker decompresses gzip, zlib or raw big-endian NBT, decodes Sponge v1–3 palettes and VarInts, removes hidden faces and bakes corner occlusion and approximate light spill. Three.js renders grouped meshes with procedural relief, transparent water and glass, directional shadows, emissive highlights, HDR bloom and tone mapping. Rendering pauses when the camera and settings are idle.
+
+This is a stylized real-time renderer, not a path tracer or an exact Minecraft client. It approximates materials and partial-block shapes; unmapped types may appear as generic cubes. It does not import entities, custom resource packs, `.schematic` or `.litematic` files. Limits: 32 MiB input, 96 MiB after decompression, 16,777,216 positions and 750,000 visible quads. Large models depend on available memory. Files are processed locally and not retained after reload.
+
+Third-party runtime notices are included in the offline HTML and the generated site's `THIRD-PARTY.txt`.

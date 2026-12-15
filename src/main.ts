@@ -1,0 +1,302 @@
+import './style.css'
+import { bindExploration } from './inputs.ts'
+import Loader from './load.worker.ts?worker&inline'
+import {
+  Footprints,
+  Navigation,
+  MousePointer2,
+  ArrowUp,
+  ArrowDown,
+  createIcons,
+  Box,
+  Boxes,
+  ChevronDown,
+  Upload,
+  Camera,
+  CircleHelp,
+  SlidersHorizontal,
+  RotateCcw,
+  Sun,
+  SunMedium,
+  Eclipse,
+  Layers,
+  Sparkles,
+  Cloud,
+  Orbit,
+  Hand,
+  Minus,
+  Plus,
+  Scan,
+  Maximize,
+  Rotate3d,
+  X,
+  PanelRightClose,
+  Download,
+  FileBox,
+  FolderOpen,
+  Scaling,
+} from 'lucide'
+import { MOUSE, TOUCH, Vector3 } from 'three'
+import { viewer } from './viewer.ts'
+import { landscape } from './textures.ts'
+
+createIcons({
+  icons: {
+    Footprints,
+    Navigation,
+    MousePointer2,
+    ArrowUp,
+    ArrowDown,
+    Box,
+    Boxes,
+    ChevronDown,
+    Upload,
+    Camera,
+    CircleHelp,
+    SlidersHorizontal,
+    RotateCcw,
+    Sun,
+    SunMedium,
+    Eclipse,
+    Layers,
+    Sparkles,
+    Cloud,
+    Orbit,
+    Hand,
+    Minus,
+    Plus,
+    Scan,
+    Maximize,
+    Rotate3d,
+    X,
+    PanelRightClose,
+    Download,
+    FileBox,
+    FolderOpen,
+    Scaling,
+  },
+})
+const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
+const buttons = (selector: string) => [...document.querySelectorAll<HTMLButtonElement>(selector)]
+const stage = $<HTMLCanvasElement>('#stage'),
+  msg = $('#status'),
+  picker = $<HTMLInputElement>('#picker')
+const info = $<HTMLDialogElement>('dialog')
+$('#help').onclick = () => info.showModal()
+$('#close').onclick = () => info.close()
+let timer: number
+function status(text: string, temporary = false) {
+  clearTimeout(timer)
+  msg.hidden = !text
+  msg.textContent = text
+  if (temporary) timer = window.setTimeout(() => (msg.hidden = true), 5000)
+}
+const app = (() => {
+  try {
+    return viewer(stage)
+  } catch (error) {
+    status('The renderer could not start. Enable WebGL 2 and hardware acceleration, then reload.')
+    throw error
+  }
+})()
+const { controls, explore } = app
+const mobile = matchMedia('(max-width:740px)')
+const panel = $('aside')
+function resize() {
+  app.resize(panel.hidden || mobile.matches ? 0 : panel.offsetWidth + 24)
+}
+function showPanel(show: boolean) {
+  panel.hidden = !show
+  $('#expand').hidden = show
+  resize()
+}
+showPanel(!mobile.matches)
+mobile.onchange = () => showPanel(!mobile.matches && controls.enabled)
+new ResizeObserver(resize).observe(stage)
+$('#expand').onclick = () => showPanel(true)
+$('#collapse').onclick = () => showPanel(false)
+stage.addEventListener('pointerdown', () => {
+  if (mobile.matches && !panel.hidden) showPanel(false)
+})
+
+const menus = buttons('.dropdown>button')
+function menu(trigger?: HTMLButtonElement) {
+  for (const el of menus) {
+    const open = trigger === el && el.ariaExpanded !== 'true'
+    el.ariaExpanded = String(open)
+    $('#' + el.getAttribute('aria-controls')).hidden = !open
+  }
+}
+document.addEventListener('click', (e) => menu(menus.find((el) => el.contains(e.target as Node))))
+const presets = buttons('.presets button')
+presets.forEach((el, i) => {
+  el.prepend(landscape(i, true))
+  el.onclick = () => {
+    presets.forEach((b, j) => (b.ariaPressed = String(j === i)))
+    app.environment(i)
+  }
+})
+const settings = [...document.querySelectorAll<HTMLInputElement>('aside input')]
+for (const input of settings) {
+  const update = () => {
+    if (input.type === 'checkbox') return app.toggle(input.id, input.checked)
+    const v = input.valueAsNumber,
+      angle = input.id === 'angle'
+    input.style.setProperty(
+      '--value',
+      (100 * (v - Number(input.min))) / (Number(input.max) - Number(input.min)) + '%',
+    )
+    $(`output[for=${input.id}]`).textContent = angle ? v + '°' : (v / 100).toFixed(2)
+    if (angle) app.angle(v + 180)
+    else app.exposure(v / 100)
+  }
+  input.oninput = update
+  update()
+}
+$('#reset').onclick = () => {
+  presets[0].click()
+  for (const input of settings) {
+    input.value = input.defaultValue
+    input.checked = input.defaultChecked
+    input.dispatchEvent(new Event('input'))
+  }
+}
+const angles = buttons('#angles button')
+function spin(on: boolean) {
+  controls.autoRotate = on
+  $('#spin').ariaPressed = String(on)
+}
+function view(i: number) {
+  spin(false)
+  $('#view').textContent = angles[i].textContent
+  app.fit(i)
+}
+angles.forEach((el, i) => (el.onclick = () => view(i)))
+const axes = buttons('#gizmo button')
+axes.forEach((el, i) => (el.onclick = () => view([2, 3, 1][i])))
+controls.addEventListener('change', () => {
+  const inverse = controls.object.quaternion.clone().invert()
+  axes.forEach((el, i) => {
+    const p = new Vector3().setComponent(i, 1).applyQuaternion(inverse)
+    const x = 34 * p.x,
+      y = -34 * p.y
+    el.style.setProperty('--x', x + 'px')
+    el.style.setProperty('--y', y + 'px')
+    el.style.setProperty('--angle', Math.atan2(y, x) + 'rad')
+    el.style.setProperty('--length', Math.hypot(x, y) + 'px')
+    el.style.zIndex = String(Math.round(p.z * 10) + 11)
+  })
+})
+function pan(on: boolean) {
+  controls.mouseButtons.LEFT = on ? MOUSE.PAN : MOUSE.ROTATE
+  controls.touches.ONE = on ? TOUCH.PAN : TOUCH.ROTATE
+  $('#pan').ariaPressed = String(on)
+  $('#orbit').ariaPressed = String(!on)
+  stage.style.cursor = on ? 'move' : ''
+}
+$('#orbit').onclick = () => pan(false)
+$('#pan').onclick = () => pan(true)
+$('#in').onclick = () => controls.dollyIn(0.8)
+$('#out').onclick = () => controls.dollyOut(0.8)
+$('#fit').onclick = () => {
+  spin(false)
+  app.fit()
+}
+$('#spin').onclick = () => spin(!controls.autoRotate)
+$('#fullscreen').onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen()
+    else await document.documentElement.requestFullscreen()
+  } catch {
+    status('Fullscreen is unavailable in this browser window.', true)
+  }
+}
+document.addEventListener('keydown', (e) => {
+  if (!controls.enabled || $('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey) return
+  if (e.key === 'Escape') {
+    menu()
+    if (mobile.matches) showPanel(false)
+  }
+  if (e.key.toLowerCase() === 'f') $('#fit').click()
+  if (e.key === '+' || e.key === '=') $('#in').click()
+  if (e.key === '-') $('#out').click()
+})
+
+let restorePanel = false,
+  wasExploring = false
+stage.addEventListener('modechange', () => {
+  const active = explore.mode !== 'orbit'
+  spin(false)
+  if (active && !wasExploring) {
+    restorePanel = !panel.hidden
+    showPanel(false)
+  } else if (!active && wasExploring) showPanel(restorePanel && !mobile.matches)
+  else if (!explore.presenting && active) resize()
+  wasExploring = active
+})
+bindExploration(stage, explore)
+let worker: Worker | undefined,
+  request = 0
+const save = $<HTMLButtonElement>('#save')
+async function load(file?: File) {
+  if (explore.presenting) return
+  const name = file?.name ?? 'Sakura Cottage.schem',
+    current = ++request
+  worker?.terminate()
+  $('#modes').hidden = true
+  function fail(text: string) {
+    if (current !== request) return
+    if (save.disabled) $('#name').textContent = 'No schematic'
+    $('#modes').hidden = save.disabled
+    status(text, !save.disabled)
+  }
+  if (!/\.schem$/i.test(name)) return fail('Please choose a Sponge .schem file.')
+  status('Building scene…')
+  try {
+    const blob = file ?? (await fetch($<HTMLAnchorElement>('#files a').href).then((res) => res.blob()))
+    if (current !== request) return
+    worker = new Loader()
+    worker.onerror = () => fail('Could not process the schematic. Try a smaller .schem file.')
+    worker.onmessage = ({ data }) => {
+      if (current !== request) return
+      worker?.terminate()
+      if (data.error) return fail(data.error)
+      spin(false)
+      app.load(data)
+      $('#view').textContent = 'Perspective'
+      $('#name').textContent = name
+      $('#size').textContent = `${data.width} × ${data.height} × ${data.length}`
+      $('#count').textContent =
+        `${data.count.toLocaleString('en-US')} ${data.count === 1 ? 'block' : 'blocks'}`
+      $('.stats').hidden = false
+      $('#modes').hidden = false
+      save.disabled = false
+      status('')
+    }
+    worker.postMessage(blob)
+  } catch {
+    fail('Unable to open the file. Try importing another schematic.')
+  }
+}
+$('#open').onclick = $('#import').onclick = () => picker.click()
+picker.onchange = () => {
+  const file = picker.files?.[0]
+  if (file) load(file)
+  picker.value = ''
+}
+$('#demo').onclick = () => load()
+save.onclick = () => app.save($('#name').textContent!)
+window.ondragover = (e) => {
+  e.preventDefault()
+  if (e.dataTransfer?.types.includes('Files')) $('#drop').hidden = false
+}
+window.ondragleave = (e) => {
+  if (!e.relatedTarget) $('#drop').hidden = true
+}
+window.ondrop = (e) => {
+  e.preventDefault()
+  $('#drop').hidden = true
+  const file = e.dataTransfer?.files[0]
+  if (file) load(file)
+}
+load()

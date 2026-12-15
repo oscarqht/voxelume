@@ -1,0 +1,188 @@
+import { block } from './blocks.ts'
+import type { Schematic } from './schematic.ts'
+
+export type Mode = 'orbit' | 'walk' | 'fly'
+export type Position = { x: number; y: number; z: number }
+export type World = Schematic & { spawn: Position }
+export type Motion = { right: number; forward: number; lift: number; jump: boolean; fast: boolean }
+const radius = 0.28,
+  height = 1.8,
+  step = 0.51,
+  epsilon = 0.00001
+export const eyes = 1.62
+
+function shapes(palette: string[]) {
+  return palette.map((state, id) => {
+    const name = state.split('[')[0]
+    if (
+      !id ||
+      /^(water|lava|grass|short_grass|tall_grass|fern|wheat|vine|poppy|allium|dandelion|cornflower|peony|sunflower|rose_bush|redstone_wire)$|tulip|daisy|orchid|torch|button|_rail$/.test(
+        name,
+      )
+    )
+      return []
+    return block(state).parts
+  })
+}
+
+// Run once in the worker. Seek an exposed, walkable position near the front
+// of the occupied bounds, preferring paths to tree crowns and railings.
+export function spawnPoint(s: Schematic): Position {
+  const { ids, width: w, length: d, height: h, palette } = s,
+    boxes = shapes(palette)
+  const penalty = palette.map((name) =>
+    /leaves|fence|wall|lantern/.test(name) ? 14 : /dirt_path|gravel/.test(name) ? -3 : 0,
+  )
+  let left = w,
+    right = 0,
+    back = d,
+    front = 0,
+    low = h
+  for (let i = 0; i < ids.length; i++)
+    if (ids[i]) {
+      const x = i % w,
+        z = Math.floor(i / w) % d
+      left = Math.min(left, x)
+      right = Math.max(right, x)
+      back = Math.min(back, z)
+      front = Math.max(front, z)
+      low = Math.min(low, Math.floor(i / (w * d)))
+    }
+  const tx = (left + right + 1) / 2,
+    tz = front + 0.5 - Math.min(3, Math.floor((front - back) * 0.1))
+  let best = Infinity,
+    start = { x: tx, y: low + 1, z: tz }
+  for (let z = back; z <= front; z++)
+    for (let x = left; x <= right; x++) {
+      const dist = Math.hypot(x + 0.5 - tx, z + 0.5 - tz)
+      if (dist - 3 >= best) continue
+      for (let y = h - 1; y >= low; y--) {
+        const id = ids[x + w * (z + y * d)]
+        if (!id || !boxes[id].length) continue
+        let top = 0
+        for (const { hi, lo } of boxes[id])
+          if (
+            lo[0] < 0.5 + radius &&
+            hi[0] > 0.5 - radius &&
+            lo[2] < 0.5 + radius &&
+            hi[2] > 0.5 - radius
+          )
+            top = Math.max(top, hi[1])
+        if (!top) continue
+        const score = dist + penalty[id] + (y - low) * 0.35
+        if (score < best) {
+          best = score
+          start = { x: x + 0.5, y: y + top, z: z + 0.5 }
+        }
+        break
+      }
+    }
+  return start
+}
+
+// Feet and velocity are in schematic coordinates (one block per metre).
+export function player(world: World) {
+  const { width: w, height: h, length: d, ids, spawn } = world,
+    boxes = shapes(world.palette)
+  const pos = { ...spawn }
+  let velocity = 0,
+    grounded = true
+  function reset() {
+    Object.assign(pos, spawn)
+    velocity = 0
+    grounded = true
+  }
+  // Highest intersecting surface, including the two separate halves of stairs.
+  function obstacle(px: number, py: number, pz: number, body = height) {
+    let top = -Infinity
+    for (let y = Math.max(0, Math.floor(py)); y < Math.min(h, py + body); y++)
+      for (let z = Math.max(0, Math.floor(pz - radius)); z < Math.min(d, pz + radius); z++)
+        for (let x = Math.max(0, Math.floor(px - radius)); x < Math.min(w, px + radius); x++) {
+          for (const { lo, hi } of boxes[ids[x + w * (z + y * d)]]) {
+            if (
+              px + radius <= x + lo[0] ||
+              px - radius >= x + hi[0] ||
+              pz + radius <= z + lo[2] ||
+              pz - radius >= z + hi[2]
+            )
+              continue
+            if (py + epsilon < y + hi[1] && py + body - epsilon > y + lo[1])
+              top = Math.max(top, y + hi[1])
+          }
+        }
+    return top
+  }
+  // A water- or plant-only schematic has no solid surface to respawn on.
+  const fallbackFloor = obstacle(spawn.x, spawn.y - 0.01, spawn.z, 0.01) === -Infinity ? spawn.y : -Infinity
+  function horizontal(axis: 'x' | 'z', amount: number) {
+    if (!amount) return
+    const before = pos[axis]
+    pos[axis] += amount
+    const top = obstacle(pos.x, pos.y, pos.z)
+    if (top === -Infinity) return
+    if (grounded && top - pos.y <= step && obstacle(pos.x, top, pos.z) === -Infinity) {
+      pos.y = top
+      return
+    }
+    pos[axis] = before
+  }
+  function walk(dx: number, dz: number) {
+    horizontal('x', dx)
+    horizontal('z', dz)
+  }
+  function land() {
+    velocity = 0
+    if (obstacle(pos.x, pos.y, pos.z) !== -Infinity) {
+      reset()
+      return
+    }
+    // Returning from flight: land immediately instead of falling from altitude.
+    for (let y = Math.min(pos.y, h); y >= 0; y--) {
+      const ground = obstacle(pos.x, y - 1, pos.z, 1)
+      if (ground !== -Infinity) {
+        pos.y = ground
+        grounded = true
+        return
+      }
+    }
+    reset()
+  }
+  function move(input: Motion, yaw: number, dt: number, flying: boolean, vr = false) {
+    const { right, forward, lift, fast, jump } = input
+    const speed = (flying ? (vr ? 3 : 6) : vr ? 1.8 : 4.3) * (fast ? 2 : 1)
+    const distance = (speed * dt) / Math.max(1, Math.hypot(right, forward, flying ? lift : 0))
+    const dx = (right * Math.cos(yaw) - forward * Math.sin(yaw)) * distance
+    const dz = (-right * Math.sin(yaw) - forward * Math.cos(yaw)) * distance
+    if (flying) {
+      pos.x += dx
+      pos.z += dz
+      pos.y += lift * distance
+      velocity = 0
+      grounded = false
+      return
+    }
+    if (jump && grounded) {
+      velocity = 7.4
+      grounded = false
+    }
+    // Substep so even a slow frame cannot tunnel through a thin wall.
+    const steps = Math.max(1, Math.ceil(dt * 120))
+    for (let n = 0; n < steps; n++) {
+      walk(dx / steps, dz / steps)
+      velocity = Math.max(-18, velocity - (20 * dt) / steps)
+      const y = pos.y + (velocity * dt) / steps
+      const top = y < fallbackFloor ? fallbackFloor : obstacle(pos.x, y, pos.z)
+      grounded = top !== -Infinity && velocity < 0
+      if (top === -Infinity) pos.y = y
+      else {
+        if (grounded) pos.y = top
+        velocity = 0
+      }
+      if (pos.y < -2) {
+        reset()
+        break
+      }
+    }
+  }
+  return { pos, reset, land, move, walk }
+}

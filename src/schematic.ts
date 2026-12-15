@@ -1,0 +1,93 @@
+import { read } from 'nbtify'
+
+export interface Schematic {
+  width: number
+  height: number
+  length: number
+  count: number
+  palette: string[]
+  ids: Uint16Array
+}
+
+export const fileLimit = 32 * 1024 * 1024
+async function unpack(file: Blob) {
+  if (file.size > fileLimit) throw Error('Choose a .schem file smaller than 32 MB.')
+  const [header] = new Uint8Array(await file.slice(0, 1).arrayBuffer())
+  if (header === 10) return file.arrayBuffer()
+  const reader = file
+    .stream()
+    .pipeThrough(new DecompressionStream(header === 31 ? 'gzip' : 'deflate'))
+    .getReader()
+  const parts: BlobPart[] = []
+  let size = 0
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.length
+    if (size > fileLimit * 3) {
+      await reader.cancel()
+      throw Error('This schematic exceeds the 96 MB decompressed limit.')
+    }
+    parts.push(value as Uint8Array<ArrayBuffer>)
+  }
+  return new Blob(parts).arrayBuffer()
+}
+
+type Tags = Record<string, unknown>
+export async function decode(file: Blob): Promise<Schematic> {
+  const bytes = await unpack(file)
+  const { data } = await read(bytes, {
+    rootName: true,
+    endian: 'big',
+    compression: null,
+    bedrockLevel: false,
+  })
+  const root = data as Tags
+  const s = (root.Schematic ?? root) as Tags
+  const version = Number(s.Version)
+  if (![1, 2, 3].includes(version)) throw Error('Use a Sponge v1, v2 or v3 .schem file.')
+  const [width, height, length] = [s.Width, s.Height, s.Length].map((n) => Number(n) & 65535)
+  const volume = width * height * length
+  if (!volume || volume > 16_777_216)
+    throw Error('Dimensions must cover 1 to 16,777,216 block positions.')
+  const blocks = (version === 3 ? s.Blocks : s) as Tags
+  const raw = blocks?.Data ?? blocks?.BlockData
+  if (!(raw instanceof Int8Array || raw instanceof Uint8Array) || !blocks.Palette)
+    throw Error('Missing block data or palette.')
+  // Compact sparse palette IDs, reserving zero for all non-rendering states.
+  const index = new Map<number, number>()
+  const palette = ['air']
+  for (const [state, value] of Object.entries(blocks.Palette)) {
+    const key = Number(value)
+    if (!Number.isInteger(key) || key < 0 || index.has(key) || palette.length >= 65536)
+      throw Error('Invalid or oversized block palette.')
+    const name = state.replace(/^minecraft:/, '')
+    index.set(
+      key,
+      /^(air|cave_air|void_air|structure_void|light|barrier)(\[|$)/.test(name)
+        ? 0
+        : palette.push(name) - 1,
+    )
+  }
+  const ids = new Uint16Array(volume)
+  let count = 0,
+    pos = 0
+  for (let i = 0; i < volume; i++) {
+    let id = 0,
+      shift = 0,
+      byte
+    do {
+      if (pos >= raw.length || shift > 28) throw Error('Truncated or invalid block data.')
+      byte = raw[pos++] & 255
+      id += (byte & 127) * 2 ** shift
+      shift += 7
+    } while (byte & 128)
+    const mapped = index.get(id)
+    if (mapped === undefined) throw Error('A block references an unknown palette entry.')
+    ids[i] = mapped
+    if (mapped) count++
+  }
+  if (pos !== raw.length) throw Error('Block data does not match schematic dimensions.')
+  if (!count) throw Error('This schematic has no visible blocks.')
+  return { width, height, length, count, palette, ids }
+}

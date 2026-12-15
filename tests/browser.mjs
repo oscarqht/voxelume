@@ -1,0 +1,127 @@
+import { chromium } from 'playwright'
+import { preview } from 'vite'
+import { write, Int16, Int32 } from 'nbtify'
+import { readFile } from 'node:fs/promises'
+import assert from 'node:assert/strict'
+
+const site = await preview({ preview: { port: 0, host: '127.0.0.1' } })
+const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
+try {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  page.setDefaultTimeout(12000)
+  const errors = []
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text().slice(0, 400))
+  })
+  page.on('pageerror', (err) => errors.push(err.message))
+  const ready = async () => {
+    await page.locator('#save:enabled').waitFor()
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
+    assert.equal(await page.locator('#count').innerText(), '12,425 blocks')
+  }
+  try {
+    await page.goto(site.resolvedUrls.local[0])
+    await ready()
+    const screenshot = await page.screenshot({ path: 'outputs/preview.png' })
+    assert.ok(screenshot.length > 250000)
+    assert.equal(await page.locator('aside').evaluate((a) => a.scrollWidth <= a.clientWidth), true)
+    console.log('Production build: sample and desktop screenshot OK')
+    const network = []
+    page.on('request', (r) => {
+      if (/^https?:/.test(r.url())) network.push(r.url())
+    })
+    await page.goto(new URL('../outputs/Voxelume.html', import.meta.url).href)
+    await ready()
+    const axis = () => page.locator('#gizmo button').first().getAttribute('style')
+    const initial = await axis()
+    await page.mouse.move(500, 410)
+    await page.mouse.down()
+    await page.mouse.move(610, 500)
+    await page.mouse.up()
+    await page.waitForFunction(
+      (s) => document.querySelector('#gizmo button').getAttribute('style') !== s,
+      initial,
+    )
+    for (const selector of [
+      '#pan',
+      '#orbit',
+      '#in',
+      '#out',
+      '#fit',
+      '#views>button',
+      '#angles button:nth-child(2)',
+    ])
+      await page.click(selector)
+    assert.equal(await page.locator('#view').innerText(), 'Front')
+    await page.click('#views>button')
+    await page.click('#angles button:first-child')
+    await page.click('.presets button:nth-child(2)')
+    const [file] = await Promise.all([page.waitForEvent('download'), page.click('#save')])
+    assert.equal(file.suggestedFilename(), 'Sakura Cottage.png')
+    await file.saveAs('outputs/sunset.png')
+    const png = await readFile('outputs/sunset.png')
+    assert.equal(png.readUInt32BE(16), 1440)
+    assert.equal(png.readUInt32BE(20), 832)
+    assert.ok(png.length > 200000)
+    console.log('Offline: orbit, camera presets, zoom controls and sunset PNG export OK')
+    await page.click('.presets button:nth-child(3)')
+    for (const id of ['shadows', 'ao', 'bloom', 'sky']) await page.click('#' + id)
+    await page.fill('#angle', '43')
+    await page.fill('#exposure', '80')
+    await page.click('#reset')
+    assert.equal(await page.locator('input:checked').count(), 4)
+    assert.equal(await page.inputValue('#angle'), '152')
+    const choose = (name, buffer) =>
+      page.setInputFiles('#picker', { name, buffer, mimeType: 'application/octet-stream' })
+    await choose('invalid.schem', Buffer.from('broken'))
+    await page.waitForFunction(() => {
+      const m = document.querySelector('#status')
+      return !m.hidden && !m.innerText.includes('Building')
+    })
+    assert.equal(await page.locator('#count').innerText(), '12,425 blocks')
+    const data = await write(
+      {
+        Width: new Int16(2),
+        Height: new Int16(1),
+        Length: new Int16(1),
+        Version: new Int32(2),
+        Palette: { 'minecraft:gold_block': new Int32(0) },
+        BlockData: Int8Array.of(0, 0),
+      },
+      { rootName: 'Schematic', compression: 'gzip' },
+    )
+    await page.click('#walk')
+    await choose('Gold.schem', Buffer.from(data))
+    await page.getByText('2 blocks', { exact: true }).waitFor()
+    assert.equal(await page.locator('#size').innerText(), '2 × 1 × 1')
+    assert.ok(await page.isVisible('nav'))
+    await page.click('#fly')
+    assert.match(await page.locator('#coords').textContent(), /\/\s*1\.0\s*\//)
+    await page.click('#file')
+    await page.click('#demo')
+    await page.getByText('12,425 blocks', { exact: true }).waitFor()
+    assert.ok(await page.isVisible('nav'))
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.locator('#expand').waitFor()
+    await page.reload()
+    await ready()
+    await page.screenshot({ path: 'outputs/mobile.png' })
+    await page.click('#expand')
+    await page.click('#collapse')
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    assert.deepEqual(network, [])
+    assert.deepEqual(errors, [])
+    console.log(
+      'Lighting controls, invalid file recovery, v2 import, sample reload, mobile layout and zero offline HTTP requests OK',
+    )
+  } catch (e) {
+    console.error(errors, await page.locator('#status').textContent())
+    throw e
+  }
+} finally {
+  await browser.close()
+  await site.close()
+}

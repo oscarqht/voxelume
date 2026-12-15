@@ -8,13 +8,13 @@ Open **[Voxelume.html](outputs/Voxelume.html)** directly in a modern WebGL 2 bro
 
 - Drag in a `.schem` or click **Import**. The filename menu can reload or download the sample.
 - In **Orbit**, drag to orbit, right-drag to pan, and scroll to zoom. Touch: drag, two-finger pan, pinch. Use **F** to refit, **+** or **−** to zoom, or click a colored axis for a straight-on view.
-- Choose a solid **Background** independently of lighting. **Soft shadows** adds a seamless shadow beneath the lowest visible blocks. This floor follows the sun and does not affect walking or flying. Reset settings restores off-white.
+- Choose a solid **Background** independently of lighting. **Soft shadows** adds a seamless shadow beneath the lowest visible blocks. The shadow follows the sun. The floor stays walkable even with shadows off. Reset settings restores off-white.
 - Change time of day, sun angle and exposure. Turning off bloom and shadows can help on slower devices. On small screens, open settings with the sliders icon.
 - **Export PNG** saves the view without the UI, centered in the full canvas. Its resolution follows the viewport and device pixel ratio, capped at about 3.2 megapixels.
 
 ## First-person navigation
 
-Select **Walk** to enter the build at eye level, or **Fly** to pass through walls and floors. Movement uses one block per metre. Walk supports gravity, jumping, sliding against walls, and stepping up stairs and slabs. Falling below the schematic returns you to the start. Switching from Fly to Walk lands on the nearest surface below, or returns to the start if the current location is obstructed or over empty space. **Orbit** returns to your previous overview. A successful import resets the camera to Orbit.
+Select **Walk** to enter the build at eye level, or **Fly** to pass through walls and floors. Movement uses one block per metre. Walk supports gravity, jumping, sliding against walls, and stepping up stairs and slabs. Step off the build to walk and jump on the surrounding floor at the base of the lowest visible blocks. Switching from Fly to Walk lands on the nearest surface below, including the floor, or returns to the start if obstructed. **Orbit** returns to your previous overview. A successful import resets the camera to Orbit.
 
 | Action | Laptop | Touch | WebXR controllers |
 | --- | --- | --- | --- |

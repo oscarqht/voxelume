@@ -64,8 +64,9 @@ export function exploration(renderer: WebGLRenderer, onChange: () => void) {
     onChange()
   }
   function load(world: World, center: Vector3, size: Vector3) {
-    body = player(world)
     origin.set(world.width / 2, world.height / 2, world.length / 2).add(center)
+    // Use the visible base, not file padding or the shadow mesh's render offset.
+    body = player(world, origin.y - size.y / 2)
     initialPitch = Math.max(
       -1.28,
       Math.min(

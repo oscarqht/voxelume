@@ -81,7 +81,7 @@ export function spawnPoint(s: Schematic): Position {
 }
 
 // Feet and velocity are in schematic coordinates (one block per metre).
-export function player(world: World) {
+export function player(world: World, floorY = 0) {
   const { width: w, height: h, length: d, ids, spawn } = world,
     boxes = shapes(world.palette)
   const pos = { ...spawn }
@@ -94,7 +94,7 @@ export function player(world: World) {
   }
   // Highest intersecting surface, including the two separate halves of stairs.
   function obstacle(px: number, py: number, pz: number, body = height) {
-    let top = -Infinity
+    let top = py < floorY ? floorY : -Infinity
     for (let y = Math.max(0, Math.floor(py)); y < Math.min(h, py + body); y++)
       for (let z = Math.max(0, Math.floor(pz - radius)); z < Math.min(d, pz + radius); z++)
         for (let x = Math.max(0, Math.floor(px - radius)); x < Math.min(w, px + radius); x++) {
@@ -112,8 +112,6 @@ export function player(world: World) {
         }
     return top
   }
-  // A water- or plant-only schematic has no solid surface to respawn on.
-  const fallbackFloor = obstacle(spawn.x, spawn.y - 0.01, spawn.z, 0.01) === -Infinity ? spawn.y : -Infinity
   function horizontal(axis: 'x' | 'z', amount: number) {
     if (!amount) return
     const before = pos[axis]
@@ -132,12 +130,13 @@ export function player(world: World) {
   }
   function land() {
     velocity = 0
+    pos.y = Math.max(pos.y, floorY)
     if (obstacle(pos.x, pos.y, pos.z) !== -Infinity) {
       reset()
       return
     }
     // Returning from flight: land immediately instead of falling from altitude.
-    for (let y = Math.min(pos.y, h); y >= 0; y--) {
+    for (let y = Math.min(pos.y, h); y >= floorY; y--) {
       const ground = obstacle(pos.x, y - 1, pos.z, 1)
       if (ground !== -Infinity) {
         pos.y = ground
@@ -145,7 +144,8 @@ export function player(world: World) {
         return
       }
     }
-    reset()
+    pos.y = floorY
+    grounded = true
   }
   function move(input: Motion, yaw: number, dt: number, flying: boolean, vr = false) {
     const { right, forward, lift, fast, jump } = input
@@ -171,16 +171,12 @@ export function player(world: World) {
       walk(dx / steps, dz / steps)
       velocity = Math.max(-18, velocity - (20 * dt) / steps)
       const y = pos.y + (velocity * dt) / steps
-      const top = y < fallbackFloor ? fallbackFloor : obstacle(pos.x, y, pos.z)
+      const top = obstacle(pos.x, y, pos.z)
       grounded = top !== -Infinity && velocity < 0
       if (top === -Infinity) pos.y = y
       else {
         if (grounded) pos.y = top
         velocity = 0
-      }
-      if (pos.y < -2) {
-        reset()
-        break
       }
     }
   }

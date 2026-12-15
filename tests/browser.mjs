@@ -102,8 +102,17 @@ try {
     await page.getByText('2 blocks', { exact: true }).waitFor()
     assert.equal(await page.locator('#size').innerText(), '2 × 1 × 1')
     assert.ok(await page.isVisible('nav'))
+    await page.click('#shadows')
     await page.click('#fly')
     assert.match(await page.locator('#coords').textContent(), /\/\s*1\.0\s*\//)
+    await page.keyboard.press('f')
+    await page.keyboard.down('s')
+    await page.waitForFunction(() => {
+      const [, y, z] = document.querySelector('#coords').textContent.split('/').map(Number)
+      return y === 0 && z > 4
+    })
+    await page.keyboard.up('s')
+    console.log('Walked off imported blocks onto the floor with shadows disabled')
     await page.click('#file')
     await page.click('#demo')
     await page.getByText('12,425 blocks', { exact: true }).waitFor()

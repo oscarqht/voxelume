@@ -1,5 +1,7 @@
 # Voxelume
 
+![Sakura Cottage at sunset, rendered in Voxelume](docs/sunset.png)
+
 Open **[Voxelume.html](outputs/Voxelume.html)** directly in a modern WebGL 2 browser, or use the development setup below. No account, upload service or resource pack required. An original [Sakura Cottage](public/Sakura%20Cottage.schem) is loaded through the same parser used for imports.
 
 ## Using the viewer

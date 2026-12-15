@@ -30,7 +30,8 @@ test('Walk collides with glass; free flight goes through and can land again', ()
   assert.equal(p.pos.y, 1)
   p.pos.x = -50
   p.land()
-  assert.deepEqual(p.pos, w.spawn)
+  assert.equal(p.pos.x, -50)
+  assert.equal(p.pos.y, 0)
 })
 test('Half steps, stairs and head clearance', () => {
   for (const [id, y] of [
@@ -60,8 +61,13 @@ test('Gravity, jumping, respawn and floor selection under plants', () => {
   assert.ok(p.pos.y > 2)
   p.move(rest, 0, 0.6, false)
   assert.equal(p.pos.y, 1)
-  p.pos.x = -2
-  p.move(rest, 0, 1, false)
+  p.move({ ...rest, forward: -1 }, 0, 0.65, false)
+  assert.ok(p.pos.z > w.length + 2)
+  assert.equal(p.pos.y, 0)
+  p.move({ ...rest, jump: true, forward: 1 }, 0, 0.85, false)
+  assert.ok(p.pos.z < w.length)
+  assert.equal(p.pos.y, 1)
+  p.reset()
   assert.deepEqual(p.pos, w.spawn)
 })
 test('Head-relative movement normalizes diagonal speed', () => {
@@ -81,11 +87,25 @@ test('WebXR thumbstick deadzone, handedness, trigger and grip mapping', () => {
   assert.ok(pad.toggle && pad.jump && pad.reset)
 })
 
+test('Walk uses the visible base above empty padding, while flight can pass below it', () => {
+  const w = world()
+  w.ids.fill(0)
+  w.ids.fill(1, 50, 75)
+  const p = player({ ...w, spawn: spawnPoint(w) }, 2)
+  p.move({ ...rest, forward: -1 }, 0, 1, false)
+  assert.equal(p.pos.y, 2)
+  p.move({ ...rest, lift: -1 }, 0, 1, true)
+  assert.ok(p.pos.y < 0)
+  p.land()
+  assert.equal(p.pos.y, 2)
+  assert.ok(p.pos.z > w.length)
+})
+
 test('Water-only builds do not trap the visitor in a respawn loop', () => {
   const w = world()
   w.palette[1] = 'water'
   const p = player({ ...w, spawn: spawnPoint(w) })
   p.move({ ...rest, forward: 1 }, 0, 0.5, false)
-  assert.equal(p.pos.y, 1)
+  assert.equal(p.pos.y, 0)
   assert.ok(p.pos.z < 3)
 })

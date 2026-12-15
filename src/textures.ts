@@ -102,18 +102,18 @@ const palettes = [
   ['#7779ae', '#ffbf82', '#ffddaa', '#b07d81', '#765c77', '#454567', '#fac6b9'],
   ['#101638', '#686697', '#d1e6ff', '#434776', '#303762', '#1c2547', '#827bb3'],
 ]
-export function landscape(mode: number, mini = false) {
+export function lightingPreview(mode: number) {
   const [top, horizon, sun, far, mid, near, mist] = palettes[mode]
-  const w = mini ? 240 : 1728,
-    h = mini ? 150 : 1080,
+  const w = 240,
+    h = 150,
     ctx = canvas(w, h)
   const gradient = ctx.createLinearGradient(0, 0, 0, h * 0.69)
   gradient.addColorStop(0, top)
   gradient.addColorStop(1, horizon)
   ctx.fillStyle = gradient
   ctx.fillRect(0, 0, w, h)
-  const sx = w * (mini ? 0.56 : 0.079),
-    sy = h * (mini ? 0.36 : 0.24)
+  const sx = w * 0.56,
+    sy = h * 0.36
   const glow = ctx.createRadialGradient(sx, sy, 0, sx, sy, w * 0.47)
   glow.addColorStop(0, sun)
   glow.addColorStop(0.34, sun + '80')
@@ -123,7 +123,7 @@ export function landscape(mode: number, mini = false) {
   ctx.fillRect(0, 0, w, h)
   ctx.globalAlpha = 1
   if (mode === 2)
-    for (let i = 0; i < (mini ? 90 : 1200); i++) {
+    for (let i = 0; i < 90; i++) {
       ctx.fillStyle = 'rgba(255,255,255,.65)'
       ctx.fillRect(rand() * w, rand() * h * 0.55, 1, 1)
     }
@@ -131,7 +131,7 @@ export function landscape(mode: number, mini = false) {
   ctx.shadowColor = sun
   ctx.shadowBlur = h * 0.06
   ctx.beginPath()
-  ctx.arc(sx, sy, h * (mini ? 0.087 : 0.031), 0, Math.PI * 2)
+  ctx.arc(sx, sy, h * 0.087, 0, Math.PI * 2)
   ctx.fill()
   ctx.shadowBlur = 0
   // Feathered cloud banks and successively closer, mist-filled ridgelines.
@@ -152,7 +152,7 @@ export function landscape(mode: number, mini = false) {
     const color = [far, far, mid, near, near][layer]
     const ridge = (x: number) =>
       h *
-      ((mini ? 0.44 : 0.53) +
+      (0.44 +
         0.092 * layer +
         0.06 * Math.sin((x * 8) / w + layer * 2.7) +
         0.43 * (terrain((x * 6) / w, 10 + layer * 8) - 0.5))
@@ -178,20 +178,9 @@ export function landscape(mode: number, mini = false) {
     ctx.globalAlpha = 1
     const haze = ctx.createLinearGradient(0, h * (0.4 + layer * 0.09), 0, h * (0.73 + layer * 0.09))
     haze.addColorStop(0, mist + '00')
-    haze.addColorStop(1, mist + (mini ? '33' : 'ac'))
+    haze.addColorStop(1, mist + '33')
     ctx.fillStyle = haze
     ctx.fillRect(0, 0, w, h)
   }
-  if (!mini) {
-    const soft = canvas(w, h)
-    soft.filter = 'blur(3px)'
-    soft.drawImage(ctx.canvas, -6, -6, w + 12, h + 12)
-    return soft.canvas
-  }
   return ctx.canvas
-}
-export function sky(mode: number) {
-  const tex = new CanvasTexture(landscape(mode))
-  tex.colorSpace = SRGBColorSpace
-  return tex
 }

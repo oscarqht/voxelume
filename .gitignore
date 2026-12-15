@@ -6,3 +6,6 @@ dist/
 # Local screenshots and distribution archives
 outputs/*.png
 outputs/*.zip
+.worktrees
+.alpha-bro
+.raft

@@ -1,3 +1,5 @@
+import { markers } from './markers.ts'
+import type { PlacementGuide } from './placement.ts'
 import { exploration } from './explore.ts'
 import type { World } from './movement.ts'
 import * as T from 'three'
@@ -40,7 +42,12 @@ function geometry(vertices: Float32Array) {
   return g
 }
 
-export function viewer(canvas: HTMLCanvasElement) {
+export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
+  const drawMarkers = markers(overlay)
+  let guide: PlacementGuide | undefined
+  let heading = 0,
+    guideTop = 0,
+    guideLeft = 0
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
@@ -144,6 +151,8 @@ export function viewer(canvas: HTMLCanvasElement) {
       renderer.render(scene, explore.camera)
     } else if (dirty) {
       composer.render()
+      if (controls.enabled && guide && !overlay.hidden)
+        drawMarkers(renderer, camera, model, guide, heading)
       dirty = false
     }
   })
@@ -195,37 +204,64 @@ export function viewer(canvas: HTMLCanvasElement) {
     invalidate()
   }
   function offset(exporting = false) {
-    camera.setViewOffset(w, h, exporting ? 0 : side / 2, exporting ? 0 : offsetY, w, h)
+    camera.setViewOffset(w, h, exporting ? 0 : (side - guideLeft) / 2, exporting ? 0 : offsetY, w, h)
     invalidate()
+  }
+  function frame() {
+    if (overlay.hidden) return { x: ((w - side) * 0.89) / h, y: Math.max(0.43, (h - 152) / h) }
+    const bottom = h < 450 ? 48 : w <= 940 ? 135 : 86
+    const top = guideLeft ? 60 : Math.min(guideTop, h * 0.45)
+    return {
+      x: Math.max(100, w - side - guideLeft - 128) / h,
+      y: Math.max(80, h - top - bottom - 90) / h,
+      offset: (bottom - top) / 2,
+    }
   }
   function fit(index = view) {
     view = index
     const forward = new T.Vector3(...directions[index]).normalize()
+    // In perspective, start on the player's side of the selection.
+    const placement = overlay.hidden ? undefined : guide
+    if (index === 0 && placement?.feet) {
+      if (placement.feet.x < 0) forward.x *= -1
+      if (placement.feet.z < 0) forward.z *= -1
+    }
     const right = new T.Vector3().crossVectors(camera.up, forward).normalize()
     const up = new T.Vector3().crossVectors(forward, right)
     const fov = Math.tan((camera.fov * Math.PI) / 360)
-    const sx = (fov * (w - side) * 0.89) / h,
-      sy = fov * Math.max(0.43, (h - 152) / h)
-    // Solve the perspective frustum inequalities against actual exposed vertices,
-    // not the file dimensions (which can include a lot of empty air).
+    const area = frame()
+    const sx = fov * area.x,
+      sy = fov * area.y
+    // Fit exposed vertices in Orbit. Placement needs the full selection, including air,
+    // plus the player, whose feet can be well outside the selection.
     let x0 = Infinity,
       y0 = Infinity,
       x1 = -Infinity,
       y1 = -Infinity,
       zmax = -Infinity
     const p = new T.Vector3()
-    for (const child of model.children) {
-      const pos = (child as T.Mesh).geometry.getAttribute('position')
-      for (let i = 0; i < pos.count; i++) {
-        p.fromBufferAttribute(pos, i).sub(center).multiplyScalar(model.scale.x)
-        const x = p.dot(right),
-          y = p.dot(up),
-          z = p.dot(forward)
-        x0 = Math.min(x0, x - z * sx)
-        x1 = Math.max(x1, x + z * sx)
-        y0 = Math.min(y0, y - z * sy)
-        y1 = Math.max(y1, y + z * sy)
-        zmax = Math.max(zmax, z)
+    function include(point: T.Vector3) {
+      point.sub(center).multiplyScalar(model.scale.x)
+      const x = point.dot(right),
+        y = point.dot(up),
+        z = point.dot(forward)
+      x0 = Math.min(x0, x - z * sx)
+      x1 = Math.max(x1, x + z * sx)
+      y0 = Math.min(y0, y - z * sy)
+      y1 = Math.max(y1, y + z * sy)
+      zmax = Math.max(zmax, z)
+    }
+    if (placement) {
+      for (const corner of placement.corners) include(p.copy(corner))
+      if (placement.feet) {
+        for (const x of [-0.5, 0.5])
+          for (const z of [-0.5, 0.5])
+            for (const y of [0, 1.8]) include(new T.Vector3(x, y, z).add(placement.feet))
+      }
+    } else {
+      for (const child of model.children) {
+        const pos = (child as T.Mesh).geometry.getAttribute('position')
+        for (let i = 0; i < pos.count; i++) include(p.fromBufferAttribute(pos, i))
       }
     }
     if (!isFinite(x0)) return
@@ -236,18 +272,25 @@ export function viewer(canvas: HTMLCanvasElement) {
     controls.target.copy(right.multiplyScalar((x1 + x0) / 2)).addScaledVector(up, (y1 + y0) / 2)
     camera.position.copy(controls.target).addScaledVector(forward, distance)
     controls.maxDistance = Math.max(distance * 6, 250)
+    camera.far = Math.max(5000, controls.maxDistance * 2)
+    camera.updateProjectionMatrix()
     controls.update()
     invalidate()
   }
-  function resize(reserved: number) {
+  function resize(reserved: number, placementTop: number, placementRight: number) {
     if (explore.presenting || !canvas.clientWidth || !canvas.clientHeight) return
-    const prev = Math.min(((w - side) * 0.89) / h, Math.max(0.43, (h - 152) / h))
+    const previous = frame()
+    const prev = Math.min(previous.x, previous.y)
+    guideTop = placementTop
+    overlay.hidden = !guideTop
     w = canvas.clientWidth
     h = canvas.clientHeight
     explore.camera.aspect = w / h
     explore.camera.updateProjectionMatrix()
     side = reserved
-    offsetY = w < 740 ? 12 : 17
+    guideLeft = !overlay.hidden && h < 490 && w - side - placementRight > 195 ? placementRight : 0
+    const area = frame()
+    offsetY = area.offset ?? (w < 740 ? 12 : 17)
     const pixels = !controls.enabled && matchMedia('(any-pointer: coarse)').matches ? 1400000 : 3200000
     const ratio = Math.min(window.devicePixelRatio, 2, Math.sqrt(pixels / (w * h)))
     renderer.setPixelRatio(ratio)
@@ -255,13 +298,14 @@ export function viewer(canvas: HTMLCanvasElement) {
     composer.setSize(Math.floor(w * ratio), Math.floor(h * ratio))
     offset()
     if (prev > 0 && model.children.length) {
-      const k = prev / Math.min(((w - side) * 0.89) / h, Math.max(0.43, (h - 152) / h))
+      const k = prev / Math.min(area.x, area.y)
       camera.position.sub(controls.target).multiplyScalar(k).add(controls.target)
       controls.update()
     }
   }
-  function load(world: World & { batches: Batch[] }) {
+  function load(world: World & { batches: Batch[] }, placement: PlacementGuide) {
     explore.setMode('orbit')
+    guide = placement
     const { batches } = world
     for (const m of model.children) (m as T.Mesh).geometry.dispose()
     model.clear()
@@ -306,6 +350,10 @@ export function viewer(canvas: HTMLCanvasElement) {
     fit,
     controls,
     explore,
+    face(index: number) {
+      heading = index
+      invalidate()
+    },
     background(color: string) {
       scene.background = new T.Color(color)
       invalidate()

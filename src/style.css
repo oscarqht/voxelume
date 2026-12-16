@@ -515,12 +515,15 @@ nav .divider {
   z-index: -1;
   pointer-events: none;
 }
+#ranges > span:nth-child(1),
 #gizmo button:nth-child(1) {
   --axis: #ff8482;
 }
+#ranges > span:nth-child(2),
 #gizmo button:nth-child(2) {
   --axis: #91f0af;
 }
+#ranges > span:nth-child(3),
 #gizmo button:nth-child(3) {
   --axis: #83bdff;
 }
@@ -943,5 +946,102 @@ body:not(.exploring) #overview,
   }
   #guide .touch {
     display: none;
+  }
+}
+
+/* WorldEdit placement overlay */
+#measurements {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.exploring :is(#placement, #placement-info, #measurements) {
+  display: none;
+}
+#placement {
+  border-radius: 10px;
+  height: 39px;
+  padding: 0 13px;
+  font-size: 12.5px;
+}
+#placement[aria-pressed='true'] {
+  color: var(--mint);
+  border-color: var(--mint);
+}
+#placement-info {
+  position: absolute;
+  top: calc(var(--gap) + 48px);
+  left: var(--gap);
+  width: min(352px, 100% - 2 * var(--gap));
+  padding: 11px 14px;
+  font-size: 12px;
+  border-radius: 11px;
+  font-variant-numeric: tabular-nums;
+  max-height: calc(100% - 155px);
+  overflow: auto;
+}
+#placement-info > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#placement-info p {
+  color: var(--dim);
+  margin: 4px 0 0;
+}
+#placement-info #range-title {
+  border-top: 1px solid var(--border);
+  margin: 9px 0 6px;
+  padding-top: 8px;
+}
+#placement-info #relative:not(:empty) {
+  margin-top: 8px;
+  color: var(--mint);
+}
+#placement-info #placement-warning {
+  margin-top: 8px;
+  color: #ffcb85;
+}
+#facing {
+  font: inherit;
+  color: var(--mint);
+  background: #263039;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px;
+  cursor: pointer;
+}
+#ranges > span {
+  display: grid;
+  gap: 3px;
+}
+#ranges b {
+  color: var(--axis);
+}
+@media (max-width: 890px) {
+  #placement {
+    position: absolute;
+    top: calc(100% + 7px);
+    left: 0;
+    height: 34px;
+  }
+  #placement-info {
+    top: calc(var(--gap) + 86px);
+    font-size: 11px;
+    padding: 9px 11px;
+  }
+  #placement-info:not([hidden]) ~ #gizmo {
+    display: none;
+  }
+}
+@media (max-height: 550px) and (min-width: 540px) {
+  #placement-info {
+    width: 238px;
+    font-size: 11px;
+    padding: 9px 11px;
   }
 }

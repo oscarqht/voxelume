@@ -1,10 +1,13 @@
-import { read } from 'nbtify'
+import { Int32, read } from 'nbtify'
 
 export interface Schematic {
   width: number
   height: number
   length: number
   count: number
+  // Minimum selection block relative to the default WorldEdit paste position.
+  pasteOffset: [number, number, number] | null
+  defaultOffset: boolean
   palette: string[]
   ids: Uint16Array
 }
@@ -34,6 +37,22 @@ async function unpack(file: Blob) {
 }
 
 type Tags = Record<string, unknown>
+// WorldEdit reads v2 via its v1 reader. In those formats Offset is the old
+// world minimum, NOT a paste delta. In v3 the absolute Origin cancels out.
+function placement(s: Tags, version: number): Pick<Schematic, 'pasteOffset' | 'defaultOffset'> {
+  const metadata = s.Metadata as Tags | undefined
+  const legacy = ['WEOffsetX', 'WEOffsetY', 'WEOffsetZ'].map((key) => metadata?.[key])
+  if (version === 3 ? s.Offset === undefined : legacy.every((v) => v === undefined))
+    return { pasteOffset: [0, 0, 0], defaultOffset: true }
+
+  const values = version === 3
+    ? s.Offset instanceof Int32Array && s.Offset
+    : legacy.every((v) => v instanceof Int32) && legacy.map(Number)
+  if (!values || values.length !== 3)
+    return { pasteOffset: null, defaultOffset: false }
+  return { pasteOffset: [values[0], values[1], values[2]], defaultOffset: false }
+}
+
 export async function decode(file: Blob): Promise<Schematic> {
   const bytes = await unpack(file)
   const { data } = await read(bytes, {
@@ -89,5 +108,5 @@ export async function decode(file: Blob): Promise<Schematic> {
   }
   if (pos !== raw.length) throw Error('Block data does not match schematic dimensions.')
   if (!count) throw Error('This schematic has no visible blocks.')
-  return { width, height, length, count, palette, ids }
+  return { width, height, length, count, palette, ids, ...placement(s, version) }
 }

@@ -3,11 +3,13 @@ import assert from 'node:assert/strict'
 import { openAsBlob } from 'node:fs'
 import { write, Int16, Int32 } from 'nbtify'
 import { decode } from '../src/schematic.ts'
+import { placementGuide, relativeBounds } from '../src/placement.ts'
 import { mesh, stride } from '../src/mesh.ts'
 
-async function sample(version, compression, bytes = [5, 129, 1, 129, 1], width = 3) {
+async function sample(version, compression, bytes = [5, 129, 1, 129, 1], width = 3, tags = {}) {
   const Palette = { 'minecraft:air': new Int32(5), 'minecraft:oak_planks': new Int32(129) }
   const size = {
+    ...tags,
     Width: new Int16(width),
     Height: new Int16(1),
     Length: new Int16(1),
@@ -54,4 +56,51 @@ test('Sakura Cottage has solids, glass, water, lights, occlusion and spill', asy
   const solid = batches[0].vertices
   assert.ok(solid.some((v, i) => i % stride === 11 && v < 1))
   assert.ok(solid.some((v, i) => i % stride === 12 && v > 0))
+})
+
+for (const version of [1, 2, 3]) {
+  test(`WorldEdit v${version}: player is at clipboard origin, independent of source coordinates`, async () => {
+    const Metadata = {
+      WEOffsetX: new Int32(-5), WEOffsetY: new Int32(-2), WEOffsetZ: new Int32(3),
+      WorldEdit: { Origin: Int32Array.of(920, 64, -1240) },
+    }
+    const Offset = version === 3 ? Int32Array.of(4, 6, -8) : Int32Array.of(915, 62, -1237)
+    const s = await decode(await sample(version, null, undefined, 3, { Metadata, Offset }))
+    const guide = placementGuide(s)
+    assert.equal(s.defaultOffset, false)
+    assert.deepEqual(s.pasteOffset, version === 3 ? [4, 6, -8] : [-5, -2, 3])
+    assert.deepEqual(guide.feet.toArray(), version === 3 ? [-5, -6.5, 8] : [4, 1.5, -3])
+    // The first X cell is air. It still contributes to the paste bounds.
+    assert.deepEqual(guide.corners[0].toArray(), [-1.5, -0.5, -0.5])
+    assert.deepEqual(guide.corners[7].toArray(), [1.5, 0.5, 0.5])
+    assert.deepEqual(guide.ranges[0], version === 3 ? [4, 6] : [-5, -3])
+  })
+}
+
+test('Missing offsets use the WorldEdit corner default; corrupt ones do not invent an origin', async () => {
+  const s = await decode(await sample(2, null, undefined, 3, { Offset: Int32Array.of(80, 95, -112) }))
+  assert.equal(s.defaultOffset, true)
+  assert.deepEqual(placementGuide(s).feet.toArray(), [-1, -0.5, 0])
+  for (const [v, tags] of [[2, { Metadata: { WEOffsetX: new Int32(3) } }], [3, { Offset: Int32Array.of(3) }]]) {
+    const guide = placementGuide(await decode(await sample(v, null, undefined, 3, tags)))
+    assert.equal(guide.feet, undefined)
+    assert.match(guide.warning, /unavailable/)
+  }
+})
+
+test('An occupied head block warns without moving the reference player', async () => {
+  const guide = placementGuide(await decode(await sample(3, null, undefined, 3, {
+    Offset: Int32Array.of(-1, 1, 0),
+  })))
+  assert.deepEqual(guide.feet.toArray(), [0, -1.5, 0])
+  assert.match(guide.warning, /overlaps/)
+})
+
+test('Facing only changes the way fixed world offsets are described', () => {
+  const ranges = [[-3, 5], [-1, 12], [-10, -4]]
+  assert.equal(relativeBounds(ranges, 0), '4–10 ahead · 3 left to 5 right')
+  assert.equal(relativeBounds(ranges, 1), '3 behind to 5 ahead · 4–10 left')
+  assert.equal(relativeBounds(ranges, 2), '4–10 behind · 5 left to 3 right')
+  assert.equal(relativeBounds(ranges, 3), '5 behind to 3 ahead · 4–10 right')
+  assert.deepEqual(ranges, [[-3, 5], [-1, 12], [-10, -4]])
 })

@@ -28,3 +28,35 @@ test('incomplete, failed and oversized responses cannot produce a plan', async (
     await assert.rejects(readPlan(bytes(start + end), () => {}))
   await assert.rejects(Array.fromAsync(lines(bytes('123'), 2)), /too large/)
 })
+
+test('provider framing can exceed 4 MiB without losing a small plan', async () => {
+  const plan = '{"size":[1,1,1],"ops":[["fill","stone",0,0,0,0,0,0]]}'
+  const frame = `data: ${JSON.stringify({ id: 'a'.repeat(64), object: 'chat.completion.chunk',
+    choices: [{ index: 0, delta: { reasoning_content: 'token' }, finish_reason: null }] })}\n\n`
+  const batch = Buffer.from(frame.repeat(256))
+  async function* stream() {
+    for (let n = 0; n < 4 * 1024 * 1024; n += batch.length) yield batch
+    yield Buffer.from(event({ content: plan }) + 'data: [DONE]\n\n')
+  }
+  assert.equal(await readPlan(stream(), () => {}), plan)
+})
+
+test('stop includes the last delta and does not wait for transport shutdown', async () => {
+  async function* stream() {
+    yield Buffer.from('data: {"choices":[{"delta":{"content":"final"},"finish_reason":"stop"}]}\n\n')
+    throw Error('socket reset after completion')
+  }
+  assert.equal(await readPlan(stream(), () => {}), 'final')
+})
+
+test('DONE cannot turn a filtered response into a successful plan', async () => {
+  const stream = event({ content: '{}' }) + 'data: {"choices":[{"finish_reason":"content_filter"}]}\n\ndata: [DONE]\n'
+  await assert.rejects(readPlan(bytes(stream), () => {}), /filter/)
+})
+
+test('the plan budget still applies to UTF-8 bytes, not character count', async () => {
+  async function* stream() {
+    yield Buffer.from(event({ content: '屋'.repeat(1_400_000) }) + 'data: [DONE]\n')
+  }
+  await assert.rejects(readPlan(stream(), () => {}), /Plan too large/)
+})

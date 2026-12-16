@@ -55,9 +55,11 @@ let response = initial
 try {
   let catalogCalls = 0
   let failCatalog = false
+  let networkFailure = false
   await page.route('https://vision.example/v1/models', async (route) => {
     assert.equal(route.request().headers().authorization, 'Bearer test-only')
     catalogCalls++
+    if (networkFailure) return route.abort('failed')
     const data = [
       'gpt-4o-mini',
       'gpt-5.2-mini',
@@ -176,6 +178,11 @@ try {
   assert.equal(await page.locator('aside').evaluate((a) => a.scrollWidth <= a.clientWidth), true)
   await page.click('#provider summary')
   assert.ok(catalogCalls >= 2)
+  networkFailure = true
+  await page.click('#refresh-models')
+  await page.getByText(/No readable response from vision.example/).waitFor()
+  assert.equal(await page.inputValue('#model-choice'), 'gpt-5.4-mini')
+  networkFailure = false
   failCatalog = true
   await page.click('#refresh-models')
   await page.getByText(/Models request failed/).waitFor()

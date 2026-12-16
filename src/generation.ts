@@ -156,7 +156,7 @@ export function providerURL(endpoint: string, resource: 'chat/completions' | 'mo
   )
     throw Error('Use an HTTPS endpoint or a local HTTP server.')
   url.pathname = url.pathname.replace(/\/+$/, '') || '/v1'
-  url.pathname = url.pathname.replace(/\/chat\/completions$/, '') + '/' + resource
+  url.pathname = url.pathname.replace(/\/(?:chat\/completions|models)$/, '') + '/' + resource
   return url.href
 }
 

@@ -54,15 +54,34 @@ export async function fetchModels(endpoint: string, key: string, signal: AbortSi
   const response = await fetch(url, {
     headers: key ? { Authorization: `Bearer ${key}` } : {},
     credentials: 'omit',
-    redirect: 'error',
+    redirect: 'manual',
     cache: 'no-store',
     signal,
   }).catch(() => {
-    throw Error('Cannot load models. Check the endpoint and CORS.')
+    signal.throwIfAborted()
+    if (globalThis.navigator?.onLine === false)
+      throw Error('Browser is offline. Reconnect and refresh models.')
+    const origin = globalThis.location?.origin
+    const hint =
+      origin === 'null'
+        ? 'Open Voxelume from a web server instead of a local file or sandboxed preview.'
+        : `Check the API base URL, network and whether the provider allows requests from ${origin || 'this origin'} with the Authorization header.`
+    throw Error(`No readable response from ${new URL(url).host} for model discovery. ${hint}`)
   })
-  if (!response.ok)
-    throw Error(`Models request failed (${response.status}). Check the API key and endpoint.`)
+  if (response.type === 'opaqueredirect')
+    throw Error(
+      'The models endpoint redirected. Enter the final API base URL, not a login or dashboard URL.',
+    )
+  if (!response.ok) {
+    const hint =
+      response.status === 404 || response.status === 405
+        ? 'Check the API version path. This provider may not offer GET /models.'
+        : 'Check the API key and endpoint.'
+    throw Error(`Models request failed (${response.status}). ${hint}`)
+  }
   const body = await response.json().catch(() => null)
+  signal.throwIfAborted()
+  if (!body) throw Error('Expected JSON from /models. Check the API base URL.')
   const ids = latestModels(body?.data ?? body)
   if (!ids.length) throw Error('No compatible models listed.')
   return ids

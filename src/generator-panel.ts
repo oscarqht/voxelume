@@ -86,13 +86,11 @@ export function bindGenerator(
     const { endpoint, key } = settings()
     catalogRequest = new AbortController()
     const { signal } = catalogRequest
+    let timeout: AbortSignal | undefined
     catalogStatus.textContent = 'Loading models…'
     try {
-      const ids = await fetchModels(
-        endpoint,
-        key,
-        AbortSignal.any([signal, AbortSignal.timeout(15000)]),
-      )
+      timeout = AbortSignal.timeout(15000)
+      const ids = await fetchModels(endpoint, key, AbortSignal.any([signal, timeout]))
       if (signal.aborted) return
       const selected = settings().model
       setModels(ids, selected || ids[0])
@@ -101,8 +99,13 @@ export function bindGenerator(
         ? 'Latest variants listed. Check vision support with your provider.'
         : 'Saved ID kept as custom. Choose a listed model to switch.'
     } catch (error) {
-      if (!signal.aborted)
-        catalogStatus.textContent = `${error instanceof Error ? error.message : 'Models unavailable.'} You can enter a custom ID.`
+      if (signal.aborted) return
+      const reason = timeout?.aborted
+        ? 'Model discovery timed out after 15 seconds. Try Refresh models.'
+        : error instanceof Error
+          ? error.message
+          : 'Models unavailable.'
+      catalogStatus.textContent = `${reason} You can enter a custom ID.`
     }
   }
   el('refresh-models').onclick = refreshModels

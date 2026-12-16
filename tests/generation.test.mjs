@@ -48,6 +48,14 @@ test('model discovery uses the same provider root and URL validation', () => {
     providerURL('https://example.org/custom/v1/chat/completions/?x=1', 'models'),
     'https://example.org/custom/v1/models?x=1',
   )
+  assert.equal(
+    providerURL('https://example.org/v1/models/', 'models'),
+    'https://example.org/v1/models',
+  )
+  assert.equal(
+    providerURL('https://example.org/v1/models', 'chat/completions'),
+    'https://example.org/v1/chat/completions',
+  )
   assert.equal(providerURL('https://example.org', 'models'), 'https://example.org/v1/models')
   assert.throws(() => providerURL('http://example.org', 'models'))
 })

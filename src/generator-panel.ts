@@ -95,15 +95,12 @@ export function bindGenerator(
       lock(false)
     }
   }
-  function setDownload(file?: File) {
-    // A chat reset or refinement must not invalidate an in-flight browser download.
-    const oldURL = link.getAttribute('href')
-    if (oldURL) window.setTimeout(() => URL.revokeObjectURL(oldURL), 60_000)
+  function setDownload(file?: File, url = '') {
     link.removeAttribute('href')
     download.hidden = !file
     download.onclick = null
     if (!file) return
-    link.href = URL.createObjectURL(file.slice(0, file.size, 'application/octet-stream'))
+    link.href = url
     download.onclick = async () => {
       const picker = (window as Window & {
         showSaveFilePicker?: (options: { suggestedName: string }) => Promise<FileSystemFileHandle>
@@ -222,11 +219,20 @@ export function bindGenerator(
         }).finally(() => wait.replaceChildren())
       })
       signal.throwIfAborted()
+      // Prepare a self-contained download before the click. WebKit can leave blob:
+      // downloads pending after receiving every byte. Keep the schematic local.
+      const url = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(reader.result as string)
+        reader.onerror = () => reject(Error('Could not prepare the schematic download.'))
+        reader.readAsDataURL(next.file.slice(0, next.file.size, 'application/octet-stream'))
+      })
+      signal.throwIfAborted()
       stage.textContent = 'Rendering 3D preview'
       detail.textContent = `${next.plan.size.join(' × ')} blocks · ${next.plan.ops.length} operations`
       await preview(next.file, signal)
       // Commit the conversation only once the viewer has accepted the file.
-      setDownload(next.file)
+      setDownload(next.file, url)
       plan = next.plan
       turns.push({ text, images, reply: next.reply })
       const user = document.createElement('p'),

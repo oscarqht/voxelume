@@ -39,3 +39,60 @@ test('base and full completion URL validation', () => {
   )
   assert.throws(() => url('http://example.org'))
 })
+
+import { latestModels } from '../src/models.ts'
+import { providerURL } from '../src/generation.ts'
+
+test('model discovery uses the same provider root and URL validation', () => {
+  assert.equal(
+    providerURL('https://example.org/custom/v1/chat/completions/?x=1', 'models'),
+    'https://example.org/custom/v1/models?x=1',
+  )
+  assert.equal(providerURL('https://example.org', 'models'), 'https://example.org/v1/models')
+  assert.throws(() => providerURL('http://example.org', 'models'))
+})
+test('latest versions by variant, namespace and snapshot date, not lexical order', () => {
+  const ids = [
+    'gpt-4o',
+    'gpt-5.10',
+    'gpt-5.9',
+    'gpt-5.10-2026-01-01',
+    'gpt-4o-mini',
+    'gpt-5.2-mini',
+    'gpt-5-nano',
+    'org/gpt-5.1',
+    'claude-3-5-sonnet-20240101',
+    'claude-sonnet-4-6',
+    'gemini-2.5-pro',
+    'gemini-3-pro',
+    'vision-2024-05-01',
+    'vision-2025-02-01',
+    'vision-2025-02-01',
+    'text-embedding-3-large',
+    'gpt-image-1',
+    'whisper-1',
+  ]
+  const expected = [
+    'gpt-5.10',
+    'gpt-5.2-mini',
+    'gpt-5-nano',
+    'org/gpt-5.1',
+    'claude-sonnet-4-6',
+    'gemini-3-pro',
+    'vision-2025-02-01',
+  ]
+  assert.deepEqual(latestModels(ids.map((id) => ({ id }))).sort(), expected.sort())
+})
+test('respect modality metadata and ignore malformed records', () => {
+  assert.deepEqual(
+    latestModels([
+      null,
+      {},
+      { id: 'text', architecture: { input_modalities: ['text'] } },
+      { id: 'render', output_modalities: ['image'] },
+      { id: 'disabled', capabilities: { vision: false } },
+      { id: 'custom', input_modalities: ['text', 'image'] },
+    ]),
+    ['custom'],
+  )
+})

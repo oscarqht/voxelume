@@ -53,6 +53,20 @@ const shot = (name) => page.screenshot({ path: `outputs/ai-${name}.png` })
 const requests = []
 let response = initial
 try {
+  let catalogCalls = 0
+  let failCatalog = false
+  await page.route('https://vision.example/v1/models', async (route) => {
+    assert.equal(route.request().headers().authorization, 'Bearer test-only')
+    catalogCalls++
+    const data = [
+      'gpt-4o-mini',
+      'gpt-5.2-mini',
+      'gpt-5.4-mini',
+      'gpt-5.4',
+      'text-embedding-3-small',
+    ].map((id) => ({ id }))
+    await route.fulfill(failCatalog ? { status: 401 } : { json: { data } })
+  })
   await page.route('https://vision.example/v1/chat/completions', async (route) => {
     const req = route.request()
     requests.push({ body: req.postDataJSON(), auth: req.headers().authorization })
@@ -74,10 +88,15 @@ try {
   const second = await image()
   await page.click('#ai-toggle')
   await page.fill('#endpoint', 'https://vision.example/v1')
+  assert.equal(catalogCalls, 0)
+  await page.fill('#api-key', 'test-only')
+  await page.waitForSelector('#model-choice option[value="gpt-5.4"]', { state: 'attached' })
+  assert.equal(await page.inputValue('#model-choice'), 'gpt-5.4')
+  assert.equal(await page.locator('#model-choice option').count(), 3)
+  await shot('discovery')
   await page.selectOption('#model-choice', '')
   await page.fill('#model', 'mock-vision')
   await page.selectOption('#effort', 'high')
-  await page.fill('#api-key', 'test-only')
   assert.equal(await page.getAttribute('#api-key', 'type'), 'password')
   await shot('settings')
   await pause(850)
@@ -103,7 +122,7 @@ try {
   assert.equal(requests[0].body.messages[1].content.length, 3)
   assert.equal(requests[0].body.reasoning_effort, 'high')
   await page.click('#provider summary')
-  await page.selectOption('#model-choice', 'gpt-4o-mini')
+  await page.selectOption('#model-choice', 'gpt-5.4-mini')
   await page.selectOption('#effort', '')
   await page.click('#provider summary')
   response = patch
@@ -115,7 +134,7 @@ try {
   await page.waitForSelector('#history p:nth-child(4)')
   await pause(1300)
   await shot('refined')
-  assert.equal(requests[1].body.model, 'gpt-4o-mini')
+  assert.equal(requests[1].body.model, 'gpt-5.4-mini')
   assert.ok(!('reasoning_effort' in requests[1].body))
   const messages = requests[1].body.messages
   assert.deepEqual(messages[1], requests[0].body.messages[1])
@@ -156,8 +175,16 @@ try {
   await shot('mobile')
   assert.equal(await page.locator('aside').evaluate((a) => a.scrollWidth <= a.clientWidth), true)
   await page.click('#provider summary')
+  assert.ok(catalogCalls >= 2)
+  failCatalog = true
+  await page.click('#refresh-models')
+  await page.getByText(/Models request failed/).waitFor()
+  assert.equal(await page.inputValue('#model-choice'), 'gpt-5.4-mini')
+  await page.fill('#endpoint', 'https://other.example/v1')
+  assert.equal(await page.inputValue('#api-key'), '')
+  assert.equal(await page.locator('#model-choice option').count(), 1)
   await page.click('#forget')
-  assert.equal(await page.inputValue('#model-choice'), 'gpt-4o')
+  assert.equal(await page.inputValue('#model-choice'), '')
   assert.equal(await page.inputValue('#effort'), '')
   assert.equal(await page.evaluate(() => localStorage.getItem('voxelume.provider')), null)
   console.log(

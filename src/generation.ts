@@ -141,6 +141,10 @@ export async function compile(raw: unknown, previous?: Plan) {
 
 export function completionURL({ endpoint, model }: Provider) {
   if (!model.trim()) throw Error('Enter a vision model identifier in provider settings.')
+  return providerURL(endpoint, 'chat/completions')
+}
+
+export function providerURL(endpoint: string, resource: 'chat/completions' | 'models') {
   const url = URL.parse(endpoint)
   if (
     !url ||
@@ -152,7 +156,7 @@ export function completionURL({ endpoint, model }: Provider) {
   )
     throw Error('Use an HTTPS endpoint or a local HTTP server.')
   url.pathname = url.pathname.replace(/\/+$/, '') || '/v1'
-  if (!url.pathname.endsWith('/chat/completions')) url.pathname += '/chat/completions'
+  url.pathname = url.pathname.replace(/\/chat\/completions$/, '') + '/' + resource
   return url.href
 }
 

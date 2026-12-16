@@ -1,7 +1,8 @@
+import { fetchModels } from './models.ts'
 import { generate, compile, type Plan, type Turn } from './generation.ts'
 
 const storage = 'voxelume.provider'
-const defaults = { endpoint: 'https://api.openai.com/v1', model: 'gpt-4o', effort: '', key: '' }
+const defaults = { endpoint: 'https://api.openai.com/v1', model: '', effort: '', key: '' }
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 
 async function readImage(file: File) {
@@ -47,6 +48,7 @@ export function bindGenerator(
     aside.ariaLabel = on ? 'AI Generate' : 'Render settings'
     showPanel(on || !matchMedia('(max-width:740px)').matches)
     aside.scrollTop = 0
+    if (on && settings().key && !active) refreshModels()
   }
   toggle.onclick = () => open(Boolean(panel.hidden || aside.hidden))
   el('ai-close').onclick = () => open(false)
@@ -65,12 +67,49 @@ export function bindGenerator(
     }
     el('destination').textContent = host
   }
-  function restore(value = defaults) {
-    endpoint.value = value.endpoint
-    choice.value = value.model
-    if (choice.selectedIndex < 0) choice.value = ''
+  const catalogStatus = el('model-status')
+  let catalogRequest: AbortController | undefined
+  let pendingRefresh: number | undefined
+  function stopDiscovery() {
+    clearTimeout(pendingRefresh)
+    catalogRequest?.abort()
+    catalogStatus.textContent = ''
+  }
+  function setModels(ids: string[], selected: string) {
+    choice.replaceChildren(...ids.map((id) => new Option(id, id)), new Option('Custom model…', ''))
+    choice.value = ids.includes(selected) ? selected : ''
     el('custom-model').hidden = Boolean(choice.value)
-    model.value = choice.value ? '' : value.model
+    model.value = choice.value ? '' : selected
+  }
+  async function refreshModels() {
+    stopDiscovery()
+    const { endpoint, key } = settings()
+    catalogRequest = new AbortController()
+    const { signal } = catalogRequest
+    catalogStatus.textContent = 'Loading models…'
+    try {
+      const ids = await fetchModels(
+        endpoint,
+        key,
+        AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+      )
+      if (signal.aborted) return
+      const selected = settings().model
+      setModels(ids, selected || ids[0])
+      if (!selected) persist(false)
+      catalogStatus.textContent = choice.value
+        ? 'Latest variants listed. Check vision support with your provider.'
+        : 'Saved ID kept as custom. Choose a listed model to switch.'
+    } catch (error) {
+      if (!signal.aborted)
+        catalogStatus.textContent = `${error instanceof Error ? error.message : 'Models unavailable.'} You can enter a custom ID.`
+    }
+  }
+  el('refresh-models').onclick = refreshModels
+  function restore(value = defaults) {
+    stopDiscovery()
+    endpoint.value = value.endpoint
+    setModels([], value.model)
     effort.value = value.effort ?? ''
     if (effort.selectedIndex < 0) effort.value = ''
     key.value = value.key
@@ -94,7 +133,13 @@ export function bindGenerator(
   for (const field of [endpoint, choice, model, effort, key])
     field.oninput = () => {
       if (field === choice) el('custom-model').hidden = Boolean(choice.value)
-      if (field === endpoint) key.value = ''
+      if (field === endpoint || field === key) {
+        stopDiscovery()
+        if (field === endpoint) key.value = ''
+        setModels([], field === endpoint ? '' : settings().model)
+        if (settings().key && settings().endpoint)
+          pendingRefresh = window.setTimeout(refreshModels, 600)
+      }
       persist(false)
     }
   el('forget').onclick = () => {
@@ -168,6 +213,7 @@ export function bindGenerator(
         : 'Add at least one reference image.'
       return
     }
+    stopDiscovery()
     active = new AbortController()
     const { signal } = active
     lock(true)

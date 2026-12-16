@@ -1,0 +1,69 @@
+import { providerURL } from './generation.ts'
+
+// Keep provider namespaces and variant suffixes. Only collapse recognizable version
+// schemes: numbers in arbitrary IDs may instead indicate different parameter sizes.
+function version(id: string) {
+  const name = id.toLowerCase()
+  const date = name.match(/-(20\d\d-?\d\d-?\d\d)$/)?.[1]
+  const base = date ? name.slice(0, -date.length - 1) : name.replace(/-latest$/, '')
+  const normalized = base
+    .replace(/(^|\/)claude-(\d+)[.-](\d+)-(sonnet|opus|haiku)\b/, '$1claude-$4-$2.$3')
+    .replace(/(^|\/)gpt-4o\b/, '$1gpt-4.0')
+  const match = normalized.match(
+    /^(.*\/)?(gpt-|o|gemini-|claude-(?:sonnet|opus|haiku)-)(\d+)(?:[.-](\d+))?(-.*)?$/,
+  )
+  const family = match ? `${match[1] ?? ''}${match[2]}${match[5] ?? ''}` : base
+  // An undated alias tracks the current release; otherwise use the newest snapshot.
+  const rank = [
+    Number(match?.[3] ?? 0),
+    Number(match?.[4] ?? 0),
+    date ? Number(date.replaceAll('-', '')) : Infinity,
+  ]
+  return { id, family, rank }
+}
+
+export function latestModels(data: unknown) {
+  const variants = new Map<string, ReturnType<typeof version>>()
+  if (!Array.isArray(data)) return []
+  for (const row of data) {
+    if (typeof row?.id !== 'string' || !row.id.trim()) continue
+    const id = row.id.trim()
+    const inputs = row.architecture?.input_modalities ?? row.input_modalities
+    const outputs = row.architecture?.output_modalities ?? row.output_modalities
+    if (Array.isArray(inputs) && !inputs.includes('image')) continue
+    if (Array.isArray(outputs) && !outputs.includes('text')) continue
+    if (row.capabilities?.vision === false) continue
+    if (
+      !Array.isArray(inputs) &&
+      /(?:^|[-/])(?:embedding[s]?|moderation|tts|whisper|audio|realtime|transcribe|dall-e|gpt-image|sora|codex|babbage|davinci|gpt-3\.5)(?:[-/]|$)/i.test(
+        id,
+      )
+    )
+      continue
+    const candidate = version(id)
+    const current = variants.get(candidate.family)
+    const difference = current ? candidate.rank.findIndex((n, i) => n !== current.rank[i]) : -1
+    if (!current || (difference >= 0 && candidate.rank[difference] > current.rank[difference]))
+      variants.set(candidate.family, candidate)
+  }
+  return [...variants.values()].sort((a, b) => a.family.localeCompare(b.family)).map((m) => m.id)
+}
+
+export async function fetchModels(endpoint: string, key: string, signal: AbortSignal) {
+  const url = providerURL(endpoint, 'models')
+  const response = await fetch(url, {
+    headers: key ? { Authorization: `Bearer ${key}` } : {},
+    credentials: 'omit',
+    redirect: 'error',
+    cache: 'no-store',
+    signal,
+  }).catch(() => {
+    throw Error('Cannot load models. Check the endpoint and CORS.')
+  })
+  if (!response.ok)
+    throw Error(`Models request failed (${response.status}). Check the API key and endpoint.`)
+  const body = await response.json().catch(() => null)
+  const ids = latestModels(body?.data ?? body)
+  if (!ids.length) throw Error('No compatible models listed.')
+  return ids
+}

@@ -1,4 +1,4 @@
-import { providerTimeout, type Activity } from './plan-stream.ts'
+import { providerIdleTimeout, providerTimeout, type Activity } from './plan-stream.ts'
 import { generate, compile, type Plan, type Turn } from './generation.ts'
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -127,6 +127,7 @@ export function bindGenerator(
     const start = performance.now()
     let lastUpdate = start
     let waiting = true
+    const limits = `Provider limits: ${providerTimeout / 60_000} min total, ${providerIdleTimeout / 60_000} min idle.`
     const tick = () => {
       const now = performance.now()
       const seconds = Math.floor((now - start) / 1000)
@@ -134,8 +135,8 @@ export function bindGenerator(
       if (!waiting) return
       const quiet = Math.floor((now - lastUpdate) / 1000)
       wait.textContent = quiet >= 15
-        ? `No new output for ${quiet}s. Provider timeout: ${providerTimeout / 60000} min.`
-        : `Provider timeout: ${providerTimeout / 60000} min.`
+        ? `No new output for ${quiet}s. ${limits}`
+        : limits
     }
     const update = (info: Activity) => {
       if (signal.aborted) return

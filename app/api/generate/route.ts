@@ -1,4 +1,4 @@
-import { checkFinish, PlanStreamError, providerTimeout, readPlan } from '../../../src/plan-stream'
+import { checkFinish, PlanStreamError, providerIdleTimeout, providerTimeout, readPlan } from '../../../src/plan-stream'
 import { lookup } from 'node:dns/promises'
 import http from 'node:http'
 import https from 'node:https'
@@ -85,7 +85,11 @@ export async function POST(request: Request) {
   }
 
   const timeout = AbortSignal.timeout(providerTimeout)
-  const signal = AbortSignal.any([request.signal, timeout])
+  const idle = new AbortController()
+  const signal = AbortSignal.any([request.signal, timeout, idle.signal])
+  const timeoutMessage = () => idle.signal.aborted
+    ? `Provider connection inactive for ${providerIdleTimeout / 60_000} minutes. Check provider status and retry.`
+    : `Generation reached the ${providerTimeout / 60_000}-minute limit. Build the main structure first, then refine it.`
   try {
     const host = url.hostname.replace(/^\[|\]$/g, '')
     const address = await lookup(host)
@@ -108,6 +112,8 @@ export async function POST(request: Request) {
           Authorization: `Bearer ${key}`,
         },
       }, resolve)
+      // Socket activity (including reasoning) renews this timer, not the overall deadline.
+      req.setTimeout(providerIdleTimeout, () => idle.abort())
       req.on('error', reject)
       req.end(JSON.stringify({
         model, reasoning_effort: 'high', messages, stream,
@@ -153,19 +159,22 @@ export async function POST(request: Request) {
           const emit = (event: object) => {
             if (!cancelled) controller.enqueue(encoder.encode(JSON.stringify(event) + '\n'))
           }
+          // Keep downstream proxies active without reporting fictitious plan progress.
+          const heartbeat = setInterval(() => emit({ keepalive: true }), 15_000)
           try {
             emit({ connected: true })
             const content = await readPlan(upstream, progress => emit({ progress }))
             emit({ content })
           } catch (e) {
             if (cancelled || request.signal.aborted) return
-            const message = timeout.aborted ? 'Provider timed out. Try a smaller build.'
+            const message = timeout.aborted || idle.signal.aborted ? timeoutMessage()
               : e instanceof PlanStreamError ? e.message
               : e instanceof SyntaxError ? 'Invalid provider stream JSON. Check Chat Completions compatibility.'
               : 'Provider connection interrupted. Retry or check the server network.'
             console.warn('Generation stream failed:', message)
             emit({ error: message })
           } finally {
+            clearInterval(heartbeat)
             if (!cancelled) controller.close()
           }
         },
@@ -185,7 +194,7 @@ export async function POST(request: Request) {
     if (typeof content !== 'string') return error(502, 'Expected a Chat Completions response.')
     return Response.json({ content }, { headers })
   } catch (e) {
-    if (timeout.aborted) return error(504, 'Provider timed out. Try a smaller build.')
+    if (timeout.aborted || idle.signal.aborted) return error(504, timeoutMessage())
     if (e instanceof PlanStreamError) return error(502, e.message)
     if (e instanceof TooLarge) return error(502, 'Provider response too large. Try a smaller build.')
     if (e instanceof SyntaxError) return error(502, 'Provider returned invalid JSON. Check the Chat Completions endpoint.')

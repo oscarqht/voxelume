@@ -160,6 +160,26 @@ export function providerURL(endpoint: string, resource: 'chat/completions' | 'mo
   return url.href
 }
 
+// A static build may also be hosted locally. Verify the Vite relay is present
+// without sending credentials before choosing it instead of the provider URL.
+export async function providerFetch(url: string, options: RequestInit) {
+  const alpha = 'https://ai.alpha.insea.io/openai/v1/'
+  const local = ['127.0.0.1', 'localhost', '[::1]'].includes(globalThis.location?.hostname)
+  if (local && (url === alpha + 'models' || url === alpha + 'chat/completions')) {
+    const prefix = '/__voxelume/alpha/'
+    const ready = await fetch(prefix + 'ready', {
+      credentials: 'omit',
+      redirect: 'error',
+      cache: 'no-store',
+      signal: options.signal,
+    }).catch(() => null)
+    if (ready?.status === 204 && ready.headers.get('X-Voxelume-Relay') === 'alpha') {
+      return fetch(prefix + url.slice(alpha.length), options)
+    }
+  }
+  return fetch(url, options)
+}
+
 export async function generate(
   provider: Provider,
   turns: Turn[],
@@ -184,7 +204,7 @@ export async function generate(
       images,
     ),
   ]
-  const response = await fetch(completionURL(provider), {
+  const response = await providerFetch(completionURL(provider), {
     method: 'POST',
     signal,
     redirect: 'error',

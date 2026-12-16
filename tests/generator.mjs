@@ -194,6 +194,40 @@ try {
   assert.equal(await page.inputValue('#model-choice'), '')
   assert.equal(await page.inputValue('#effort'), '')
   assert.equal(await page.evaluate(() => localStorage.getItem('voxelume.provider')), null)
+  // Mock only Vite's upstream fetch, exercising both browser-to-relay paths.
+  const originalFetch = globalThis.fetch
+  const forwarded = []
+  try {
+    const alpha = 'https://ai.alpha.insea.io/openai/v1'
+    globalThis.fetch = async (url, options) => {
+      if (!String(url).startsWith(alpha)) return originalFetch(url, options)
+      const body = options.body ? await new Response(options.body).json() : null
+      forwarded.push({ url, body, headers: options.headers })
+      return body
+        ? Response.json({ choices: [{ message: { content: JSON.stringify(initial) } }] })
+        : Response.json({ data: [{ id: 'relay-vision' }] })
+    }
+    await page.fill('#endpoint', alpha)
+    await page.fill('#api-key', 'test-only')
+    await page.waitForSelector('#model-choice option[value="relay-vision"]', { state: 'attached' })
+    await page.click('#provider summary')
+    await page.click('#restart')
+    await page.setInputFiles('#references', first)
+    await page.click('#send')
+    await page.waitForSelector('#schem')
+    assert.deepEqual(
+      forwarded.map((r) => r.url),
+      [alpha + '/models', alpha + '/chat/completions'],
+    )
+    assert.equal(forwarded[1].body.model, 'relay-vision')
+    for (const request of forwarded) {
+      assert.equal(request.headers.Authorization, 'Bearer test-only')
+      assert.equal(request.headers.Cookie, undefined)
+    }
+    console.log('Alpha preview relay: catalog and chat OK (mock upstream)')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
   console.log(
     'Persistence, removal, invalid plan, retry, cancellation, mobile layout and clearing settings OK',
   )

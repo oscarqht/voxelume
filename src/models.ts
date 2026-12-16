@@ -1,4 +1,4 @@
-import { providerURL } from './generation.ts'
+import { providerFetch, providerURL } from './generation.ts'
 
 // Keep provider namespaces and variant suffixes. Only collapse recognizable version
 // schemes: numbers in arbitrary IDs may instead indicate different parameter sizes.
@@ -51,7 +51,7 @@ export function latestModels(data: unknown) {
 
 export async function fetchModels(endpoint: string, key: string, signal: AbortSignal) {
   const url = providerURL(endpoint, 'models')
-  const response = await fetch(url, {
+  const response = await providerFetch(url, {
     headers: key ? { Authorization: `Bearer ${key}` } : {},
     credentials: 'omit',
     redirect: 'manual',
@@ -73,6 +73,13 @@ export async function fetchModels(endpoint: string, key: string, signal: AbortSi
       'The models endpoint redirected. Enter the final API base URL, not a login or dashboard URL.',
     )
   if (!response.ok) {
+    const body = await response.json().catch(() => null)
+    if (/^invalid api key$/i.test(body?.error?.message ?? ''))
+      throw Error(
+        'Provider rejected the API key. Enter the raw key without a Bearer prefix, then refresh models.',
+      )
+    if (response.status === 502)
+      throw Error('Gateway unavailable. Check your network or VPN and retry.')
     const hint =
       response.status === 404 || response.status === 405
         ? 'Check the API version path. This provider may not offer GET /models.'

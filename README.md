@@ -8,7 +8,7 @@ Open **[Voxelume.html](outputs/Voxelume.html)** directly in a modern WebGL 2 bro
 
 - Drag in a `.schem` or click **Import**. The filename menu can reload or download the sample.
 - In **Orbit**, drag to orbit, right-drag to pan, and scroll to zoom. Touch: drag, two-finger pan, pinch. Use **F** to refit, **+** or **−** to zoom, or click a colored axis for a straight-on view.
-- Choose a solid **Background** independently of lighting. **Soft shadows** adds a seamless shadow beneath the lowest visible blocks. The shadow follows the sun. The floor stays walkable even with shadows off. Reset settings restores off-white.
+- Lighting sets the background and floor together: **Daylight** uses off-white, **Sunset** warm gray, and **Night** blue-charcoal. Choose a **Background** swatch to override the color until you select a lighting preset again. **Reset settings** restores Daylight and off-white. **Soft shadows** adds a seamless shadow beneath the lowest visible blocks. The shadow follows the sun. The floor stays walkable even with shadows off. Reset settings restores off-white.
 - Change time of day, sun angle and exposure. Turning off bloom and shadows can help on slower devices. On small screens, open settings with the sliders icon.
 - **Export PNG** saves the view without the UI, centered in the full canvas. Its resolution follows the viewport and device pixel ratio, capped at about 3.2 megapixels.
 

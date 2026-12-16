@@ -1,4 +1,4 @@
-import { providerTimeout, readPlan } from '../../../src/plan-stream'
+import { checkFinish, PlanStreamError, providerTimeout, readPlan } from '../../../src/plan-stream'
 import { lookup } from 'node:dns/promises'
 import http from 'node:http'
 import https from 'node:https'
@@ -157,9 +157,14 @@ export async function POST(request: Request) {
             emit({ connected: true })
             const content = await readPlan(upstream, progress => emit({ progress }))
             emit({ content })
-          } catch {
-            emit({ error: timeout.aborted ? 'Provider timed out. Try a smaller build.'
-              : 'Incomplete provider stream. Retry or try a smaller build.' })
+          } catch (e) {
+            if (cancelled || request.signal.aborted) return
+            const message = timeout.aborted ? 'Provider timed out. Try a smaller build.'
+              : e instanceof PlanStreamError ? e.message
+              : e instanceof SyntaxError ? 'Invalid provider stream JSON. Check Chat Completions compatibility.'
+              : 'Provider connection interrupted. Retry or check the server network.'
+            console.warn('Generation stream failed:', message)
+            emit({ error: message })
           } finally {
             if (!cancelled) controller.close()
           }
@@ -174,11 +179,14 @@ export async function POST(request: Request) {
         'Content-Encoding': 'identity',
       } })
     }
-    const content = (await readJSON(upstream, 4 * 1024 * 1024))?.choices?.[0]?.message?.content
+    const choice = (await readJSON(upstream, 4 * 1024 * 1024))?.choices?.[0]
+    checkFinish(choice?.finish_reason)
+    const content = choice?.message?.content
     if (typeof content !== 'string') return error(502, 'Expected a Chat Completions response.')
     return Response.json({ content }, { headers })
   } catch (e) {
     if (timeout.aborted) return error(504, 'Provider timed out. Try a smaller build.')
+    if (e instanceof PlanStreamError) return error(502, e.message)
     if (e instanceof TooLarge) return error(502, 'Provider response too large. Try a smaller build.')
     if (e instanceof SyntaxError) return error(502, 'Provider returned invalid JSON. Check the Chat Completions endpoint.')
     return error(502, 'Voxelume could not reach the provider. Check the endpoint and server network.')

@@ -65,6 +65,10 @@ const provider = createServer(async (req, res) => {
     res.writeHead(400)
     return res.end(JSON.stringify({ error: { param: 'stream', message: 'Streaming unsupported' } }))
   }
+  if (mode === 'interrupted') {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    return res.end('data: {"error":{"message":"test-only"}}\n\ndata: [DONE]\n\n')
+  }
   if (mode === 'stream') {
     assert.equal(requests.at(-1).body.stream, true)
     res.writeHead(200, { 'Content-Type': 'text/event-stream' })
@@ -278,6 +282,15 @@ try {
   assert.doesNotMatch(detail, /test-only/)
   assert.equal(requests.length, count + 3)
   missing = ''
+  mode = 'interrupted'
+  const interrupted = await page.request.post(site.url + '/api/generate', {
+    headers: { Accept: 'application/x-ndjson' }, data: { messages: requests[0].body.messages },
+  })
+  const events = await interrupted.text()
+  assert.match(events, /Provider interrupted/)
+  assert.doesNotMatch(events, /test-only|"content"/)
+  assert.equal(requests.length, count + 4)
+  mode = 'json'
   status = 401
   const rejected = await submit()
   assert.equal(rejected.status(), 401)

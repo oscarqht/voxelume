@@ -34,8 +34,10 @@ import {
   FileBox,
   FolderOpen,
   Scaling,
+  Ruler,
 } from 'lucide'
 import { MOUSE, TOUCH, Vector3 } from 'three'
+import { facings, placementGuide, relativeBounds, type PlacementGuide } from './placement.ts'
 import { viewer } from './viewer.ts'
 import { lightingPreview } from './textures.ts'
 
@@ -72,6 +74,7 @@ createIcons({
     FileBox,
     FolderOpen,
     Scaling,
+    Ruler,
   },
 })
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
@@ -91,7 +94,7 @@ function status(text: string, temporary = false) {
 }
 const app = (() => {
   try {
-    return viewer(stage)
+    return viewer(stage, $<HTMLCanvasElement>('#measurements'))
   } catch (error) {
     status('The renderer could not start. Enable WebGL 2 and hardware acceleration, then reload.')
     throw error
@@ -100,8 +103,43 @@ const app = (() => {
 const { controls, explore } = app
 const mobile = matchMedia('(max-width:740px)')
 const panel = $('aside')
+const placement = $<HTMLButtonElement>('#placement')
+const details = $('#placement-info')
+const facing = $<HTMLSelectElement>('#facing')
+for (const { name, axis } of facings) facing.add(new Option(`${name} (${axis})`))
 function resize() {
-  app.resize(panel.hidden || mobile.matches ? 0 : panel.offsetWidth + 24)
+  app.resize(
+    panel.hidden || mobile.matches ? 0 : panel.offsetWidth + 24,
+    details.hidden ? 0 : details.offsetTop + details.offsetHeight,
+    details.offsetLeft + details.offsetWidth,
+  )
+}
+placement.onclick = () => {
+  spin(false)
+  details.hidden = !details.hidden
+  placement.ariaPressed = String(!details.hidden)
+  resize()
+  app.fit()
+}
+function describePlacement({ ranges, dimensions, warning }: PlacementGuide) {
+  const signed = (n: number) => (n > 0 ? '+' : '') + n
+  $('#range-title').textContent = ranges
+    ? 'Blocks from your feet, including air'
+    : 'Size in blocks, including air'
+  facing.disabled = !ranges
+  const updateFacing = () => {
+    $('#relative').textContent = relativeBounds(ranges, facing.selectedIndex)
+    app.face(facing.selectedIndex)
+  }
+  facing.onchange = updateFacing
+  updateFacing()
+  document.querySelectorAll('#ranges > span > span').forEach((el, i) => {
+    el.textContent = ranges ? ranges[i].map(signed).join(' … ') : String(dimensions[i])
+  })
+  $('#placement-warning').textContent = warning
+  $('#placement-warning').hidden = !warning
+  placement.disabled = false
+  resize()
 }
 function showPanel(show: boolean) {
   panel.hidden = !show
@@ -225,6 +263,8 @@ document.addEventListener('keydown', (e) => {
   if (e.key === '-') $('#out').click()
 })
 
+// Update the first-person HUD before measuring the restored Orbit controls.
+bindExploration(stage, explore)
 let restorePanel = false,
   wasExploring = false
 stage.addEventListener('modechange', () => {
@@ -237,7 +277,6 @@ stage.addEventListener('modechange', () => {
   else if (!explore.presenting && active) resize()
   wasExploring = active
 })
-bindExploration(stage, explore)
 let worker: Worker | undefined,
   request = 0
 const save = $<HTMLButtonElement>('#save')
@@ -265,7 +304,9 @@ async function load(file?: File) {
       worker?.terminate()
       if (data.error) return fail(data.error)
       spin(false)
-      app.load(data)
+      const guide = placementGuide(data)
+      describePlacement(guide)
+      app.load(data, guide)
       $('#view').textContent = 'Perspective'
       $('#name').textContent = name
       $('#size').textContent = `${data.width} × ${data.height} × ${data.length}`

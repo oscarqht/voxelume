@@ -12,6 +12,14 @@ Open **[Voxelume.html](outputs/Voxelume.html)** directly in a modern WebGL 2 bro
 - Change time of day, sun angle and exposure. Turning off bloom and shadows can help on slower devices. On small screens, open settings with the sliders icon.
 - **Export PNG** saves the view without the UI, centered in the full canvas. Its resolution follows the viewport and device pixel ratio, capped at about 3.2 megapixels.
 
+## Placing a schematic with WorldEdit
+
+In Orbit, turn on **Placement** to see the standing player, facing arrow and X/Y/Z rulers. Use **Top** to compare the footprint with your Minecraft map (north is up), or **F** to fit the player and selection. The player stays visible through blocks; it is not the Walk spawn point. Guides are excluded from PNGs.
+
+- This previews **default WorldEdit `//paste`**, using the block containing your feet. Facing is a reference you choose, not a saved player direction. Turning changes the ahead/behind and left/right readout, **not** the paste. Rotations, flips, `//paste -o`, custom placement positions and other loaders can give different results.
+- Rulers measure the whole selection including air. The panel shows inclusive offsets from your feet: +X east, +Y up, +Z south. For example, X `+3 … +7` means five blocks, starting three blocks east. To put the minimum corner at a particular world block, subtract the three starting offsets from that block to find where to stand.
+- For Sponge v3, the starting offsets come from `Offset`. For v1/v2 they come from `Metadata.WEOffsetX/Y/Z`, not the old world's `Offset`. Missing offsets use WorldEdit's zero default with a notice. Invalid paste offsets hide the player rather than guessing. An overlap warning checks for rendered blocks at feet or head level, not whether the location is safe in your world.
+
 ## First-person navigation
 
 Select **Walk** to enter the build at eye level, or **Fly** to pass through walls and floors. Movement uses one block per metre. Walk supports gravity, jumping, sliding against walls, and stepping up stairs and slabs. Step off the build to walk and jump on the surrounding floor at the base of the lowest visible blocks. Switching from Fly to Walk lands on the nearest surface below, including the floor, or returns to the start if obstructed. **Orbit** returns to your previous overview. A successful import resets the camera to Orbit.

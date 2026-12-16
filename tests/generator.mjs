@@ -1,5 +1,6 @@
 import { chromium } from 'playwright'
-import { preview } from 'vite'
+import { createServer } from 'node:http'
+import { preview, listen } from './site.mjs'
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { decode } from '../src/schematic.ts'
@@ -39,7 +40,48 @@ const patch = {
     .concat([['fill', 'bricks', 16, 9, 11, 17, 16, 12]]),
   summary: 'Changed the roof to red and added a brick chimney.',
 }
-const site = await preview({ preview: { port: 0, host: '127.0.0.1' } })
+// Real separate origin: no OPTIONS handling or CORS headers.
+const requests = []
+let response = initial
+let status = 200
+let missing = ''
+let mode = 'json'
+const provider = createServer(async (req, res) => {
+  let raw = ''
+  for await (const chunk of req) raw += chunk
+  assert.equal(req.method, 'POST')
+  assert.equal(req.url, '/v1/chat/completions')
+  assert.equal(req.headers.cookie, undefined)
+  assert.equal(req.headers.origin, undefined)
+  requests.push({ body: JSON.parse(raw), auth: req.headers.authorization })
+  if (missing && (missing !== 'plain' || requests.at(-1).body.model === 'gpt-6.3-astra')) {
+    res.writeHead(404)
+    return res.end(JSON.stringify({ error: { code: missing === 'route' ? 'route_not_found' : 'model_not_found', message: 'test-only' } }))
+  }
+  const content = JSON.stringify(response)
+  if (mode === 'pause') await new Promise(resolve => res.once('close', resolve))
+  if (res.destroyed) return
+  if (mode === 'reject' && requests.at(-1).body.stream) {
+    res.writeHead(400)
+    return res.end(JSON.stringify({ error: { param: 'stream', message: 'Streaming unsupported' } }))
+  }
+  if (mode === 'stream') {
+    assert.equal(requests.at(-1).body.stream, true)
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    const delta = text => `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\n`
+    const split = content.indexOf('],[') + 1
+    res.write(delta(content.slice(0, split)))
+    await new Promise(resolve => setTimeout(resolve, 1850))
+    return res.end(delta(content.slice(split)) + 'data: [DONE]\n\n')
+  }
+  res.statusCode = status
+  if (status === 302) res.setHeader('Location', '/redirect')
+  await new Promise((resolve) => setTimeout(resolve, record ? 1600 : 400))
+  res.end(JSON.stringify({ choices: [{ message: { content } }] }))
+})
+const endpoint = (await listen(provider)) + '/v1'
+process.env.VOXELUME_PRIVATE_ENDPOINT = endpoint
+const site = await preview()
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
 const viewport = { width: 1440, height: 960 }
 const record = process.env.RECORD === '1'
@@ -50,17 +92,17 @@ const page = await browser.newPage({
 page.setDefaultTimeout(12000)
 const pause = (ms) => page.waitForTimeout(record ? ms : 50)
 const shot = (name) => page.screenshot({ path: `outputs/ai-${name}.png` })
-const requests = []
-let response = initial
 try {
-  await page.route('https://vision.example/v1/chat/completions', async (route) => {
-    const req = route.request()
-    requests.push({ body: req.postDataJSON(), auth: req.headers().authorization })
-    const content = JSON.stringify(response)
-    await page.waitForTimeout(record ? 1600 : 400)
-    await route.fulfill({ json: { choices: [{ message: { content } }] } })
+  let catalogCalls = 0
+  await page.route('**/models', (route) => {
+    catalogCalls++
+    return route.abort()
   })
-  await page.goto(site.resolvedUrls.local[0])
+  const posts = []
+  page.on('request', (req) => {
+    if (req.method() === 'POST') posts.push(req.url())
+  })
+  await page.goto(site.url)
   await page.waitForSelector('#save:enabled')
   const image = async () => ({
     name: 'cottage.png',
@@ -73,51 +115,96 @@ try {
   await pause(800)
   const second = await image()
   await page.click('#ai-toggle')
-  await page.fill('#endpoint', 'https://vision.example/v1')
-  await page.selectOption('#model-choice', '')
-  await page.fill('#model', 'mock-vision')
-  await page.selectOption('#effort', 'high')
+  await page.fill('#endpoint', endpoint)
+  assert.equal(catalogCalls, 0)
   await page.fill('#api-key', 'test-only')
+  assert.equal(await page.locator('#model-choice, #model, #effort, #refresh-models').count(), 0)
   assert.equal(await page.getAttribute('#api-key', 'type'), 'password')
   await shot('settings')
   await pause(850)
+  await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('voxelume.provider'))
+    localStorage.setItem('voxelume.provider', JSON.stringify({ ...saved, model: 'old', effort: 'low' }))
+  })
   await page.reload()
   await page.waitForSelector('#save:enabled')
   await page.click('#ai-toggle')
   assert.equal(await page.inputValue('#api-key'), 'test-only')
-  assert.equal(await page.inputValue('#model-choice'), '')
-  assert.equal(await page.inputValue('#model'), 'mock-vision')
-  assert.equal(await page.inputValue('#effort'), 'high')
+  assert.equal(await page.inputValue('#endpoint'), endpoint)
+  await page.fill('#prompt', '   ')
+  await page.click('#send')
+  assert.match(await page.innerText('#feedback'), /Describe a structure/)
+  assert.equal(posts.length, 0)
+  if (process.env.TEST_LONG_WAIT) {
+    mode = 'pause'
+    await page.fill('#prompt', 'Build a cottage')
+    await page.click('#send')
+    await page.getByText(/No new output for .*Provider timeout: 4 min/).waitFor({ timeout: 20000 })
+    await shot('waiting')
+    await page.click('#cancel')
+    await page.waitForSelector('#build-progress', { state: 'hidden' })
+    assert.equal(await page.inputValue('#prompt'), 'Build a cottage')
+    mode = 'json'
+    requests.length = 0
+    console.log('Delayed provider: 15-second quiet notice and cancellation with draft retained OK')
+  }
+  await page.fill('#prompt', 'A little cottage')
+  await page.click('#send')
+  await page.waitForSelector('#schem')
+  assert.deepEqual(requests.at(-1).body.messages.at(-1).content, [{ type: 'text', text: 'A little cottage' }])
+  await page.click('#restart')
+  missing = 'plain'
+  await page.setInputFiles('#references', first)
+  await page.click('#send')
+  await page.waitForSelector('#schem')
+  assert.equal(requests.length, 3)
+  assert.equal(requests[1].body.model, 'gpt-6.3-astra')
+  assert.equal(requests[2].body.model, 'openai::gpt-6.3-astra')
+  assert.equal(requests[2].body.messages.at(-1).content[1].type, 'image_url')
+  assert.deepEqual(requests[2].body.messages, requests[1].body.messages)
+  await page.click('#restart')
+  missing = ''
+  requests.length = 0
+  console.log('Empty input blocked, text-only and image-only generation with Astra alias recovery OK')
   await page.setInputFiles('#references', [first, second, first])
   await page.click('#attachments button:last-child')
   await page.fill('#prompt', 'Simplify this cottage. Use a teal roof and a reading nook.')
+  mode = 'stream'
   await shot('references')
   await pause(1300)
   await page.click('#send')
+  await page.getByText(/Latest: grass block/).waitFor({ timeout: 5000 })
+  await page.locator('#elapsed').getByText('0:01').waitFor({ timeout: 5000 })
+  assert.match(await page.innerText('#build-detail'), /23 × 17 × 19 blocks · 1 build operation/)
+  assert.equal(await page.isVisible('#schem'), false)
   await shot('progress')
   await page.waitForSelector('#schem')
   await pause(1400)
   await shot('initial')
+  const instruction = requests[0].body.messages[0]
+  assert.equal(instruction.role, 'system')
+  assert.match(instruction.content, /Build the subject itself/)
+  assert.match(instruction.content, /Match the requested dimensions/)
   assert.equal(requests[0].auth, 'Bearer test-only')
-  assert.equal(requests[0].body.model, 'mock-vision')
+  assert.equal(requests[0].body.model, 'gpt-6.3-astra')
   assert.equal(requests[0].body.messages[1].content.length, 3)
   assert.equal(requests[0].body.reasoning_effort, 'high')
-  await page.click('#provider summary')
-  await page.selectOption('#model-choice', 'gpt-4o-mini')
-  await page.selectOption('#effort', '')
-  await page.click('#provider summary')
   response = patch
   await page
     .locator('#prompt')
     .pressSequentially('Make the roof red and add a brick chimney.', { delay: record ? 40 : 0 })
   await pause(450)
   await page.click('#send')
+  await page.getByText('Drafting changes', { exact: true }).waitFor({ timeout: 5000 })
   await page.waitForSelector('#history p:nth-child(4)')
+  assert.equal(await page.isVisible('#build-progress'), false)
+  mode = 'json'
   await pause(1300)
   await shot('refined')
-  assert.equal(requests[1].body.model, 'gpt-4o-mini')
-  assert.ok(!('reasoning_effort' in requests[1].body))
+  assert.equal(requests[1].body.model, 'gpt-6.3-astra')
+  assert.equal(requests[1].body.reasoning_effort, 'high')
   const messages = requests[1].body.messages
+  assert.deepEqual(messages[0], instruction)
   assert.deepEqual(messages[1], requests[0].body.messages[1])
   assert.match(messages.at(-1).content[0].text, /dark_prismarine/)
   const download = page.waitForEvent('download')
@@ -142,13 +229,21 @@ try {
   await shot('error')
   assert.match(await page.innerText('#feedback'), /Invalid/)
   assert.equal(await page.getAttribute('#schem', 'href'), previous)
+  mode = 'stream'
   await page.click('#send')
+  await page.getByText('Provider connected', { exact: true }).waitFor({ timeout: 5000 })
   await page.click('#cancel')
+  await page.waitForSelector('#build-progress', { state: 'hidden' })
+  mode = 'reject'
   assert.match(await page.innerText('#feedback'), /Cancelled/)
   response = { size, ops: [['fill', 'glass', 6, 13, 13, 8, 13, 13]], summary: 'Added a skylight.' }
   await page.setInputFiles('#references', first)
   await page.click('#send')
   await page.waitForSelector('#history p:nth-child(6)')
+  assert.equal(requests.at(-2).body.stream, true)
+  assert.equal(requests.at(-1).body.stream, false)
+  mode = 'json'
+  console.log('Live draft updates, elapsed time, refinement, stream cancellation and JSON fallback OK')
   assert.equal(requests.at(-1).body.messages.length, 6)
   assert.equal(requests.at(-1).body.messages.at(-1).content.length, 2)
   await page.setViewportSize({ width: 390, height: 844 })
@@ -156,10 +251,40 @@ try {
   await shot('mobile')
   assert.equal(await page.locator('aside').evaluate((a) => a.scrollWidth <= a.clientWidth), true)
   await page.click('#provider summary')
+  assert.equal(catalogCalls, 0)
+  await page.fill('#endpoint', 'https://other.example/v1')
+  assert.equal(await page.inputValue('#api-key'), '')
   await page.click('#forget')
-  assert.equal(await page.inputValue('#model-choice'), 'gpt-4o')
-  assert.equal(await page.inputValue('#effort'), '')
   assert.equal(await page.evaluate(() => localStorage.getItem('voxelume.provider')), null)
+  assert.equal(await page.inputValue('#endpoint'), 'https://ai.alpha.insea.io/openai/v1')
+  assert.deepEqual([...new Set(posts)], [site.url + '/api/generate'])
+  const submit = (url) => page.request.post(site.url + '/api/generate', {
+    data: { endpoint: url, key: 'test-only', messages: requests[0].body.messages },
+  })
+  assert.equal((await submit(endpoint + '/other')).status(), 403)
+  const count = requests.length
+  const empty = await page.request.post(site.url + '/api/generate', {
+    data: { endpoint, key: '', messages: [{ role: 'user', content: '  ' }] },
+  })
+  assert.equal(empty.status(), 400)
+  missing = 'route'
+  assert.match((await (await submit(endpoint)).json()).error, /route not found/)
+  assert.equal(requests.length, count + 1)
+  missing = 'model'
+  const failed = await submit(endpoint)
+  assert.equal(failed.status(), 404)
+  const detail = (await failed.json()).error
+  assert.match(detail, /Model not found/)
+  assert.doesNotMatch(detail, /test-only/)
+  assert.equal(requests.length, count + 3)
+  missing = ''
+  status = 401
+  const rejected = await submit(endpoint)
+  assert.equal(rejected.status(), 401)
+  assert.match((await rejected.json()).error, /API key/)
+  status = 302
+  assert.equal((await submit(endpoint)).status(), 502)
+  console.log('Next.js same-origin requests, no-CORS provider, private endpoint controls and errors OK')
   console.log(
     'Persistence, removal, invalid plan, retry, cancellation, mobile layout and clearing settings OK',
   )
@@ -172,4 +297,5 @@ try {
   if (record) console.log(await page.video().path())
   await browser.close()
   await site.close()
+  await provider[Symbol.asyncDispose]()
 }

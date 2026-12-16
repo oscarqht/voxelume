@@ -1,3 +1,4 @@
+import { lines, type Activity } from './plan-stream.ts'
 import { Int16, Int32, write } from 'nbtify'
 
 export interface Turn {
@@ -7,8 +8,6 @@ export interface Turn {
 }
 export interface Provider {
   endpoint: string
-  model: string
-  effort?: string
   key: string
 }
 
@@ -45,8 +44,15 @@ for (const material of ['oak', 'spruce', 'stone_brick', 'quartz', 'deepslate_til
   for (const facing of ['north', 'south', 'east', 'west'])
     blocks.push(`${material}_stairs[facing=${facing}]`)
 }
-const prompt = `You design Minecraft Java buildings from reference images. Reconstruct a detailed walkable 3D structure, not pixel art. Infer hidden sides and interiors. Preserve proportions, palette, roof silhouette, windows, open entries, floors, stairs, lighting and furniture. Use 3+ blocks of headroom. Front faces +Z, Y up.
-Return ONLY JSON: {"summary":"short description","size":[13,7,13],"ops":[["fill","stone",0,0,0,12,0,12],["shell","bricks",1,1,1,11,6,11],["fill","air",5,1,11,7,4,11]]}. size is [width,height,depth]. Each ordered operation [kind,block,x1,y1,z1,x2,y2,z2] paints an inclusive integer cuboid from min to max within zero-based size. shell paints only the six outer faces. Use air to carve. Max 192 per axis, 2 million cells, 1200 operations total. For refinements send ONLY new operations to overlay the previous plan and keep size unchanged or expand it. Use ONLY these exact block strings: ${blocks.join(' ')}`
+const prompt = `Create a Minecraft Java WorldEdit schematic of the requested subject from text, reference images, or both. Build the subject itself, not a building themed after it, unless requested.
+Any subject and scale are welcome: tiny props, characters, creatures, sculptures, vehicles, trees, terrain, buildings, or entire scenes. These are examples, not a list of restrictions.
+Match the requested dimensions and proportions. If no size is given, choose a scale that captures the defining features without unnecessary bulk or empty space. Keep miniatures simple and recognizable. For large builds, establish the main forms with broad fills, then layer in details. If the request exceeds the limits below, scale it down proportionally and note the change in the summary.
+Default to a full 3D form with a recognizable silhouette, colors and details from multiple angles. Infer unseen sides from the references and description. Honor flat designs such as pixel art or signs when requested. Add walkable interiors, entrances, stairs, lighting and headroom only where appropriate to the subject and scale. Do not add an unrelated base or backdrop.
+
+Return ONLY a JSON object with summary (short description), size ([width,height,depth]) and ops (nonempty array of ordered operations). Y is up; front faces +Z.
+Each operation is [kind,block,x1,y1,z1,x2,y2,z2] with inclusive integer coordinates from min to max inside the zero-based size. Use "fill" for a solid cuboid or single block, "shell" for its six outer faces. Later operations overwrite earlier ones. Use air to carve. Leave at least one non-air block.
+Limits: 1–192 blocks per axis, width × height × depth at most 2,000,000 cells, 1,200 operations total. For refinements send ONLY new operations to overlay the previous plan. Preserve unaffected parts and keep size unchanged or expand it.
+Use ONLY these exact block strings: ${blocks.join(' ')}`
 
 type Op = ['fill' | 'shell', string, number, number, number, number, number, number]
 export interface Plan {
@@ -56,7 +62,7 @@ export interface Plan {
 
 export async function compile(raw: unknown, previous?: Plan) {
   const invalid = Error(
-    'Invalid building plan. Retry with a simpler design or a different vision model.',
+    'Invalid structure plan. Retry with a simpler design.',
   )
   const large = Error('Plan too large. Request a smaller build or start a new conversation.')
   if (!raw || typeof raw !== 'object') throw invalid
@@ -66,7 +72,7 @@ export async function compile(raw: unknown, previous?: Plan) {
     size.length !== 3 ||
     !Array.isArray(ops) ||
     !ops.length ||
-    size.some((v, i) => !Number.isInteger(v) || v < (previous?.size[i] ?? 2))
+    size.some((v, i) => !Number.isInteger(v) || v < (previous?.size[i] ?? 1))
   )
     throw invalid
   const [w, h, d] = size
@@ -139,30 +145,14 @@ export async function compile(raw: unknown, previous?: Plan) {
   }
 }
 
-export function completionURL({ endpoint, model }: Provider) {
-  if (!model.trim()) throw Error('Enter a vision model identifier in provider settings.')
-  const url = URL.parse(endpoint)
-  if (
-    !url ||
-    url.username ||
-    url.password ||
-    url.hash ||
-    (url.protocol !== 'https:' &&
-      !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))
-  )
-    throw Error('Use an HTTPS endpoint or a local HTTP server.')
-  url.pathname = url.pathname.replace(/\/+$/, '') || '/v1'
-  if (!url.pathname.endsWith('/chat/completions')) url.pathname += '/chat/completions'
-  return url.href
-}
-
 export async function generate(
   provider: Provider,
   turns: Turn[],
   text: string,
   images: string[],
   signal: AbortSignal,
-  previous?: Plan,
+  previous: Plan | undefined,
+  update: (info: Activity) => void,
 ) {
   const user = (text: string, images: string[]) => ({
     role: 'user',
@@ -180,41 +170,34 @@ export async function generate(
       images,
     ),
   ]
-  const response = await fetch(completionURL(provider), {
+  const response = await fetch('/api/generate', {
     method: 'POST',
     signal,
     redirect: 'error',
     credentials: 'omit',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(provider.key ? { Authorization: `Bearer ${provider.key}` } : {}),
-    },
-    body: JSON.stringify({
-      model: provider.model,
-      reasoning_effort: provider.effort || undefined,
-      messages,
-      stream: false,
-    }),
+    headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
+    body: JSON.stringify({ endpoint: provider.endpoint, key: provider.key, messages }),
   }).catch(() => {
-    throw Error('Connection failed. Check the endpoint, network and provider CORS settings.')
+    throw Error('Cannot reach the Voxelume server. Check your connection and retry.')
   })
   if (!response.ok) {
-    const hints: Record<number, string> = {
-      400: provider.effort
-        ? 'Try Provider default for thinking effort and check vision support.'
-        : 'Choose a vision model that accepts image URLs or shorten the conversation.',
-      401: 'Check the API key.',
-      403: 'Check key permissions.',
-      404: 'Check endpoint and model ID.',
-      413: 'Use smaller images.',
-      429: 'Check quota or wait before retrying.',
+    const result = await response.json().catch(() => null)
+    throw Error(result?.error || `Voxelume server error ${response.status}. Check the server and retry.`)
+  }
+  let content = ''
+  if (response.body && response.headers.get('content-type')?.includes('application/x-ndjson')) {
+    for await (const line of lines(response.body, 8 * 1024 * 1024)) {
+      const event = JSON.parse(line)
+      if (event.error) throw Error(event.error)
+      if (event.connected) update({ characters: 0 })
+      if (event.progress) update(event.progress)
+      if (event.content) content = event.content
     }
-    throw Error(
-      `Provider ${response.status}. ${hints[response.status] ?? 'Check vision support and retry.'}`,
-    )
+    if (!content) throw Error('Connection interrupted. Retry the build.')
+  } else {
+    content = (await response.json()).content
   }
   try {
-    const content = (await response.json()).choices[0].message.content
     return JSON.parse(
       content
         .trim()
@@ -222,6 +205,6 @@ export async function generate(
         .replace(/\s*```$/, ''),
     )
   } catch {
-    throw Error('Expected a JSON plan. Try a smaller build or a vision model with longer output.')
+    throw Error('Expected a JSON plan. Try a smaller build.')
   }
 }

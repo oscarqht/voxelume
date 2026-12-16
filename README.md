@@ -6,11 +6,17 @@ Open **[Voxelume.html](outputs/Voxelume.html)** directly in a modern WebGL 2 bro
 
 ## AI Generate
 
-Open **AI Generate** (sparkles on mobile). Enter a trusted OpenAI-compatible Chat Completions base URL including its version (or a full `/chat/completions` URL), a preset or custom vision model ID and the provider key. **Thinking effort** applies to both generation and refinement. Use **Provider default** to omit `reasoning_effort` for models that do not support it. Use HTTPS or HTTP on localhost. The provider must allow browser requests from your origin, including the Authorization header; a double-clicked offline file may be blocked by CORS. Viewing and imports still work offline.
+Run the Next.js app (see below) and open **AI Generate** (sparkles on mobile). Enter the key for Alpha (default), OpenAI (`https://api.openai.com/v1`) or a trusted OpenAI-compatible HTTPS base URL or full Chat Completions URL. The browser posts to `/api/generate` on the same origin. The Next.js Node server calls the provider, so provider CORS headers are not required. The offline HTML is for viewing only.
 
-Attach PNG, JPEG or WebP references (8 MiB each, up to 10 per conversation), optionally describe the build, then generate. Refine with text or additional images. Download the latest successful Sponge v3 `.schem` before starting a new chat or reloading. Generation uses a limited Java 1.21 block palette, up to 192 blocks per axis, 2 million positions and 1,200 ordered cuboids. Results depend on the model; check the preview before pasting. The paste point is centered just outside the +Z face at ground level.
+Generation and refinement use GPT-6.3 Astra with high reasoning. The server sends `gpt-6.3-astra`. For Alpha and custom providers, a model or ambiguous 404 triggers one retry with `openai::gpt-6.3-astra`. An explicit model override disables retry. Model availability and aliases vary by provider. If needed set `VOXELUME_ALPHA_MODEL`, `VOXELUME_OPENAI_MODEL` or `VOXELUME_CUSTOM_MODEL` to the supported model ID on the server. No model list is fetched.
 
-**Privacy:** Endpoint, model, thinking effort and key are saved unencrypted in localStorage. Use a restricted key on a trusted device and origin. Changing the endpoint clears the key. **Clear saved settings** removes them. Each submission sends resized images, conversation and current plan directly to the selected provider, which may retain them or charge for use. Imported schematics are not sent. Chat stays in page memory only.
+While waiting, the activity card shows elapsed time, the provider timeout and any pause in output lasting at least 15 seconds. With streaming Chat Completions, draft dimensions, completed build instructions and the latest material come from the plan as it arrives. These are not a percentage or an ETA. Providers that return a single JSON response still work. Only a validated schematic replaces the previous preview.
+
+The server must have network access to the provider. Private addresses are blocked except for the exact default Alpha URL and one explicitly trusted `VOXELUME_PRIVATE_ENDPOINT` (e.g. `http://127.0.0.1:8080/v1` on the **server**). Set environment variables in `.env.local` and restart Next.js. Redirects are rejected. Limits: 24 MiB request, 4 MiB response, four minutes per provider request. For shared deployments use HTTPS, preserve the Host header, and put authentication, rate limits and outbound network controls in front of the service. There is no built-in account system.
+
+Describe the build, attach PNG, JPEG or WebP references (8 MiB each, up to 10 per conversation), or do both. Each turn requires text or an image. Refine with text or additional images. Download the latest successful Sponge v3 `.schem` before starting a new chat or reloading. Generation uses a limited Java 1.21 block palette, up to 192 blocks per axis, 2 million positions and 1,200 ordered cuboids. Results depend on the model; check the preview before pasting. The paste point is centered just outside the +Z face at ground level.
+
+**Privacy:** Endpoint and key are saved unencrypted in localStorage. Use a restricted key on a trusted device and origin. Changing the endpoint clears the key. **Clear saved settings** removes them. Each submission sends resized images, conversation and current plan to the selected provider, which may retain them or charge for use. The Next.js server receives the key and submitted content and forwards them without persisting them. Only use a trusted server. Imported schematics are not sent. Chat stays in page memory only.
 
 ## Using the viewer
 
@@ -45,7 +51,7 @@ The on-screen coordinates are X / Y / Z in the schematic, not the original world
 
 ### Using a headset
 
-1. Serve the **contents** of `dist/` at the root of a trusted HTTPS site (or serve just `outputs/Voxelume.html` over HTTPS). A LAN address over plain HTTP is not a secure context. For a tethered headset, a browser on the same computer can use a loopback development server.
+1. Serve the Next.js app over trusted HTTPS (or serve just `outputs/Voxelume.html` over HTTPS). A LAN address over plain HTTP is not a secure context. For a tethered headset, a browser on the same computer can use a loopback development server.
 2. Open the site in a WebXR browser that supports immersive VR and floor tracking. Load a `.schem` on that device before entering VR. Imported files stay local to that browser; they are not synced between devices.
 3. Choose **VR → Enter VR** and allow the headset prompt. Starting in Orbit defaults to Walk; otherwise the current first-person mode and position carry over. Use two tracked controllers with thumbsticks. Stay within the headset's physical boundary; virtual collisions do not protect against real obstacles.
 4. End the session from the headset system menu or **Exit VR** on the desktop. The viewer returns to first person. Choose **Orbit** to inspect the whole build again.
@@ -61,7 +67,7 @@ npm ci --include=dev
 npm run dev
 ```
 
-`npm run sample` regenerates the demo. `npm test` runs parser, mesh, movement and input tests. `npm run build` checks TypeScript, builds the static site in `dist/` and generates `outputs/Voxelume.html`. `npm run preview` serves the static build. After building, `npm run test:browser` uses Playwright and a locally installed Google Chrome to check the site and offline artifact and write screenshots to `outputs/`. It exercises desktop input, emulated multitouch and a stereo Quest 3 profile via IWER. Emulation is test-only and does not replace physical headset testing.
+`npm run sample` regenerates the demo. `npm test` runs parser, mesh, movement and input tests. `npm run build` checks TypeScript, builds Next.js and uses Vite only to package `outputs/Voxelume.html`. Run `npm start` or `npm run preview` for the production server. Do not serve `dist/` as the app. After building, `npm run test:browser` uses Playwright and a locally installed Google Chrome to check the site and offline artifact and write screenshots to `outputs/`. It exercises desktop input, emulated multitouch and a stereo Quest 3 profile via IWER. Emulation is test-only and does not replace physical headset testing.
 
 ## How it renders
 
@@ -69,4 +75,4 @@ A browser worker decompresses gzip, zlib or raw big-endian NBT, decodes Sponge v
 
 This is a stylized real-time renderer, not a path tracer or an exact Minecraft client. It approximates materials and partial-block shapes; unmapped types may appear as generic cubes. It does not import entities, custom resource packs, `.schematic` or `.litematic` files. Limits: 32 MiB input, 96 MiB after decompression, 16,777,216 positions and 750,000 visible quads. Large models depend on available memory. Files are processed locally and not retained after reload.
 
-Third-party runtime notices are included in the offline HTML and the generated site's `THIRD-PARTY.txt`.
+Third-party runtime notices are included in the offline HTML and `dist/THIRD-PARTY.txt`.

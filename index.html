@@ -196,31 +196,6 @@
             <details id="provider">
               <summary>Provider settings</summary>
               <label>API endpoint<input id="endpoint" type="url" autocomplete="off" /></label>
-              <label>Vision model
-                <select id="model-choice">
-                  <option>gpt-4o</option>
-                  <option>gpt-4o-mini</option>
-                  <option>gpt-4.1</option>
-                  <option>gpt-4.1-mini</option>
-                  <option>gpt-5</option>
-                  <option>gpt-5-mini</option>
-                  <option>gpt-5.2</option>
-                  <option value="">Custom model…</option>
-                </select>
-              </label>
-              <label id="custom-model" hidden>Custom model ID<input id="model" placeholder="Provider model ID" /></label>
-              <label>Thinking effort
-                <select id="effort">
-                  <option value="">Provider default</option>
-                  <option value="none">None</option>
-                  <option value="minimal">Minimal</option>
-                  <option value="low">Low</option>
-                  <option value="medium">Medium</option>
-                  <option value="high">High</option>
-                  <option value="xhigh">Extra high</option>
-                </select>
-              </label>
-              Available effort levels depend on the model. If unsure, use Provider default.
               <label
                 >API key<input
                   type="password"
@@ -228,8 +203,9 @@
                   autocomplete="off"
                   placeholder="Optional for local servers"
               /></label>
-              Settings and key are saved unencrypted in this browser’s localStorage. Only use
-              trusted devices and providers.
+              <div>GPT-6.3 Astra · High reasoning</div>
+              Endpoint and key are saved unencrypted in this browser’s localStorage. Only use
+              trusted devices and servers. The Voxelume server forwards your API key and request to the provider.
               <button id="forget">Clear saved settings</button>
             </details>
             <div id="history" role="log"></div>
@@ -252,11 +228,16 @@
               aria-label="Instructions"
               rows="3"
               maxlength="4000"
-              placeholder="Optional: describe scale, materials or details…"
+              placeholder="Describe a structure, attach images, or both…"
             ></textarea>
             <div>
-              Each request sends all chat images, instructions and the build plan directly to
+              The server sends all chat images, instructions and the build plan to
               <strong id="destination"></strong>.
+            </div>
+            <div id="build-progress" hidden>
+              <div><strong id="build-stage" role="status"></strong><span id="elapsed" role="timer"></span></div>
+              <div id="build-detail"></div>
+              <div id="build-wait"></div>
             </div>
             <div id="feedback" role="status"></div>
             <button id="send">Generate structure</button>

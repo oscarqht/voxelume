@@ -1,7 +1,7 @@
 import { bindGenerator } from './generator-panel.ts'
 import './style.css'
 import { bindExploration } from './inputs.ts'
-import Loader from './load.worker.ts?worker&inline'
+import { createLoader } from './loader.ts'
 import {
   Footprints,
   Navigation,
@@ -332,7 +332,7 @@ async function load(file?: File, finish?: Finish) {
     const blob =
       file ?? (await fetch($<HTMLAnchorElement>('#files a').href).then((res) => res.blob()))
     if (current !== request) return
-    worker = new Loader()
+    worker = createLoader()
     worker.onerror = () => fail('Could not process the schematic. Try a smaller .schem file.')
     worker.onmessage = ({ data }) => {
       if (current !== request) return

@@ -1,0 +1,178 @@
+import { providerTimeout, readPlan } from '../../../src/plan-stream'
+import { lookup } from 'node:dns/promises'
+import http from 'node:http'
+import https from 'node:https'
+import ipaddr from 'ipaddr.js'
+import { completionURL } from '../../../src/endpoint'
+
+export const runtime = 'nodejs'
+const headers = { 'Cache-Control': 'no-store' }
+const error = (status: number, message: string) => Response.json({ error: message }, { status, headers })
+class TooLarge extends Error {}
+
+async function readJSON(stream: AsyncIterable<Uint8Array>, limit: number) {
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for await (const chunk of stream) {
+    size += chunk.byteLength
+    if (size > limit) throw new TooLarge()
+    chunks.push(chunk)
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+}
+
+const hints: Record<number, string> = {
+  400: 'Check image, model and high reasoning support or shorten the conversation.',
+  401: 'Check the API key.',
+  403: 'Check key permissions.',
+  413: 'Use smaller images.',
+  429: 'Check quota or wait before retrying.',
+}
+
+function modelIDs(host: string) {
+  const plain = 'gpt-6.3-astra'
+  const qualified = `openai::${plain}`
+  if (host === 'api.openai.com') return [process.env.VOXELUME_OPENAI_MODEL || plain]
+  const override = host === 'ai.alpha.insea.io'
+    ? process.env.VOXELUME_ALPHA_MODEL
+    : process.env.VOXELUME_CUSTOM_MODEL
+  return override ? [override] : [plain, qualified]
+}
+
+// Classify without echoing upstream text, which may include credentials or user input.
+async function notFoundKind(response: http.IncomingMessage) {
+  const body = await readJSON(response, 65536).catch(() => null)
+  const detail = body?.error ?? body
+  const description = typeof detail === 'string' ? detail : `${detail?.code} ${detail?.message} ${detail?.param}`
+  if (/model|deployment/i.test(description)) return 'model'
+  if (/route|endpoint|path|unknown url/i.test(description)) return 'route'
+  return 'unknown'
+}
+
+export async function POST(request: Request) {
+  const origin = request.headers.get('origin')
+  if (origin && URL.parse(origin)?.host !== request.headers.get('host'))
+    return error(403, 'Use the same origin as the Voxelume server.')
+  if (!request.body || request.headers.get('content-type')?.split(';')[0] !== 'application/json')
+    return error(415, 'Expected JSON.')
+
+  let url: URL, key: string, messages: unknown[]
+  try {
+    const input = await readJSON(request.body, 24 * 1024 * 1024)
+    if (typeof input.endpoint !== 'string' || typeof input.key !== 'string' ||
+        !Array.isArray(input.messages) || !input.messages.length || /[\r\n]/.test(input.key))
+      return error(400, 'Invalid provider settings or conversation.')
+    const last = input.messages.at(-1)
+    const content = last?.content
+    const hasInput = typeof content === 'string' ? content.trim() : Array.isArray(content) && content.some(
+      part => (part?.type === 'text' && typeof part.text === 'string' && part.text.trim()) ||
+        (part?.type === 'image_url' && typeof part.image_url?.url === 'string' && part.image_url.url.trim()),
+    )
+    if (last?.role !== 'user' || !hasInput) return error(400, 'Provide text or a reference image.')
+    url = new URL(completionURL(input.endpoint))
+    key = input.key
+    messages = input.messages
+  } catch (e) {
+    return e instanceof TooLarge ? error(413, hints[413]) : error(400, 'Check the endpoint URL and request format. Use HTTPS or configured localhost.')
+  }
+
+  const timeout = AbortSignal.timeout(providerTimeout)
+  const signal = AbortSignal.any([request.signal, timeout])
+  try {
+    const host = url.hostname.replace(/^\[|\]$/g, '')
+    const address = await lookup(host)
+    const privateEndpoint = process.env.VOXELUME_PRIVATE_ENDPOINT?.trim()
+    const trusted = url.href === 'https://ai.alpha.insea.io/openai/v1/chat/completions' ||
+      (privateEndpoint && url.href === completionURL(privateEndpoint))
+    if (!trusted && (url.protocol !== 'https:' || ipaddr.process(address.address).range() !== 'unicast'))
+      return error(403, 'Private providers must be explicitly configured on the Voxelume server.')
+
+    // Pin the checked address while preserving the original Host and TLS certificate checks.
+    // Native requests do not follow redirects or forward any incoming browser headers.
+    const transport = url.protocol === 'https:' ? https : http
+    const streaming = request.headers.get('accept') === 'application/x-ndjson'
+    const send = (model: string, stream = streaming) => new Promise<http.IncomingMessage>((resolve, reject) => {
+      const req = transport.request(url, {
+        method: 'POST', agent: false, signal, family: address.family,
+        lookup: (_, __, done) => done(null, address.address, address.family),
+        headers: {
+          'Content-Type': 'application/json',
+          ...(key ? { Authorization: `Bearer ${key}` } : {}),
+        },
+      }, resolve)
+      req.on('error', reject)
+      req.end(JSON.stringify({
+        model, reasoning_effort: 'high', messages, stream,
+      }))
+    })
+    const [primary, alternate] = modelIDs(url.hostname)
+    const attempted = [primary]
+    let upstream = await send(primary)
+    if (upstream.statusCode === 404) {
+      let kind = await notFoundKind(upstream)
+      if (alternate && kind !== 'route' && !signal.aborted) {
+        attempted.push(alternate)
+        upstream = await send(alternate)
+        if (upstream.statusCode === 404) kind = await notFoundKind(upstream)
+      }
+      if (upstream.statusCode === 404) {
+        const hint = kind === 'model'
+          ? 'Model not found or unavailable to this key. Check the provider’s model ID and access.'
+          : kind === 'route'
+            ? 'Chat Completions route not found. Check the base URL and API version.'
+            : 'Check the Chat Completions base URL and model access.'
+        return error(404, `Provider 404 (${url.hostname}, ${attempted.join(', ')}). ${hint}`)
+      }
+    }
+    // Retry only an explicit rejection of streaming, never an interrupted completion.
+    if (streaming && [400, 422].includes(upstream.statusCode ?? 0)) {
+      const rejection = await readJSON(upstream, 65536).catch(() => null)
+      const detail = rejection?.error ?? rejection
+      if (detail?.param === 'stream' || /\bstream(?:ing)?\b/i.test(detail?.message ?? ''))
+        upstream = await send(attempted.at(-1)!, false)
+    }
+    const status = upstream.statusCode ?? 502
+    if (status !== 200) {
+      upstream.destroy()
+      if (status >= 300 && status < 400) return error(502, 'Provider redirected. Enter the final API endpoint.')
+      return error(status >= 400 && status <= 599 ? status : 502, `Provider ${status}. ${hints[status] ?? 'Retry or check the provider.'}`)
+    }
+    if (upstream.headers['content-type']?.includes('text/event-stream')) {
+      const encoder = new TextEncoder()
+      let cancelled = false
+      const body = new ReadableStream({
+        async start(controller) {
+          const emit = (event: object) => {
+            if (!cancelled) controller.enqueue(encoder.encode(JSON.stringify(event) + '\n'))
+          }
+          try {
+            emit({ connected: true })
+            const content = await readPlan(upstream, progress => emit({ progress }))
+            emit({ content })
+          } catch {
+            emit({ error: timeout.aborted ? 'Provider timed out. Try a smaller build.'
+              : 'Incomplete provider stream. Retry or try a smaller build.' })
+          } finally {
+            if (!cancelled) controller.close()
+          }
+        },
+        cancel() {
+          cancelled = true
+          upstream.destroy()
+        },
+      })
+      return new Response(body, { headers: {
+        ...headers, 'Content-Type': 'application/x-ndjson', 'X-Accel-Buffering': 'no',
+        'Content-Encoding': 'identity',
+      } })
+    }
+    const content = (await readJSON(upstream, 4 * 1024 * 1024))?.choices?.[0]?.message?.content
+    if (typeof content !== 'string') return error(502, 'Expected a Chat Completions response.')
+    return Response.json({ content }, { headers })
+  } catch (e) {
+    if (timeout.aborted) return error(504, 'Provider timed out. Try a smaller build.')
+    if (e instanceof TooLarge) return error(502, 'Provider response too large. Try a smaller build.')
+    if (e instanceof SyntaxError) return error(502, 'Provider returned invalid JSON. Check the Chat Completions endpoint.')
+    return error(502, 'Voxelume could not reach the provider. Check the endpoint and server network.')
+  }
+}

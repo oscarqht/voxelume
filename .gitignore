@@ -9,3 +9,8 @@ outputs/*.zip
 .worktrees
 .alpha-bro
 .raft
+
+.next/
+next-env.d.ts
+*.tsbuildinfo
+.env*

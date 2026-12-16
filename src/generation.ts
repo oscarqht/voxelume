@@ -7,8 +7,6 @@ export interface Turn {
 }
 export interface Provider {
   endpoint: string
-  model: string
-  effort?: string
   key: string
 }
 
@@ -56,7 +54,7 @@ export interface Plan {
 
 export async function compile(raw: unknown, previous?: Plan) {
   const invalid = Error(
-    'Invalid building plan. Retry with a simpler design or a different vision model.',
+    'Invalid building plan. Retry with a simpler design.',
   )
   const large = Error('Plan too large. Request a smaller build or start a new conversation.')
   if (!raw || typeof raw !== 'object') throw invalid
@@ -139,12 +137,7 @@ export async function compile(raw: unknown, previous?: Plan) {
   }
 }
 
-export function completionURL({ endpoint, model }: Provider) {
-  if (!model.trim()) throw Error('Enter a vision model identifier in provider settings.')
-  return providerURL(endpoint, 'chat/completions')
-}
-
-export function providerURL(endpoint: string, resource: 'chat/completions' | 'models') {
+export function completionURL({ endpoint }: Provider) {
   const url = URL.parse(endpoint)
   if (
     !url ||
@@ -156,16 +149,16 @@ export function providerURL(endpoint: string, resource: 'chat/completions' | 'mo
   )
     throw Error('Use an HTTPS endpoint or a local HTTP server.')
   url.pathname = url.pathname.replace(/\/+$/, '') || '/v1'
-  url.pathname = url.pathname.replace(/\/(?:chat\/completions|models)$/, '') + '/' + resource
+  url.pathname = url.pathname.replace(/\/(?:chat\/completions|models)$/, '') + '/chat/completions'
   return url.href
 }
 
 // A static build may also be hosted locally. Verify the Vite relay is present
 // without sending credentials before choosing it instead of the provider URL.
-export async function providerFetch(url: string, options: RequestInit) {
+async function providerFetch(url: string, options: RequestInit) {
   const alpha = 'https://ai.alpha.insea.io/openai/v1/'
   const local = ['127.0.0.1', 'localhost', '[::1]'].includes(globalThis.location?.hostname)
-  if (local && (url === alpha + 'models' || url === alpha + 'chat/completions')) {
+  if (local && url === alpha + 'chat/completions') {
     const prefix = '/__voxelume/alpha/'
     const ready = await fetch(prefix + 'ready', {
       credentials: 'omit',
@@ -214,8 +207,8 @@ export async function generate(
       ...(provider.key ? { Authorization: `Bearer ${provider.key}` } : {}),
     },
     body: JSON.stringify({
-      model: provider.model,
-      reasoning_effort: provider.effort || undefined,
+      model: 'openai::gpt-6.3-astra',
+      reasoning_effort: 'high',
       messages,
       stream: false,
     }),
@@ -224,12 +217,10 @@ export async function generate(
   })
   if (!response.ok) {
     const hints: Record<number, string> = {
-      400: provider.effort
-        ? 'Try Provider default for thinking effort and check vision support.'
-        : 'Choose a vision model that accepts image URLs or shorten the conversation.',
+      400: 'Check that the provider supports GPT-6.3 Astra with images and high reasoning, or shorten the conversation.',
       401: 'Check the API key.',
       403: 'Check key permissions.',
-      404: 'Check endpoint and model ID.',
+      404: 'Check the endpoint and provider access to GPT-6.3 Astra.',
       413: 'Use smaller images.',
       429: 'Check quota or wait before retrying.',
     }
@@ -246,6 +237,6 @@ export async function generate(
         .replace(/\s*```$/, ''),
     )
   } catch {
-    throw Error('Expected a JSON plan. Try a smaller build or a vision model with longer output.')
+    throw Error('Expected a JSON plan. Try a smaller build.')
   }
 }

@@ -18,7 +18,7 @@ function installRelay(server) {
       return
     }
     const chat = req.method === 'POST' && req.url === '/chat/completions'
-    if (!chat && !(req.method === 'GET' && req.url === '/models')) {
+    if (!chat) {
       res.writeHead(404).end()
       return
     }
@@ -26,14 +26,15 @@ function installRelay(server) {
     res.on('close', () => controller.abort())
     const headers = {}
     if (req.headers.authorization) headers.Authorization = req.headers.authorization
-    if (chat) headers['Content-Type'] = 'application/json'
+    headers['Content-Type'] = 'application/json'
     try {
       const upstream = await fetch(`https://ai.alpha.insea.io/openai/v1${req.url}`, {
         method: req.method,
         headers,
         redirect: 'error',
         signal: controller.signal,
-        ...(chat ? { body: req, duplex: 'half' } : {}),
+        body: req,
+        duplex: 'half',
       })
       res.writeHead(upstream.status, {
         'Content-Type': 'application/json',

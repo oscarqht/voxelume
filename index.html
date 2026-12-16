@@ -203,27 +203,8 @@
                   autocomplete="off"
                   placeholder="Optional for local servers"
               /></label>
-              <button id="refresh-models">Refresh models</button>
-              <div role="status" id="model-status"></div>
-              <label>Vision model
-                <select id="model-choice">
-                  <option value="">Custom model…</option>
-                </select>
-              </label>
-              <label id="custom-model" hidden>Custom model ID<input id="model" placeholder="Provider model ID" /></label>
-              <label>Thinking effort
-                <select id="effort">
-                  <option value="">Provider default</option>
-                  <option value="none">None</option>
-                  <option value="minimal">Minimal</option>
-                  <option value="low">Low</option>
-                  <option value="medium">Medium</option>
-                  <option value="high">High</option>
-                  <option value="xhigh">Extra high</option>
-                </select>
-              </label>
-              Available effort levels depend on the model. If unsure, use Provider default.
-              Settings and key are saved unencrypted in this browser’s localStorage. Only use
+              <div>GPT-6.3 Astra · High reasoning</div>
+              Endpoint and key are saved unencrypted in this browser’s localStorage. Only use
               trusted devices and providers. Local Vite previews relay Alpha API requests through the local server.
               <button id="forget">Clear saved settings</button>
             </details>

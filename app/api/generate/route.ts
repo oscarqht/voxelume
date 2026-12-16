@@ -24,9 +24,28 @@ const hints: Record<number, string> = {
   400: 'Check image, model and high reasoning support or shorten the conversation.',
   401: 'Check the API key.',
   403: 'Check key permissions.',
-  404: 'Check the endpoint and model access.',
   413: 'Use smaller images.',
   429: 'Check quota or wait before retrying.',
+}
+
+function modelIDs(host: string) {
+  const plain = 'gpt-6.3-astra'
+  const qualified = `openai::${plain}`
+  if (host === 'api.openai.com') return [process.env.VOXELUME_OPENAI_MODEL || plain]
+  const override = host === 'ai.alpha.insea.io'
+    ? process.env.VOXELUME_ALPHA_MODEL
+    : process.env.VOXELUME_CUSTOM_MODEL
+  return override ? [override] : [plain, qualified]
+}
+
+// Classify without echoing upstream text, which may include credentials or user input.
+async function notFoundKind(response: http.IncomingMessage) {
+  const body = await readJSON(response, 65536).catch(() => null)
+  const detail = body?.error ?? body
+  const description = typeof detail === 'string' ? detail : `${detail?.code} ${detail?.message} ${detail?.param}`
+  if (/model|deployment/i.test(description)) return 'model'
+  if (/route|endpoint|path|unknown url/i.test(description)) return 'route'
+  return 'unknown'
 }
 
 export async function POST(request: Request) {
@@ -42,6 +61,13 @@ export async function POST(request: Request) {
     if (typeof input.endpoint !== 'string' || typeof input.key !== 'string' ||
         !Array.isArray(input.messages) || !input.messages.length || /[\r\n]/.test(input.key))
       return error(400, 'Invalid provider settings or conversation.')
+    const last = input.messages.at(-1)
+    const content = last?.content
+    const hasInput = typeof content === 'string' ? content.trim() : Array.isArray(content) && content.some(
+      part => (part?.type === 'text' && typeof part.text === 'string' && part.text.trim()) ||
+        (part?.type === 'image_url' && typeof part.image_url?.url === 'string' && part.image_url.url.trim()),
+    )
+    if (last?.role !== 'user' || !hasInput) return error(400, 'Provide text or a reference image.')
     url = new URL(completionURL(input.endpoint))
     key = input.key
     messages = input.messages
@@ -63,7 +89,7 @@ export async function POST(request: Request) {
     // Pin the checked address while preserving the original Host and TLS certificate checks.
     // Native requests do not follow redirects or forward any incoming browser headers.
     const transport = url.protocol === 'https:' ? https : http
-    const upstream = await new Promise<http.IncomingMessage>((resolve, reject) => {
+    const send = (model: string) => new Promise<http.IncomingMessage>((resolve, reject) => {
       const req = transport.request(url, {
         method: 'POST', agent: false, signal, family: address.family,
         lookup: (_, __, done) => done(null, address.address, address.family),
@@ -74,14 +100,28 @@ export async function POST(request: Request) {
       }, resolve)
       req.on('error', reject)
       req.end(JSON.stringify({
-        model: url.hostname === 'api.openai.com'
-          ? process.env.VOXELUME_OPENAI_MODEL || 'gpt-6.3-astra'
-          : url.hostname === 'ai.alpha.insea.io'
-            ? 'openai::gpt-6.3-astra'
-            : process.env.VOXELUME_CUSTOM_MODEL || 'openai::gpt-6.3-astra',
-        reasoning_effort: 'high', messages, stream: false,
+        model, reasoning_effort: 'high', messages, stream: false,
       }))
     })
+    const [primary, alternate] = modelIDs(url.hostname)
+    let upstream = await send(primary)
+    if (upstream.statusCode === 404) {
+      const attempted = [primary]
+      let kind = await notFoundKind(upstream)
+      if (alternate && kind !== 'route' && !signal.aborted) {
+        attempted.push(alternate)
+        upstream = await send(alternate)
+        if (upstream.statusCode === 404) kind = await notFoundKind(upstream)
+      }
+      if (upstream.statusCode === 404) {
+        const hint = kind === 'model'
+          ? 'Model not found or unavailable to this key. Check the provider’s model ID and access.'
+          : kind === 'route'
+            ? 'Chat Completions route not found. Check the base URL and API version.'
+            : 'Check the Chat Completions base URL and model access.'
+        return error(404, `Provider 404 (${url.hostname}, ${attempted.join(', ')}). ${hint}`)
+      }
+    }
     const status = upstream.statusCode ?? 502
     if (status !== 200) {
       upstream.destroy()

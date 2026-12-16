@@ -150,10 +150,10 @@ export function bindGenerator(
   cancel.onclick = abort
   send.onclick = async () => {
     const text = prompt.value.trim()
-    if (!images.length && (!plan || !text)) {
+    if (!images.length && !text) {
       feedback.textContent = plan
         ? 'Describe a change or attach a reference.'
-        : 'Add at least one reference image.'
+        : 'Describe a structure or attach a reference image.'
       return
     }
     active = new AbortController()
@@ -163,7 +163,7 @@ export function bindGenerator(
     send.hidden = true
     details.open = false
     feedback.className = 'busy'
-    feedback.textContent = plan ? 'Refining structure…' : 'Generating from references…'
+    feedback.textContent = plan ? 'Refining structure…' : 'Generating structure…'
     try {
       const response = await generate(settings(), turns, text, images, signal, plan)
       signal.throwIfAborted()

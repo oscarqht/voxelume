@@ -44,6 +44,7 @@ const patch = {
 const requests = []
 let response = initial
 let status = 200
+let missing = ''
 const provider = createServer(async (req, res) => {
   let raw = ''
   for await (const chunk of req) raw += chunk
@@ -52,6 +53,10 @@ const provider = createServer(async (req, res) => {
   assert.equal(req.headers.cookie, undefined)
   assert.equal(req.headers.origin, undefined)
   requests.push({ body: JSON.parse(raw), auth: req.headers.authorization })
+  if (missing && (missing !== 'plain' || requests.at(-1).body.model === 'gpt-6.3-astra')) {
+    res.writeHead(404)
+    return res.end(JSON.stringify({ error: { code: missing === 'route' ? 'route_not_found' : 'model_not_found', message: 'test-only' } }))
+  }
   const content = JSON.stringify(response)
   res.statusCode = status
   if (status === 302) res.setHeader('Location', '/redirect')
@@ -110,6 +115,28 @@ try {
   await page.click('#ai-toggle')
   assert.equal(await page.inputValue('#api-key'), 'test-only')
   assert.equal(await page.inputValue('#endpoint'), endpoint)
+  await page.fill('#prompt', '   ')
+  await page.click('#send')
+  assert.match(await page.innerText('#feedback'), /Describe a structure/)
+  assert.equal(posts.length, 0)
+  await page.fill('#prompt', 'A little cottage')
+  await page.click('#send')
+  await page.waitForSelector('#schem')
+  assert.deepEqual(requests.at(-1).body.messages.at(-1).content, [{ type: 'text', text: 'A little cottage' }])
+  await page.click('#restart')
+  missing = 'plain'
+  await page.setInputFiles('#references', first)
+  await page.click('#send')
+  await page.waitForSelector('#schem')
+  assert.equal(requests.length, 3)
+  assert.equal(requests[1].body.model, 'gpt-6.3-astra')
+  assert.equal(requests[2].body.model, 'openai::gpt-6.3-astra')
+  assert.equal(requests[2].body.messages.at(-1).content[1].type, 'image_url')
+  assert.deepEqual(requests[2].body.messages, requests[1].body.messages)
+  await page.click('#restart')
+  missing = ''
+  requests.length = 0
+  console.log('Empty input blocked, text-only and image-only generation with Astra alias recovery OK')
   await page.setInputFiles('#references', [first, second, first])
   await page.click('#attachments button:last-child')
   await page.fill('#prompt', 'Simplify this cottage. Use a teal roof and a reading nook.')
@@ -121,7 +148,7 @@ try {
   await pause(1400)
   await shot('initial')
   assert.equal(requests[0].auth, 'Bearer test-only')
-  assert.equal(requests[0].body.model, 'openai::gpt-6.3-astra')
+  assert.equal(requests[0].body.model, 'gpt-6.3-astra')
   assert.equal(requests[0].body.messages[1].content.length, 3)
   assert.equal(requests[0].body.reasoning_effort, 'high')
   response = patch
@@ -133,7 +160,7 @@ try {
   await page.waitForSelector('#history p:nth-child(4)')
   await pause(1300)
   await shot('refined')
-  assert.equal(requests[1].body.model, 'openai::gpt-6.3-astra')
+  assert.equal(requests[1].body.model, 'gpt-6.3-astra')
   assert.equal(requests[1].body.reasoning_effort, 'high')
   const messages = requests[1].body.messages
   assert.deepEqual(messages[1], requests[0].body.messages[1])
@@ -185,6 +212,22 @@ try {
     data: { endpoint: url, key: 'test-only', messages: requests[0].body.messages },
   })
   assert.equal((await submit(endpoint + '/other')).status(), 403)
+  const count = requests.length
+  const empty = await page.request.post(site.url + '/api/generate', {
+    data: { endpoint, key: '', messages: [{ role: 'user', content: '  ' }] },
+  })
+  assert.equal(empty.status(), 400)
+  missing = 'route'
+  assert.match((await (await submit(endpoint)).json()).error, /route not found/)
+  assert.equal(requests.length, count + 1)
+  missing = 'model'
+  const failed = await submit(endpoint)
+  assert.equal(failed.status(), 404)
+  const detail = (await failed.json()).error
+  assert.match(detail, /Model not found/)
+  assert.doesNotMatch(detail, /test-only/)
+  assert.equal(requests.length, count + 3)
+  missing = ''
   status = 401
   const rejected = await submit(endpoint)
   assert.equal(rejected.status(), 401)

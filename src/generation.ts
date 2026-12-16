@@ -43,7 +43,7 @@ for (const material of ['oak', 'spruce', 'stone_brick', 'quartz', 'deepslate_til
   for (const facing of ['north', 'south', 'east', 'west'])
     blocks.push(`${material}_stairs[facing=${facing}]`)
 }
-const prompt = `You design Minecraft Java buildings from reference images. Reconstruct a detailed walkable 3D structure, not pixel art. Infer hidden sides and interiors. Preserve proportions, palette, roof silhouette, windows, open entries, floors, stairs, lighting and furniture. Use 3+ blocks of headroom. Front faces +Z, Y up.
+const prompt = `You design Minecraft Java buildings from text, reference images, or both. When given only text, design the missing details yourself. Create a detailed walkable 3D structure, not pixel art. Infer hidden sides and interiors. Preserve proportions, palette, roof silhouette, windows, open entries, floors, stairs, lighting and furniture. Use 3+ blocks of headroom. Front faces +Z, Y up.
 Return ONLY JSON: {"summary":"short description","size":[13,7,13],"ops":[["fill","stone",0,0,0,12,0,12],["shell","bricks",1,1,1,11,6,11],["fill","air",5,1,11,7,4,11]]}. size is [width,height,depth]. Each ordered operation [kind,block,x1,y1,z1,x2,y2,z2] paints an inclusive integer cuboid from min to max within zero-based size. shell paints only the six outer faces. Use air to carve. Max 192 per axis, 2 million cells, 1200 operations total. For refinements send ONLY new operations to overlay the previous plan and keep size unchanged or expand it. Use ONLY these exact block strings: ${blocks.join(' ')}`
 
 type Op = ['fill' | 'shell', string, number, number, number, number, number, number]

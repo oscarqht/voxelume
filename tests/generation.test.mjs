@@ -47,3 +47,11 @@ test('pasted models URL is normalized to chat without losing query parameters', 
     'https://example.org/custom/v1/chat/completions?x=1',
   )
 })
+
+test('Alpha gateway shortcuts and full URL resolve to the same chat route', () => {
+  const root = 'https://ai.alpha.insea.io'
+  const chat = root + '/openai/v1/chat/completions'
+  for (const path of ['', '/v1', '/openai/', '/openai/v1', '/openai/v1/chat/completions/'])
+    assert.equal(completionURL(root + path), chat)
+  assert.equal(completionURL('https://api.openai.com'), 'https://api.openai.com/v1/chat/completions')
+})

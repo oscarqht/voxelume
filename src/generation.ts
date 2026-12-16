@@ -12,6 +12,7 @@ const blocks =
   bricks granite polished_diorite sandstone smooth_sandstone red_sandstone quartz_block smooth_quartz quartz_pillar
   blackstone polished_blackstone_bricks deepslate_tiles deepslate_bricks dark_prismarine prismarine sea_lantern
   glowstone glass tinted_glass iron_block gold_block copper_block waxed_oxidized_copper terracotta dirt grass_block
+  lantern iron_bars glass_pane moss_block mossy_stone_bricks cracked_stone_bricks polished_granite diorite
   sand gravel water snow_block packed_ice bookshelf crafting_table obsidian`.split(/\s+/)
 for (const wood of [
   'oak',
@@ -33,13 +34,46 @@ for (const wood of [
 for (const color of 'white light_gray gray black brown red orange yellow lime green cyan light_blue blue purple magenta pink'.split(
   ' ',
 )) {
-  blocks.push(`${color}_concrete`, `${color}_stained_glass`)
+  blocks.push(`${color}_concrete`, `${color}_stained_glass`, `${color}_wool`, `${color}_terracotta`)
 }
-for (const material of ['oak', 'spruce', 'stone_brick', 'quartz', 'deepslate_tile']) {
+for (const material of ['oak', 'spruce', 'birch', 'dark_oak', 'cherry', 'acacia', 'jungle', 'mangrove',
+  'stone', 'cobblestone', 'brick', 'stone_brick', 'quartz', 'deepslate_brick', 'deepslate_tile']) {
   blocks.push(`${material}_slab`)
   for (const facing of ['north', 'south', 'east', 'west'])
     blocks.push(`${material}_stairs[facing=${facing}]`)
 }
+// Accept additional Java states only for known materials and properties.
+const materials = new Set(blocks.map(block => block.split('[')[0]))
+const wet = { waterlogged: ['true', 'false'] }
+const rules: [RegExp, Record<string, string[]>][] = [
+  [/_stairs$/, { ...wet, facing: ['north', 'east', 'south', 'west'], half: ['top', 'bottom'],
+    shape: ['straight', 'inner_left', 'inner_right', 'outer_left', 'outer_right'] }],
+  [/_slab$/, { ...wet, type: ['bottom', 'top', 'double'] }],
+  [/_leaves$/, { ...wet, persistent: ['true', 'false'], distance: '1234567'.split('') }],
+  [/(_log|^quartz_pillar)$/, { axis: ['x', 'y', 'z'] }],
+  [/^lantern$/, { ...wet, hanging: ['true', 'false'] }],
+  [/^grass_block$/, { snowy: ['true', 'false'] }],
+]
+
+function blockState(input: string) {
+  const state = input.trim().toLowerCase().replace(/^minecraft:/, '')
+  const match = /^([a-z0-9_]+)(?:\[([^\[\]]+)\])?$/.exec(state)
+  if (!match || !materials.has(match[1])) return
+  const [, name, properties] = match
+  const allowed = rules.find(([pattern]) => pattern.test(name))?.[1]
+  const values = new Map<string, string>()
+  for (const pair of properties?.split(',') ?? []) {
+    const [key, value, extra] = pair.trim().split(/\s*=\s*/)
+    if (extra !== undefined || values.has(key) || !allowed || !Object.hasOwn(allowed, key) ||
+      !allowed[key].includes(value)) return
+    values.set(key, value)
+  }
+  if (name.endsWith('_leaves') && !values.has('persistent')) values.set('persistent', 'true')
+  if (name.endsWith('_stairs') && !values.has('facing')) values.set('facing', 'north')
+  const fields = [...values].map(([key, value]) => `${key}=${value}`).sort()
+  return fields.length ? `${name}[${fields.join(',')}]` : name
+}
+
 const prompt = `Create a Minecraft Java WorldEdit schematic of the requested subject from text, reference images, or both. Build the subject itself, not a building themed after it, unless requested.
 Any subject and scale are welcome: tiny props, characters, creatures, sculptures, vehicles, trees, terrain, buildings, or entire scenes. These are examples, not a list of restrictions.
 Match the requested dimensions and proportions. If no size is given, choose a scale that captures the defining features without unnecessary bulk or empty space. Keep miniatures simple and recognizable. For large builds, establish the main forms with broad fills, then layer in details. If the request exceeds the limits below, scale it down proportionally and note the change in the summary.
@@ -56,7 +90,9 @@ export interface Plan {
   ops: Op[]
 }
 
-export async function compile(raw: unknown, previous?: Plan) {
+export async function compile(raw: unknown, previous?: Plan,
+  replace?: (block: string, choices: readonly string[]) => Promise<string>,
+) {
   const invalid = Error(
     'Invalid structure plan. Retry with a simpler design.',
   )
@@ -77,12 +113,13 @@ export async function compile(raw: unknown, previous?: Plan) {
   const data = new Int8Array(w * h * d)
   const palette = new Map([['air', 0]])
   let budget = 16_000_000
-  for (const op of plan.ops) {
+  const replacements = new Map<string, string>()
+  for (const [index, op] of plan.ops.entries()) {
     if (!Array.isArray(op) || op.length !== 8) throw invalid
     const [kind, block, x, y, z, X, Y, Z] = op
     if (
       (kind !== 'fill' && kind !== 'shell') ||
-      typeof block !== 'string' ||
+      typeof block !== 'string' || block.length > 160 ||
       !op.slice(2).every(Number.isInteger) ||
       x < 0 ||
       y < 0 ||
@@ -95,9 +132,16 @@ export async function compile(raw: unknown, previous?: Plan) {
       Z >= d
     )
       throw invalid
-    const state = block.replace(/^minecraft:/, '')
-    if (!blocks.includes(state))
-      throw Error('Unsupported block. Retry using only the supplied Minecraft palette.')
+    let state = blockState(block) ?? replacements.get(block)
+    if (!state) {
+      if (!/^[a-z0-9_:,= \[\]-]+$/i.test(block) || !block.trim()) throw invalid
+      if (!replace) throw Error(`Unsupported block “${block}” in operation ${index + 1}.`)
+      state = await replace(block, blocks)
+      if (!blocks.includes(state)) throw invalid
+      replacements.set(block, state)
+    }
+    // Keep the exported palette and future refinement context identical.
+    if (block !== state) plan.ops[index] = [kind, state, x, y, z, X, Y, Z]
     if (!palette.has(state)) palette.set(state, palette.size)
     const id = palette.get(state)!
     // Palette stays within Sponge's single-byte VarInt range.

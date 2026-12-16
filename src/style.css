@@ -1169,6 +1169,14 @@ aside.generating > :not(#ai) {
 }
 #build-detail { color: #e4e8ee; }
 #build-wait:not(:empty) { margin-top: 4px; }
+#build-wait select {
+  display: block;
+  width: 100%;
+  margin: 8px 0;
+  padding: 6px;
+  font: inherit;
+  color-scheme: dark;
+}
 #feedback {
   color: #ffb191;
 }

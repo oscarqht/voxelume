@@ -45,6 +45,7 @@ const requests = []
 let response = initial
 let status = 200
 let missing = ''
+let mode = 'json'
 const provider = createServer(async (req, res) => {
   let raw = ''
   for await (const chunk of req) raw += chunk
@@ -58,6 +59,21 @@ const provider = createServer(async (req, res) => {
     return res.end(JSON.stringify({ error: { code: missing === 'route' ? 'route_not_found' : 'model_not_found', message: 'test-only' } }))
   }
   const content = JSON.stringify(response)
+  if (mode === 'pause') await new Promise(resolve => res.once('close', resolve))
+  if (res.destroyed) return
+  if (mode === 'reject' && requests.at(-1).body.stream) {
+    res.writeHead(400)
+    return res.end(JSON.stringify({ error: { param: 'stream', message: 'Streaming unsupported' } }))
+  }
+  if (mode === 'stream') {
+    assert.equal(requests.at(-1).body.stream, true)
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    const delta = text => `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\n`
+    const split = content.indexOf('],[') + 1
+    res.write(delta(content.slice(0, split)))
+    await new Promise(resolve => setTimeout(resolve, 1850))
+    return res.end(delta(content.slice(split)) + 'data: [DONE]\n\n')
+  }
   res.statusCode = status
   if (status === 302) res.setHeader('Location', '/redirect')
   await new Promise((resolve) => setTimeout(resolve, record ? 1600 : 400))
@@ -119,6 +135,19 @@ try {
   await page.click('#send')
   assert.match(await page.innerText('#feedback'), /Describe a structure/)
   assert.equal(posts.length, 0)
+  if (process.env.TEST_LONG_WAIT) {
+    mode = 'pause'
+    await page.fill('#prompt', 'Build a cottage')
+    await page.click('#send')
+    await page.getByText(/No new output for .*Provider timeout: 4 min/).waitFor({ timeout: 20000 })
+    await shot('waiting')
+    await page.click('#cancel')
+    await page.waitForSelector('#build-progress', { state: 'hidden' })
+    assert.equal(await page.inputValue('#prompt'), 'Build a cottage')
+    mode = 'json'
+    requests.length = 0
+    console.log('Delayed provider: 15-second quiet notice and cancellation with draft retained OK')
+  }
   await page.fill('#prompt', 'A little cottage')
   await page.click('#send')
   await page.waitForSelector('#schem')
@@ -140,9 +169,14 @@ try {
   await page.setInputFiles('#references', [first, second, first])
   await page.click('#attachments button:last-child')
   await page.fill('#prompt', 'Simplify this cottage. Use a teal roof and a reading nook.')
+  mode = 'stream'
   await shot('references')
   await pause(1300)
   await page.click('#send')
+  await page.getByText(/Latest: grass block/).waitFor({ timeout: 5000 })
+  await page.locator('#elapsed').getByText('0:01').waitFor({ timeout: 5000 })
+  assert.match(await page.innerText('#build-detail'), /23 × 17 × 19 blocks · 1 build operation/)
+  assert.equal(await page.isVisible('#schem'), false)
   await shot('progress')
   await page.waitForSelector('#schem')
   await pause(1400)
@@ -157,7 +191,10 @@ try {
     .pressSequentially('Make the roof red and add a brick chimney.', { delay: record ? 40 : 0 })
   await pause(450)
   await page.click('#send')
+  await page.getByText('Drafting changes', { exact: true }).waitFor({ timeout: 5000 })
   await page.waitForSelector('#history p:nth-child(4)')
+  assert.equal(await page.isVisible('#build-progress'), false)
+  mode = 'json'
   await pause(1300)
   await shot('refined')
   assert.equal(requests[1].body.model, 'gpt-6.3-astra')
@@ -187,13 +224,21 @@ try {
   await shot('error')
   assert.match(await page.innerText('#feedback'), /Invalid/)
   assert.equal(await page.getAttribute('#schem', 'href'), previous)
+  mode = 'stream'
   await page.click('#send')
+  await page.getByText('Provider connected', { exact: true }).waitFor({ timeout: 5000 })
   await page.click('#cancel')
+  await page.waitForSelector('#build-progress', { state: 'hidden' })
+  mode = 'reject'
   assert.match(await page.innerText('#feedback'), /Cancelled/)
   response = { size, ops: [['fill', 'glass', 6, 13, 13, 8, 13, 13]], summary: 'Added a skylight.' }
   await page.setInputFiles('#references', first)
   await page.click('#send')
   await page.waitForSelector('#history p:nth-child(6)')
+  assert.equal(requests.at(-2).body.stream, true)
+  assert.equal(requests.at(-1).body.stream, false)
+  mode = 'json'
+  console.log('Live draft updates, elapsed time, refinement, stream cancellation and JSON fallback OK')
   assert.equal(requests.at(-1).body.messages.length, 6)
   assert.equal(requests.at(-1).body.messages.at(-1).content.length, 2)
   await page.setViewportSize({ width: 390, height: 844 })

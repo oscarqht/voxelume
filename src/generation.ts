@@ -1,3 +1,4 @@
+import { lines, type Activity } from './plan-stream.ts'
 import { Int16, Int32, write } from 'nbtify'
 
 export interface Turn {
@@ -143,7 +144,8 @@ export async function generate(
   text: string,
   images: string[],
   signal: AbortSignal,
-  previous?: Plan,
+  previous: Plan | undefined,
+  update: (info: Activity) => void,
 ) {
   const user = (text: string, images: string[]) => ({
     role: 'user',
@@ -166,7 +168,7 @@ export async function generate(
     signal,
     redirect: 'error',
     credentials: 'omit',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
     body: JSON.stringify({ endpoint: provider.endpoint, key: provider.key, messages }),
   }).catch(() => {
     throw Error('Cannot reach the Voxelume server. Check your connection and retry.')
@@ -175,8 +177,20 @@ export async function generate(
     const result = await response.json().catch(() => null)
     throw Error(result?.error || `Voxelume server error ${response.status}. Check the server and retry.`)
   }
+  let content = ''
+  if (response.body && response.headers.get('content-type')?.includes('application/x-ndjson')) {
+    for await (const line of lines(response.body, 8 * 1024 * 1024)) {
+      const event = JSON.parse(line)
+      if (event.error) throw Error(event.error)
+      if (event.connected) update({ characters: 0 })
+      if (event.progress) update(event.progress)
+      if (event.content) content = event.content
+    }
+    if (!content) throw Error('Connection interrupted. Retry the build.')
+  } else {
+    content = (await response.json()).content
+  }
   try {
-    const { content } = await response.json()
     return JSON.parse(
       content
         .trim()

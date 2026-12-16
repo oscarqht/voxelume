@@ -1048,7 +1048,7 @@ body:not(.exploring) #overview,
 
 #ai-toggle,
 #schem,
-#feedback.busy {
+#build-stage {
   color: var(--mint);
 }
 #ai-toggle[aria-expanded='true'] {
@@ -1152,6 +1152,37 @@ aside.generating > :not(#ai) {
   height: auto;
   padding: 2px 6px 2px 2px;
 }
+#build-progress {
+  border: 1px solid #69edbf38;
+  border-radius: 10px;
+  background: #69edbf0a;
+  padding: 12px;
+}
+#build-progress > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+#build-stage::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  background: currentColor;
+  border-radius: 50%;
+  margin-right: 7px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #build-stage::before { animation: build-pulse 1s ease-in-out infinite alternate; }
+}
+@keyframes build-pulse { to { opacity: 0.3; } }
+#elapsed {
+  font-variant-numeric: tabular-nums;
+  color: white;
+}
+#build-detail { color: #e4e8ee; }
+#build-wait:not(:empty) { margin-top: 4px; }
 #feedback {
   color: #ffb191;
 }

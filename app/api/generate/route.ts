@@ -1,3 +1,4 @@
+import { providerTimeout, readPlan } from '../../../src/plan-stream'
 import { lookup } from 'node:dns/promises'
 import http from 'node:http'
 import https from 'node:https'
@@ -75,7 +76,7 @@ export async function POST(request: Request) {
     return e instanceof TooLarge ? error(413, hints[413]) : error(400, 'Check the endpoint URL and request format. Use HTTPS or configured localhost.')
   }
 
-  const timeout = AbortSignal.timeout(240_000)
+  const timeout = AbortSignal.timeout(providerTimeout)
   const signal = AbortSignal.any([request.signal, timeout])
   try {
     const host = url.hostname.replace(/^\[|\]$/g, '')
@@ -89,7 +90,8 @@ export async function POST(request: Request) {
     // Pin the checked address while preserving the original Host and TLS certificate checks.
     // Native requests do not follow redirects or forward any incoming browser headers.
     const transport = url.protocol === 'https:' ? https : http
-    const send = (model: string) => new Promise<http.IncomingMessage>((resolve, reject) => {
+    const streaming = request.headers.get('accept') === 'application/x-ndjson'
+    const send = (model: string, stream = streaming) => new Promise<http.IncomingMessage>((resolve, reject) => {
       const req = transport.request(url, {
         method: 'POST', agent: false, signal, family: address.family,
         lookup: (_, __, done) => done(null, address.address, address.family),
@@ -100,13 +102,13 @@ export async function POST(request: Request) {
       }, resolve)
       req.on('error', reject)
       req.end(JSON.stringify({
-        model, reasoning_effort: 'high', messages, stream: false,
+        model, reasoning_effort: 'high', messages, stream,
       }))
     })
     const [primary, alternate] = modelIDs(url.hostname)
+    const attempted = [primary]
     let upstream = await send(primary)
     if (upstream.statusCode === 404) {
-      const attempted = [primary]
       let kind = await notFoundKind(upstream)
       if (alternate && kind !== 'route' && !signal.aborted) {
         attempted.push(alternate)
@@ -122,11 +124,47 @@ export async function POST(request: Request) {
         return error(404, `Provider 404 (${url.hostname}, ${attempted.join(', ')}). ${hint}`)
       }
     }
+    // Retry only an explicit rejection of streaming, never an interrupted completion.
+    if (streaming && [400, 422].includes(upstream.statusCode ?? 0)) {
+      const rejection = await readJSON(upstream, 65536).catch(() => null)
+      const detail = rejection?.error ?? rejection
+      if (detail?.param === 'stream' || /\bstream(?:ing)?\b/i.test(detail?.message ?? ''))
+        upstream = await send(attempted.at(-1)!, false)
+    }
     const status = upstream.statusCode ?? 502
     if (status !== 200) {
       upstream.destroy()
       if (status >= 300 && status < 400) return error(502, 'Provider redirected. Enter the final API endpoint.')
       return error(status >= 400 && status <= 599 ? status : 502, `Provider ${status}. ${hints[status] ?? 'Retry or check the provider.'}`)
+    }
+    if (upstream.headers['content-type']?.includes('text/event-stream')) {
+      const encoder = new TextEncoder()
+      let cancelled = false
+      const body = new ReadableStream({
+        async start(controller) {
+          const emit = (event: object) => {
+            if (!cancelled) controller.enqueue(encoder.encode(JSON.stringify(event) + '\n'))
+          }
+          try {
+            emit({ connected: true })
+            const content = await readPlan(upstream, progress => emit({ progress }))
+            emit({ content })
+          } catch {
+            emit({ error: timeout.aborted ? 'Provider timed out. Try a smaller build.'
+              : 'Incomplete provider stream. Retry or try a smaller build.' })
+          } finally {
+            if (!cancelled) controller.close()
+          }
+        },
+        cancel() {
+          cancelled = true
+          upstream.destroy()
+        },
+      })
+      return new Response(body, { headers: {
+        ...headers, 'Content-Type': 'application/x-ndjson', 'X-Accel-Buffering': 'no',
+        'Content-Encoding': 'identity',
+      } })
     }
     const content = (await readJSON(upstream, 4 * 1024 * 1024))?.choices?.[0]?.message?.content
     if (typeof content !== 'string') return error(502, 'Expected a Chat Completions response.')

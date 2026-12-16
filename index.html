@@ -234,6 +234,11 @@
               The server sends all chat images, instructions and the build plan to
               <strong id="destination"></strong>.
             </div>
+            <div id="build-progress" hidden>
+              <div><strong id="build-stage" role="status"></strong><span id="elapsed" role="timer"></span></div>
+              <div id="build-detail"></div>
+              <div id="build-wait"></div>
+            </div>
             <div id="feedback" role="status"></div>
             <button id="send">Generate structure</button>
             <button id="cancel" hidden>Cancel</button>

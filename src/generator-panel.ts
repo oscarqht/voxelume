@@ -1,3 +1,4 @@
+import { providerTimeout, type Activity } from './plan-stream.ts'
 import { generate, compile, type Plan, type Turn } from './generation.ts'
 
 const storage = 'voxelume.provider'
@@ -162,14 +163,54 @@ export function bindGenerator(
     cancel.hidden = false
     send.hidden = true
     details.open = false
-    feedback.className = 'busy'
-    feedback.textContent = plan ? 'Refining structure…' : 'Generating structure…'
+    feedback.textContent = ''
+    const card = el('build-progress'), stage = el('build-stage'), detail = el('build-detail')
+    const wait = el('build-wait'), elapsed = el('elapsed')
+    const start = performance.now()
+    let lastUpdate = start
+    let waiting = true
+    const tick = () => {
+      const now = performance.now()
+      const seconds = Math.floor((now - start) / 1000)
+      elapsed.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+      if (!waiting) return
+      const quiet = Math.floor((now - lastUpdate) / 1000)
+      wait.textContent = quiet >= 15
+        ? `No new output for ${quiet}s. Provider timeout: ${providerTimeout / 60000} min.`
+        : `Provider timeout: ${providerTimeout / 60000} min.`
+    }
+    const update = (info: Activity) => {
+      if (signal.aborted) return
+      lastUpdate = performance.now()
+      const label = !info.characters ? 'Provider connected' : plan ? 'Drafting changes' : 'Drafting structure'
+      if (stage.textContent !== label) stage.textContent = label
+      detail.textContent = !info.characters ? 'Waiting for the first part of the plan…' : [
+        info.dimensions && `${info.dimensions} blocks`,
+        info.operations ? `${info.operations} build operation${info.operations === 1 ? '' : 's'}`
+          : `${info.characters.toLocaleString()} characters received`,
+        info.material && `Latest: ${info.material}`,
+      ].filter(Boolean).join(' · ')
+      tick()
+    }
+    stage.textContent = plan ? 'Requesting changes' : 'Requesting a build plan'
+    detail.textContent = 'Waiting for the AI provider. This can take a few minutes.'
+    card.hidden = false
+    tick()
+    const timer = window.setInterval(tick, 1000)
+    aside.scrollTop = aside.scrollHeight
     try {
-      const response = await generate(settings(), turns, text, images, signal, plan)
+      const response = await generate(settings(), turns, text, images, signal, plan, update)
       signal.throwIfAborted()
-      feedback.textContent = 'Building 3D preview…'
+      waiting = false
+      wait.textContent = ''
+      stage.textContent = 'Building schematic'
+      detail.textContent = 'Checking dimensions and placing blocks…'
+      await new Promise(resolve => setTimeout(resolve, 0))
+      signal.throwIfAborted()
       const next = await compile(response, plan)
       signal.throwIfAborted()
+      stage.textContent = 'Rendering 3D preview'
+      detail.textContent = `${next.plan.size.join(' × ')} blocks · ${next.plan.ops.length} operations`
       await preview(next.file, signal)
       // Commit the conversation only once the viewer has accepted the file.
       if (plan) URL.revokeObjectURL(link.href)
@@ -204,7 +245,8 @@ export function bindGenerator(
     } finally {
       active = undefined
       lock(false)
-      feedback.className = ''
+      clearInterval(timer)
+      card.hidden = true
       send.hidden = false
       cancel.hidden = true
     }

@@ -193,21 +193,6 @@
             </button>
           </div>
           <section>
-            <details id="provider">
-              <summary>Provider settings</summary>
-              <label>API endpoint<input id="endpoint" type="url" autocomplete="off" /></label>
-              <label
-                >API key<input
-                  type="password"
-                  id="api-key"
-                  autocomplete="off"
-                  placeholder="Optional for local servers"
-              /></label>
-              <div>GPT-6.3 Astra · High reasoning</div>
-              Endpoint and key are saved unencrypted in this browser’s localStorage. Only use
-              trusted devices and servers. The Voxelume server forwards your API key and request to the provider.
-              <button id="forget">Clear saved settings</button>
-            </details>
             <div id="history" role="log"></div>
             <div id="result" hidden>
               <a id="schem" download="Voxelume.schem"
@@ -232,7 +217,7 @@
             ></textarea>
             <div>
               The server sends all chat images, instructions and the build plan to
-              <strong id="destination"></strong>.
+              the configured AI provider.
             </div>
             <div id="build-progress" hidden>
               <div><strong id="build-stage" role="status"></strong><span id="elapsed" role="timer"></span></div>

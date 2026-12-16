@@ -6,10 +6,6 @@ export interface Turn {
   images: string[]
   reply: string
 }
-export interface Provider {
-  endpoint: string
-  key: string
-}
 
 const blocks =
   `air stone stone_bricks cobblestone mossy_cobblestone smooth_stone andesite polished_andesite
@@ -146,7 +142,6 @@ export async function compile(raw: unknown, previous?: Plan) {
 }
 
 export async function generate(
-  provider: Provider,
   turns: Turn[],
   text: string,
   images: string[],
@@ -176,7 +171,7 @@ export async function generate(
     redirect: 'error',
     credentials: 'omit',
     headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
-    body: JSON.stringify({ endpoint: provider.endpoint, key: provider.key, messages }),
+    body: JSON.stringify({ messages }),
   }).catch(() => {
     throw Error('Cannot reach the Voxelume server. Check your connection and retry.')
   })

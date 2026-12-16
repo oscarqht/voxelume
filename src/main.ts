@@ -292,6 +292,7 @@ type Finish = (error?: string) => void
 let pending: Finish | undefined
 const cancelGeneration = bindGenerator(
   showPanel,
+  status,
   (file, signal) =>
     new Promise<void>((resolve, reject) => {
       load(file, (error) => (error ? reject(Error(error)) : resolve()))
@@ -349,6 +350,7 @@ async function load(file?: File, finish?: Finish) {
         `${data.count.toLocaleString('en-US')} ${data.count === 1 ? 'block' : 'blocks'}`
       $('.stats').hidden = false
       $('#modes').hidden = false
+      if (!finish) $('#download-schem').hidden = true
       save.disabled = false
       pending = undefined
       finish?.()

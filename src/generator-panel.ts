@@ -18,6 +18,7 @@ async function readImage(file: File) {
 
 export function bindGenerator(
   showPanel: (show: boolean) => void,
+  status: (text: string, temporary: boolean) => void,
   preview: (file: File, signal: AbortSignal) => Promise<void>,
 ) {
   const toggle = el('ai-toggle'),
@@ -29,6 +30,7 @@ export function bindGenerator(
     picker = el<HTMLInputElement>('references'),
     prompt = el<HTMLTextAreaElement>('prompt'),
     link = el<HTMLAnchorElement>('schem'),
+    download = el<HTMLButtonElement>('download-schem'),
     history = el('history')
   const turns: Turn[] = []
   let images: string[] = [],
@@ -93,9 +95,37 @@ export function bindGenerator(
       lock(false)
     }
   }
+  function setDownload(file?: File) {
+    // A chat reset or refinement must not invalidate an in-flight browser download.
+    const oldURL = link.getAttribute('href')
+    if (oldURL) window.setTimeout(() => URL.revokeObjectURL(oldURL), 60_000)
+    link.removeAttribute('href')
+    download.hidden = !file
+    download.onclick = null
+    if (!file) return
+    link.href = URL.createObjectURL(file.slice(0, file.size, 'application/octet-stream'))
+    download.onclick = async () => {
+      const picker = (window as Window & {
+        showSaveFilePicker?: (options: { suggestedName: string }) => Promise<FileSystemFileHandle>
+      }).showSaveFilePicker
+      if (!picker || window.top !== window) return link.click()
+      download.disabled = true
+      try {
+        const handle = await picker.call(window, { suggestedName: file.name })
+        const writer = await handle.createWritable()
+        await file.stream().pipeTo(writer)
+        status(`Saved ${handle.name}`, true)
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return
+        status('Could not save directly. Try Download .schem in AI Generate.', true)
+      } finally {
+        download.disabled = false
+      }
+    }
+  }
   const placeholder = prompt.placeholder
   el('restart').onclick = () => {
-    URL.revokeObjectURL(link.href)
+    setDownload()
     plan = undefined
     turns.length = 0
     images = []
@@ -196,8 +226,7 @@ export function bindGenerator(
       detail.textContent = `${next.plan.size.join(' × ')} blocks · ${next.plan.ops.length} operations`
       await preview(next.file, signal)
       // Commit the conversation only once the viewer has accepted the file.
-      if (plan) URL.revokeObjectURL(link.href)
-      link.href = URL.createObjectURL(next.file)
+      setDownload(next.file)
       plan = next.plan
       turns.push({ text, images, reply: next.reply })
       const user = document.createElement('p'),

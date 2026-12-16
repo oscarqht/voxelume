@@ -1185,6 +1185,11 @@ aside.generating > :not(#ai) {
 #attachments:empty {
   display: none;
 }
+@media (max-width: 1100px) {
+  #download-schem span {
+    display: none;
+  }
+}
 @media (max-width: 940px) {
   #ai-toggle span {
     display: none;

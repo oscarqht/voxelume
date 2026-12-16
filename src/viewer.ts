@@ -19,7 +19,7 @@ const directions = [
   [1, 1, 1],
 ]
 const lights = [
-  { sun: 0xffe8c5, sky: 0xd0e6ff, bounce: 0xf0d9d1, power: 4.4, fill: 2.08, height: 1.12 },
+  { sun: 0xffe8c5, sky: 0xd0e6ff, bounce: 0xf0d9d1, power: 3.1, fill: 1.65, height: 1.12 },
   { sun: 0xffb269, sky: 0xc2cdff, bounce: 0xffb29a, power: 4.6, fill: 1.34, height: 0.48 },
   { sun: 0x92baff, sky: 0x829dff, bounce: 0xa58abb, power: 1.55, fill: 0.86, height: 0.92 },
 ]
@@ -122,7 +122,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   sun.shadow.bias = -0.00016
   const target = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: 2 })
   const composer = new EffectComposer(renderer, target)
-  const bloom = new UnrealBloomPass(new T.Vector2(1, 1), 0.42, 0.48, 0.92)
+  const bloom = new UnrealBloomPass(new T.Vector2(1, 1), 0, 0, 0)
   const pass = new RenderPass(scene, camera)
   composer.addPass(pass)
   composer.addPass(bloom)
@@ -199,7 +199,14 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     hemi.color.set(l.sky)
     hemi.groundColor.set(l.bounce)
     hemi.intensity = l.fill
-    rim.intensity = [1.35, 1.03, 0.45][preset]
+    rim.intensity = [0.9, 1.03, 0.45][preset]
+    // Bloom runs before tone mapping: keep sunlit white blocks below its threshold.
+    Object.assign(
+      bloom,
+      preset === 0
+        ? { strength: 0.16, radius: 0.24, threshold: 1.35 }
+        : { strength: 0.42, radius: 0.48, threshold: 0.92 },
+    )
     renderer.shadowMap.needsUpdate = true
     invalidate()
   }

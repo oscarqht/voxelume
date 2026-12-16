@@ -170,6 +170,7 @@ presets.forEach((el, i) => {
   el.onclick = () => {
     presets.forEach((b, j) => (b.ariaPressed = String(j === i)))
     app.environment(i)
+    $(`.swatches input[data-preset="${i}"]`).click()
   }
 })
 const settings = [...document.querySelectorAll<HTMLInputElement>('aside input')]

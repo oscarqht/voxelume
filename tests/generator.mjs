@@ -181,6 +181,10 @@ try {
   await page.waitForSelector('#schem')
   await pause(1400)
   await shot('initial')
+  const instruction = requests[0].body.messages[0]
+  assert.equal(instruction.role, 'system')
+  assert.match(instruction.content, /Build the subject itself/)
+  assert.match(instruction.content, /Match the requested dimensions/)
   assert.equal(requests[0].auth, 'Bearer test-only')
   assert.equal(requests[0].body.model, 'gpt-6.3-astra')
   assert.equal(requests[0].body.messages[1].content.length, 3)
@@ -200,6 +204,7 @@ try {
   assert.equal(requests[1].body.model, 'gpt-6.3-astra')
   assert.equal(requests[1].body.reasoning_effort, 'high')
   const messages = requests[1].body.messages
+  assert.deepEqual(messages[0], instruction)
   assert.deepEqual(messages[1], requests[0].body.messages[1])
   assert.match(messages.at(-1).content[0].text, /dark_prismarine/)
   const download = page.waitForEvent('download')

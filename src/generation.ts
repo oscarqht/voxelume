@@ -44,8 +44,15 @@ for (const material of ['oak', 'spruce', 'stone_brick', 'quartz', 'deepslate_til
   for (const facing of ['north', 'south', 'east', 'west'])
     blocks.push(`${material}_stairs[facing=${facing}]`)
 }
-const prompt = `You design Minecraft Java buildings from text, reference images, or both. When given only text, design the missing details yourself. Create a detailed walkable 3D structure, not pixel art. Infer hidden sides and interiors. Preserve proportions, palette, roof silhouette, windows, open entries, floors, stairs, lighting and furniture. Use 3+ blocks of headroom. Front faces +Z, Y up.
-Return ONLY JSON: {"summary":"short description","size":[13,7,13],"ops":[["fill","stone",0,0,0,12,0,12],["shell","bricks",1,1,1,11,6,11],["fill","air",5,1,11,7,4,11]]}. size is [width,height,depth]. Each ordered operation [kind,block,x1,y1,z1,x2,y2,z2] paints an inclusive integer cuboid from min to max within zero-based size. shell paints only the six outer faces. Use air to carve. Max 192 per axis, 2 million cells, 1200 operations total. For refinements send ONLY new operations to overlay the previous plan and keep size unchanged or expand it. Use ONLY these exact block strings: ${blocks.join(' ')}`
+const prompt = `Create a Minecraft Java WorldEdit schematic of the requested subject from text, reference images, or both. Build the subject itself, not a building themed after it, unless requested.
+Any subject and scale are welcome: tiny props, characters, creatures, sculptures, vehicles, trees, terrain, buildings, or entire scenes. These are examples, not a list of restrictions.
+Match the requested dimensions and proportions. If no size is given, choose a scale that captures the defining features without unnecessary bulk or empty space. Keep miniatures simple and recognizable. For large builds, establish the main forms with broad fills, then layer in details. If the request exceeds the limits below, scale it down proportionally and note the change in the summary.
+Default to a full 3D form with a recognizable silhouette, colors and details from multiple angles. Infer unseen sides from the references and description. Honor flat designs such as pixel art or signs when requested. Add walkable interiors, entrances, stairs, lighting and headroom only where appropriate to the subject and scale. Do not add an unrelated base or backdrop.
+
+Return ONLY a JSON object with summary (short description), size ([width,height,depth]) and ops (nonempty array of ordered operations). Y is up; front faces +Z.
+Each operation is [kind,block,x1,y1,z1,x2,y2,z2] with inclusive integer coordinates from min to max inside the zero-based size. Use "fill" for a solid cuboid or single block, "shell" for its six outer faces. Later operations overwrite earlier ones. Use air to carve. Leave at least one non-air block.
+Limits: 1–192 blocks per axis, width × height × depth at most 2,000,000 cells, 1,200 operations total. For refinements send ONLY new operations to overlay the previous plan. Preserve unaffected parts and keep size unchanged or expand it.
+Use ONLY these exact block strings: ${blocks.join(' ')}`
 
 type Op = ['fill' | 'shell', string, number, number, number, number, number, number]
 export interface Plan {
@@ -55,7 +62,7 @@ export interface Plan {
 
 export async function compile(raw: unknown, previous?: Plan) {
   const invalid = Error(
-    'Invalid building plan. Retry with a simpler design.',
+    'Invalid structure plan. Retry with a simpler design.',
   )
   const large = Error('Plan too large. Request a smaller build or start a new conversation.')
   if (!raw || typeof raw !== 'object') throw invalid
@@ -65,7 +72,7 @@ export async function compile(raw: unknown, previous?: Plan) {
     size.length !== 3 ||
     !Array.isArray(ops) ||
     !ops.length ||
-    size.some((v, i) => !Number.isInteger(v) || v < (previous?.size[i] ?? 2))
+    size.some((v, i) => !Number.isInteger(v) || v < (previous?.size[i] ?? 1))
   )
     throw invalid
   const [w, h, d] = size

@@ -22,6 +22,7 @@ test('reject malformed, oversized, invalid states and out-of-bounds edits', asyn
   for (const raw of [
     null,
     {},
+    { size: [0, 1, 1], ops: base.ops },
     { ...base, size: [192, 192, 192] },
     { ...base, size: [3, 3, 3] },
     ...['lava', 'air', 'oak_stairs[facing=up]'].map((b) => ({
@@ -54,4 +55,16 @@ test('Alpha gateway shortcuts and full URL resolve to the same chat route', () =
   for (const path of ['', '/v1', '/openai/', '/openai/v1', '/openai/v1/chat/completions/'])
     assert.equal(completionURL(root + path), chat)
   assert.equal(completionURL('https://api.openai.com'), 'https://api.openai.com/v1/chat/completions')
+})
+
+test('single blocks, flat designs and long spans retain their dimensions', async () => {
+  for (const [w, h, d] of [[1, 1, 1], [9, 5, 1], [192, 1, 7]]) {
+    const { file } = await compile({
+      size: [w, h, d],
+      ops: [['fill', 'stone', 0, 0, 0, w - 1, h - 1, d - 1]],
+    })
+    const result = await decode(file)
+    assert.deepEqual([result.width, result.height, result.length], [w, h, d])
+    assert.equal(result.count, w * h * d)
+  }
 })

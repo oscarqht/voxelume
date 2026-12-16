@@ -234,10 +234,19 @@ try {
   await page.waitForSelector('#build-progress', { state: 'hidden' })
   mode = 'reject'
   assert.match(await page.innerText('#feedback'), /Cancelled/)
-  response = { size, ops: [['fill', 'glass', 6, 13, 13, 8, 13, 13]], summary: 'Added a skylight.' }
+  response = { size, ops: [['fill', 'skylight_glass', 6, 13, 13, 8, 13, 13]], summary: 'Added a skylight.' }
   await page.setInputFiles('#references', first)
   await page.click('#send')
+  const replacement = page.getByLabel('Replacement block')
+  await replacement.waitFor()
+  assert.match(await page.innerText('#build-detail'), /skylight_glass/)
+  assert.equal(await page.getAttribute('#schem', 'href'), previous)
+  const beforeReplace = requests.length
+  await replacement.selectOption('glass')
+  await page.getByRole('button', { name: 'Replace and continue' }).click()
   await page.waitForSelector('#history p:nth-child(6)')
+  assert.equal(requests.length, beforeReplace)
+  console.log('Local material replacement without regeneration OK')
   assert.equal(requests.at(-2).body.stream, true)
   assert.equal(requests.at(-1).body.stream, false)
   mode = 'json'

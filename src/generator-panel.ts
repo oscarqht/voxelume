@@ -166,7 +166,31 @@ export function bindGenerator(
       detail.textContent = 'Checking dimensions and placing blocks…'
       await new Promise(resolve => setTimeout(resolve, 0))
       signal.throwIfAborted()
-      const next = await compile(response, plan)
+      const next = await compile(response, plan, async (block, choices) => {
+        signal.throwIfAborted()
+        stage.textContent = 'Choose a replacement'
+        detail.textContent = `Unsupported block: ${block}. Replace all uses in this build without regenerating.`
+        const select = document.createElement('select')
+        select.ariaLabel = 'Replacement block'
+        select.add(new Option('Choose a block…', ''))
+        for (const name of [...choices].sort()) select.add(new Option(name, name))
+        const apply = document.createElement('button')
+        apply.type = 'button'
+        apply.textContent = 'Replace and continue'
+        apply.disabled = true
+        select.onchange = () => { apply.disabled = !select.value }
+        wait.replaceChildren(select, apply)
+        aside.scrollTop = aside.scrollHeight
+        select.focus()
+        return new Promise<string>((resolve, reject) => {
+          const stop = () => reject(signal.reason)
+          signal.addEventListener('abort', stop, { once: true })
+          apply.onclick = () => {
+            signal.removeEventListener('abort', stop)
+            resolve(select.value)
+          }
+        }).finally(() => wait.replaceChildren())
+      })
       signal.throwIfAborted()
       stage.textContent = 'Rendering 3D preview'
       detail.textContent = `${next.plan.size.join(' × ')} blocks · ${next.plan.ops.length} operations`

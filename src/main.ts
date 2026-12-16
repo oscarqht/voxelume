@@ -1,3 +1,4 @@
+import { bindGenerator } from './generator-panel.ts'
 import './style.css'
 import { bindExploration } from './inputs.ts'
 import Loader from './load.worker.ts?worker&inline'
@@ -77,7 +78,8 @@ createIcons({
     Ruler,
   },
 })
-const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
+const $ = <T extends HTMLElement = HTMLElement>(selector: string) =>
+  document.querySelector<T>(selector)!
 const buttons = (selector: string) => [...document.querySelectorAll<HTMLButtonElement>(selector)]
 const stage = $<HTMLCanvasElement>('#stage'),
   msg = $('#status'),
@@ -143,13 +145,17 @@ function describePlacement({ ranges, dimensions, warning }: PlacementGuide) {
 }
 function showPanel(show: boolean) {
   panel.hidden = !show
+  $('#ai-toggle').ariaExpanded = String(show && !$('#ai').hidden)
   $('#expand').hidden = show
   resize()
 }
 showPanel(!mobile.matches)
 mobile.onchange = () => showPanel(!mobile.matches && controls.enabled)
 new ResizeObserver(resize).observe(stage)
-$('#expand').onclick = () => showPanel(true)
+$('#expand').onclick = () => {
+  if (!$('#ai').hidden) $('#ai-close').click()
+  showPanel(true)
+}
 $('#collapse').onclick = () => showPanel(false)
 stage.addEventListener('pointerdown', () => {
   if (mobile.matches && !panel.hidden) showPanel(false)
@@ -173,7 +179,7 @@ presets.forEach((el, i) => {
     $(`.swatches input[data-preset="${i}"]`).click()
   }
 })
-const settings = [...document.querySelectorAll<HTMLInputElement>('aside input')]
+const settings = [...document.querySelectorAll<HTMLInputElement>('aside > section input')]
 for (const input of settings) {
   if (input.type === 'radio') input.style.backgroundColor = input.value
   const update = () => {
@@ -254,6 +260,7 @@ $('#fullscreen').onclick = async () => {
   }
 }
 document.addEventListener('keydown', (e) => {
+  if (e.target instanceof HTMLElement && e.target.closest('#ai')) return
   if (!controls.enabled || $('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey) return
   if (e.key === 'Escape') {
     menu()
@@ -281,8 +288,32 @@ stage.addEventListener('modechange', () => {
 let worker: Worker | undefined,
   request = 0
 const save = $<HTMLButtonElement>('#save')
-async function load(file?: File) {
-  if (explore.presenting) return
+type Finish = (error?: string) => void
+let pending: Finish | undefined
+const cancelGeneration = bindGenerator(
+  showPanel,
+  (file, signal) =>
+    new Promise<void>((resolve, reject) => {
+      load(file, (error) => (error ? reject(Error(error)) : resolve()))
+      signal.addEventListener(
+        'abort',
+        () => {
+          if (!pending) return
+          request++
+          worker?.terminate()
+          $('#modes').hidden = save.disabled
+          status('')
+          pending('Cancelled')
+          pending = undefined
+        },
+        { once: true },
+      )
+    }),
+)
+async function load(file?: File, finish?: Finish) {
+  if (explore.presenting) return finish?.('Exit VR before previewing a build.')
+  if (!finish) cancelGeneration()
+  pending = finish
   const name = file?.name ?? 'Sakura Cottage.schem',
     current = ++request
   worker?.terminate()
@@ -292,11 +323,14 @@ async function load(file?: File) {
     if (save.disabled) $('#name').textContent = 'No schematic'
     $('#modes').hidden = save.disabled
     status(text, !save.disabled)
+    pending = undefined
+    finish?.(text)
   }
   if (!/\.schem$/i.test(name)) return fail('Please choose a Sponge .schem file.')
   status('Building scene…')
   try {
-    const blob = file ?? (await fetch($<HTMLAnchorElement>('#files a').href).then((res) => res.blob()))
+    const blob =
+      file ?? (await fetch($<HTMLAnchorElement>('#files a').href).then((res) => res.blob()))
     if (current !== request) return
     worker = new Loader()
     worker.onerror = () => fail('Could not process the schematic. Try a smaller .schem file.')
@@ -316,6 +350,8 @@ async function load(file?: File) {
       $('.stats').hidden = false
       $('#modes').hidden = false
       save.disabled = false
+      pending = undefined
+      finish?.()
       status('')
     }
     worker.postMessage(blob)

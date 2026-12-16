@@ -4,6 +4,14 @@
 
 Open **[Voxelume.html](outputs/Voxelume.html)** directly in a modern WebGL 2 browser, or use the development setup below. No account, upload service or resource pack required. An original [Sakura Cottage](public/Sakura%20Cottage.schem) is loaded through the same parser used for imports.
 
+## AI Generate
+
+Open **AI Generate** (sparkles on mobile). Enter a trusted OpenAI-compatible Chat Completions base URL including its version (or a full `/chat/completions` URL), a preset or custom vision model ID and the provider key. **Thinking effort** applies to both generation and refinement. Use **Provider default** to omit `reasoning_effort` for models that do not support it. Use HTTPS or HTTP on localhost. The provider must allow browser requests from your origin, including the Authorization header; a double-clicked offline file may be blocked by CORS. Viewing and imports still work offline.
+
+Attach PNG, JPEG or WebP references (8 MiB each, up to 10 per conversation), optionally describe the build, then generate. Refine with text or additional images. Download the latest successful Sponge v3 `.schem` before starting a new chat or reloading. Generation uses a limited Java 1.21 block palette, up to 192 blocks per axis, 2 million positions and 1,200 ordered cuboids. Results depend on the model; check the preview before pasting. The paste point is centered just outside the +Z face at ground level.
+
+**Privacy:** Endpoint, model, thinking effort and key are saved unencrypted in localStorage. Use a restricted key on a trusted device and origin. Changing the endpoint clears the key. **Clear saved settings** removes them. Each submission sends resized images, conversation and current plan directly to the selected provider, which may retain them or charge for use. Imported schematics are not sent. Chat stays in page memory only.
+
 ## Using the viewer
 
 - Drag in a `.schem` or click **Import**. The filename menu can reload or download the sample.

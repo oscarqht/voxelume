@@ -1,10 +1,10 @@
 import { chromium } from 'playwright'
-import { preview } from 'vite'
+import { preview } from './site.mjs'
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
-const site = await preview({ preview: { port: 0, host: '127.0.0.1' } })
+const site = await preview()
 const errors = []
 const desktop = new URL('../outputs/Voxelume.html', import.meta.url).href
 async function open(width, height, touch = false, vr = false) {
@@ -28,7 +28,7 @@ async function open(width, height, touch = false, vr = false) {
         `\nwindow.device=new IWER.XRDevice(IWER.metaQuest3);device.stereoEnabled=true;device.installRuntime({forceInstall:true});`,
     })
   }
-  await p.goto(vr ? site.resolvedUrls.local[0] : desktop)
+  await p.goto(vr ? site.url : desktop)
   await p.locator('#walk').waitFor()
   return p
 }

@@ -137,42 +137,6 @@ export async function compile(raw: unknown, previous?: Plan) {
   }
 }
 
-export function completionURL({ endpoint }: Provider) {
-  const url = URL.parse(endpoint)
-  if (
-    !url ||
-    url.username ||
-    url.password ||
-    url.hash ||
-    (url.protocol !== 'https:' &&
-      !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))
-  )
-    throw Error('Use an HTTPS endpoint or a local HTTP server.')
-  url.pathname = url.pathname.replace(/\/+$/, '') || '/v1'
-  url.pathname = url.pathname.replace(/\/(?:chat\/completions|models)$/, '') + '/chat/completions'
-  return url.href
-}
-
-// A static build may also be hosted locally. Verify the Vite relay is present
-// without sending credentials before choosing it instead of the provider URL.
-async function providerFetch(url: string, options: RequestInit) {
-  const alpha = 'https://ai.alpha.insea.io/openai/v1/'
-  const local = ['127.0.0.1', 'localhost', '[::1]'].includes(globalThis.location?.hostname)
-  if (local && url === alpha + 'chat/completions') {
-    const prefix = '/__voxelume/alpha/'
-    const ready = await fetch(prefix + 'ready', {
-      credentials: 'omit',
-      redirect: 'error',
-      cache: 'no-store',
-      signal: options.signal,
-    }).catch(() => null)
-    if (ready?.status === 204 && ready.headers.get('X-Voxelume-Relay') === 'alpha') {
-      return fetch(prefix + url.slice(alpha.length), options)
-    }
-  }
-  return fetch(url, options)
-}
-
 export async function generate(
   provider: Provider,
   turns: Turn[],
@@ -197,39 +161,22 @@ export async function generate(
       images,
     ),
   ]
-  const response = await providerFetch(completionURL(provider), {
+  const response = await fetch('/api/generate', {
     method: 'POST',
     signal,
     redirect: 'error',
     credentials: 'omit',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(provider.key ? { Authorization: `Bearer ${provider.key}` } : {}),
-    },
-    body: JSON.stringify({
-      model: 'openai::gpt-6.3-astra',
-      reasoning_effort: 'high',
-      messages,
-      stream: false,
-    }),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ endpoint: provider.endpoint, key: provider.key, messages }),
   }).catch(() => {
-    throw Error('Connection failed. Check the endpoint, network and provider CORS settings.')
+    throw Error('Cannot reach the Voxelume server. Check your connection and retry.')
   })
   if (!response.ok) {
-    const hints: Record<number, string> = {
-      400: 'Check that the provider supports GPT-6.3 Astra with images and high reasoning, or shorten the conversation.',
-      401: 'Check the API key.',
-      403: 'Check key permissions.',
-      404: 'Check the endpoint and provider access to GPT-6.3 Astra.',
-      413: 'Use smaller images.',
-      429: 'Check quota or wait before retrying.',
-    }
-    throw Error(
-      `Provider ${response.status}. ${hints[response.status] ?? 'Check vision support and retry.'}`,
-    )
+    const result = await response.json().catch(() => null)
+    throw Error(result?.error || `Voxelume server error ${response.status}. Check the server and retry.`)
   }
   try {
-    const content = (await response.json()).choices[0].message.content
+    const { content } = await response.json()
     return JSON.parse(
       content
         .trim()

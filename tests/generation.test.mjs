@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { compile, completionURL } from '../src/generation.ts'
+import { completionURL } from '../src/endpoint.ts'
+import { compile } from '../src/generation.ts'
 import { decode } from '../src/schematic.ts'
 
 const size = [7, 5, 8]
@@ -31,7 +32,7 @@ test('reject malformed, oversized, invalid states and out-of-bounds edits', asyn
     await assert.rejects(compile(raw))
 })
 test('base and full completion URL validation', () => {
-  const url = (endpoint) => completionURL({ endpoint, key: '' })
+  const url = completionURL
   assert.equal(url('https://example.org/v1/'), 'https://example.org/v1/chat/completions')
   assert.equal(
     url('http://localhost:9000/chat/completions'),
@@ -42,7 +43,7 @@ test('base and full completion URL validation', () => {
 
 test('pasted models URL is normalized to chat without losing query parameters', () => {
   assert.equal(
-    completionURL({ endpoint: 'https://example.org/custom/v1/models/?x=1', key: '' }),
+    completionURL('https://example.org/custom/v1/models/?x=1'),
     'https://example.org/custom/v1/chat/completions?x=1',
   )
 })

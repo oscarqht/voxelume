@@ -1,5 +1,6 @@
 import { chromium } from 'playwright'
-import { preview } from 'vite'
+import { createServer } from 'node:http'
+import { preview, listen } from './site.mjs'
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { decode } from '../src/schematic.ts'
@@ -39,7 +40,27 @@ const patch = {
     .concat([['fill', 'bricks', 16, 9, 11, 17, 16, 12]]),
   summary: 'Changed the roof to red and added a brick chimney.',
 }
-const site = await preview({ preview: { port: 0, host: '127.0.0.1' } })
+// Real separate origin: no OPTIONS handling or CORS headers.
+const requests = []
+let response = initial
+let status = 200
+const provider = createServer(async (req, res) => {
+  let raw = ''
+  for await (const chunk of req) raw += chunk
+  assert.equal(req.method, 'POST')
+  assert.equal(req.url, '/v1/chat/completions')
+  assert.equal(req.headers.cookie, undefined)
+  assert.equal(req.headers.origin, undefined)
+  requests.push({ body: JSON.parse(raw), auth: req.headers.authorization })
+  const content = JSON.stringify(response)
+  res.statusCode = status
+  if (status === 302) res.setHeader('Location', '/redirect')
+  await new Promise((resolve) => setTimeout(resolve, record ? 1600 : 400))
+  res.end(JSON.stringify({ choices: [{ message: { content } }] }))
+})
+const endpoint = (await listen(provider)) + '/v1'
+process.env.VOXELUME_PRIVATE_ENDPOINT = endpoint
+const site = await preview()
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
 const viewport = { width: 1440, height: 960 }
 const record = process.env.RECORD === '1'
@@ -50,22 +71,17 @@ const page = await browser.newPage({
 page.setDefaultTimeout(12000)
 const pause = (ms) => page.waitForTimeout(record ? ms : 50)
 const shot = (name) => page.screenshot({ path: `outputs/ai-${name}.png` })
-const requests = []
-let response = initial
 try {
   let catalogCalls = 0
   await page.route('**/models', (route) => {
     catalogCalls++
     return route.abort()
   })
-  await page.route('https://vision.example/v1/chat/completions', async (route) => {
-    const req = route.request()
-    requests.push({ body: req.postDataJSON(), auth: req.headers().authorization })
-    const content = JSON.stringify(response)
-    await page.waitForTimeout(record ? 1600 : 400)
-    await route.fulfill({ json: { choices: [{ message: { content } }] } })
+  const posts = []
+  page.on('request', (req) => {
+    if (req.method() === 'POST') posts.push(req.url())
   })
-  await page.goto(site.resolvedUrls.local[0])
+  await page.goto(site.url)
   await page.waitForSelector('#save:enabled')
   const image = async () => ({
     name: 'cottage.png',
@@ -78,7 +94,7 @@ try {
   await pause(800)
   const second = await image()
   await page.click('#ai-toggle')
-  await page.fill('#endpoint', 'https://vision.example/v1')
+  await page.fill('#endpoint', endpoint)
   assert.equal(catalogCalls, 0)
   await page.fill('#api-key', 'test-only')
   assert.equal(await page.locator('#model-choice, #model, #effort, #refresh-models').count(), 0)
@@ -93,7 +109,7 @@ try {
   await page.waitForSelector('#save:enabled')
   await page.click('#ai-toggle')
   assert.equal(await page.inputValue('#api-key'), 'test-only')
-  assert.equal(await page.inputValue('#endpoint'), 'https://vision.example/v1')
+  assert.equal(await page.inputValue('#endpoint'), endpoint)
   await page.setInputFiles('#references', [first, second, first])
   await page.click('#attachments button:last-child')
   await page.fill('#prompt', 'Simplify this cottage. Use a teal roof and a reading nook.')
@@ -163,36 +179,19 @@ try {
   assert.equal(await page.inputValue('#api-key'), '')
   await page.click('#forget')
   assert.equal(await page.evaluate(() => localStorage.getItem('voxelume.provider')), null)
-  // Mock only Vite's upstream fetch to exercise the local chat relay.
-  const originalFetch = globalThis.fetch
-  const forwarded = []
-  try {
-    const alpha = 'https://ai.alpha.insea.io/openai/v1'
-    globalThis.fetch = async (url, options) => {
-      if (!String(url).startsWith(alpha)) return originalFetch(url, options)
-      const body = options.body ? await new Response(options.body).json() : null
-      forwarded.push({ url, body, headers: options.headers })
-      return Response.json({ choices: [{ message: { content: JSON.stringify(initial) } }] })
-    }
-    assert.equal(await page.inputValue('#endpoint'), alpha)
-    await page.fill('#api-key', 'test-only')
-    await page.click('#provider summary')
-    await page.click('#restart')
-    await page.setInputFiles('#references', first)
-    await page.click('#send')
-    await page.waitForSelector('#schem')
-    assert.deepEqual(forwarded.map((r) => r.url), [alpha + '/chat/completions'])
-    assert.equal(forwarded[0].body.model, 'openai::gpt-6.3-astra')
-    assert.equal(forwarded[0].body.reasoning_effort, 'high')
-    assert.equal(catalogCalls, 0)
-    for (const request of forwarded) {
-      assert.equal(request.headers.Authorization, 'Bearer test-only')
-      assert.equal(request.headers.Cookie, undefined)
-    }
-    console.log('Alpha preview relay: Astra high, chat only OK (mock upstream)')
-  } finally {
-    globalThis.fetch = originalFetch
-  }
+  assert.equal(await page.inputValue('#endpoint'), 'https://ai.alpha.insea.io/openai/v1')
+  assert.deepEqual([...new Set(posts)], [site.url + '/api/generate'])
+  const submit = (url) => page.request.post(site.url + '/api/generate', {
+    data: { endpoint: url, key: 'test-only', messages: requests[0].body.messages },
+  })
+  assert.equal((await submit(endpoint + '/other')).status(), 403)
+  status = 401
+  const rejected = await submit(endpoint)
+  assert.equal(rejected.status(), 401)
+  assert.match((await rejected.json()).error, /API key/)
+  status = 302
+  assert.equal((await submit(endpoint)).status(), 502)
+  console.log('Next.js same-origin requests, no-CORS provider, private endpoint controls and errors OK')
   console.log(
     'Persistence, removal, invalid plan, retry, cancellation, mobile layout and clearing settings OK',
   )
@@ -205,4 +204,5 @@ try {
   if (record) console.log(await page.video().path())
   await browser.close()
   await site.close()
+  await provider[Symbol.asyncDispose]()
 }

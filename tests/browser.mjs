@@ -1,10 +1,10 @@
 import { chromium } from 'playwright'
-import { preview } from 'vite'
+import { preview } from './site.mjs'
 import { write, Int16, Int32 } from 'nbtify'
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 
-const site = await preview({ preview: { port: 0, host: '127.0.0.1' } })
+const site = await preview()
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
@@ -23,7 +23,7 @@ try {
     assert.equal(await page.locator('#count').innerText(), '12,425 blocks')
   }
   try {
-    await page.goto(site.resolvedUrls.local[0])
+    await page.goto(site.url)
     await ready()
     const screenshot = await page.screenshot({ path: 'outputs/preview.png' })
     assert.ok(screenshot.length > 250000)

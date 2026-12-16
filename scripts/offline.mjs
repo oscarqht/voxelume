@@ -5,6 +5,7 @@ const notices = ['three', 'lucide', '@fontsource-variable/inter', 'nbtify', 'mut
   .map((name) => `${name}\n${read('node_modules/' + name + '/LICENSE', 'utf8')}`)
   .join('\n\n')
 const html = read('dist/index.html', 'utf8')
+  .replace('id="ai-toggle"', 'id="ai-toggle" hidden')
   .replace(
     /<script [^>]*src="([^"]+)"[^>]*><\/script>/,
     (_, src) =>

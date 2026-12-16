@@ -205,7 +205,7 @@
               /></label>
               <div>GPT-6.3 Astra · High reasoning</div>
               Endpoint and key are saved unencrypted in this browser’s localStorage. Only use
-              trusted devices and providers. Local Vite previews relay Alpha API requests through the local server.
+              trusted devices and servers. The Voxelume server forwards your API key and request to the provider.
               <button id="forget">Clear saved settings</button>
             </details>
             <div id="history" role="log"></div>
@@ -231,7 +231,7 @@
               placeholder="Optional: describe scale, materials or details…"
             ></textarea>
             <div>
-              Each request sends all chat images, instructions and the build plan to
+              The server sends all chat images, instructions and the build plan to
               <strong id="destination"></strong>.
             </div>
             <div id="feedback" role="status"></div>

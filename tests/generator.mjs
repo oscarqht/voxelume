@@ -74,7 +74,9 @@ try {
   const second = await image()
   await page.click('#ai-toggle')
   await page.fill('#endpoint', 'https://vision.example/v1')
+  await page.selectOption('#model-choice', '')
   await page.fill('#model', 'mock-vision')
+  await page.selectOption('#effort', 'high')
   await page.fill('#api-key', 'test-only')
   assert.equal(await page.getAttribute('#api-key', 'type'), 'password')
   await shot('settings')
@@ -83,6 +85,9 @@ try {
   await page.waitForSelector('#save:enabled')
   await page.click('#ai-toggle')
   assert.equal(await page.inputValue('#api-key'), 'test-only')
+  assert.equal(await page.inputValue('#model-choice'), '')
+  assert.equal(await page.inputValue('#model'), 'mock-vision')
+  assert.equal(await page.inputValue('#effort'), 'high')
   await page.setInputFiles('#references', [first, second, first])
   await page.click('#attachments button:last-child')
   await page.fill('#prompt', 'Simplify this cottage. Use a teal roof and a reading nook.')
@@ -96,6 +101,11 @@ try {
   assert.equal(requests[0].auth, 'Bearer test-only')
   assert.equal(requests[0].body.model, 'mock-vision')
   assert.equal(requests[0].body.messages[1].content.length, 3)
+  assert.equal(requests[0].body.reasoning_effort, 'high')
+  await page.click('#provider summary')
+  await page.selectOption('#model-choice', 'gpt-4o-mini')
+  await page.selectOption('#effort', '')
+  await page.click('#provider summary')
   response = patch
   await page
     .locator('#prompt')
@@ -105,6 +115,8 @@ try {
   await page.waitForSelector('#history p:nth-child(4)')
   await pause(1300)
   await shot('refined')
+  assert.equal(requests[1].body.model, 'gpt-4o-mini')
+  assert.ok(!('reasoning_effort' in requests[1].body))
   const messages = requests[1].body.messages
   assert.deepEqual(messages[1], requests[0].body.messages[1])
   assert.match(messages.at(-1).content[0].text, /dark_prismarine/)
@@ -145,6 +157,8 @@ try {
   assert.equal(await page.locator('aside').evaluate((a) => a.scrollWidth <= a.clientWidth), true)
   await page.click('#provider summary')
   await page.click('#forget')
+  assert.equal(await page.inputValue('#model-choice'), 'gpt-4o')
+  assert.equal(await page.inputValue('#effort'), '')
   assert.equal(await page.evaluate(() => localStorage.getItem('voxelume.provider')), null)
   console.log(
     'Persistence, removal, invalid plan, retry, cancellation, mobile layout and clearing settings OK',

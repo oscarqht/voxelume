@@ -1080,6 +1080,7 @@ aside.generating > :not(#ai) {
   margin: 8px 0;
 }
 #ai input,
+#ai select,
 #ai textarea {
   cursor: text;
   display: block;
@@ -1091,6 +1092,10 @@ aside.generating > :not(#ai) {
   border: 1px solid var(--border);
   font: inherit;
   resize: vertical;
+}
+#ai select {
+  cursor: pointer;
+  resize: none;
 }
 #ai section button {
   padding: 8px 10px;

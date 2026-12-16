@@ -1,7 +1,7 @@
 import { generate, compile, type Plan, type Turn } from './generation.ts'
 
 const storage = 'voxelume.provider'
-const defaults = { endpoint: 'https://api.openai.com/v1', model: 'gpt-4o', key: '' }
+const defaults = { endpoint: 'https://api.openai.com/v1', model: 'gpt-4o', effort: '', key: '' }
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 
 async function readImage(file: File) {
@@ -26,6 +26,8 @@ export function bindGenerator(
     aside = panel.closest('aside')!
   const details = el<HTMLDetailsElement>('provider'),
     endpoint = el<HTMLInputElement>('endpoint'),
+    choice = el<HTMLSelectElement>('model-choice'),
+    effort = el<HTMLSelectElement>('effort'),
     model = el<HTMLInputElement>('model'),
     key = el<HTMLInputElement>('api-key')
   const feedback = el('feedback'),
@@ -50,7 +52,8 @@ export function bindGenerator(
   el('ai-close').onclick = () => open(false)
   const settings = () => ({
     endpoint: endpoint.value.trim(),
-    model: model.value.trim(),
+    model: choice.value || model.value.trim(),
+    effort: effort.value,
     key: key.value.trim(),
   })
   function destination() {
@@ -64,7 +67,12 @@ export function bindGenerator(
   }
   function restore(value = defaults) {
     endpoint.value = value.endpoint
-    model.value = value.model
+    choice.value = value.model
+    if (choice.selectedIndex < 0) choice.value = ''
+    el('custom-model').hidden = Boolean(choice.value)
+    model.value = choice.value ? '' : value.model
+    effort.value = value.effort ?? ''
+    if (effort.selectedIndex < 0) effort.value = ''
     key.value = value.key
     details.open = !key.value
     destination()
@@ -83,8 +91,9 @@ export function bindGenerator(
       feedback.textContent = 'Browser storage unavailable. Settings could not be updated.'
     }
   }
-  for (const field of [endpoint, model, key])
+  for (const field of [endpoint, choice, model, effort, key])
     field.oninput = () => {
+      if (field === choice) el('custom-model').hidden = Boolean(choice.value)
       if (field === endpoint) key.value = ''
       persist(false)
     }
@@ -110,8 +119,8 @@ export function bindGenerator(
   }
   function lock(value: boolean) {
     for (const control of panel.querySelectorAll<
-      HTMLInputElement | HTMLButtonElement | HTMLTextAreaElement
-    >('input,button,textarea'))
+      HTMLInputElement | HTMLSelectElement | HTMLButtonElement | HTMLTextAreaElement
+    >('input,select,button,textarea'))
       if (control !== cancel && control.id !== 'ai-close') control.disabled = value
   }
   el('attach').onclick = () => picker.click()

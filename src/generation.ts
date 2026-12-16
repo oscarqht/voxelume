@@ -8,6 +8,7 @@ export interface Turn {
 export interface Provider {
   endpoint: string
   model: string
+  effort?: string
   key: string
 }
 
@@ -188,13 +189,20 @@ export async function generate(
       'Content-Type': 'application/json',
       ...(provider.key ? { Authorization: `Bearer ${provider.key}` } : {}),
     },
-    body: JSON.stringify({ model: provider.model, messages, stream: false }),
+    body: JSON.stringify({
+      model: provider.model,
+      reasoning_effort: provider.effort || undefined,
+      messages,
+      stream: false,
+    }),
   }).catch(() => {
     throw Error('Connection failed. Check the endpoint, network and provider CORS settings.')
   })
   if (!response.ok) {
     const hints: Record<number, string> = {
-      400: 'Choose a vision model that accepts image URLs or shorten the conversation.',
+      400: provider.effort
+        ? 'Try Provider default for thinking effort and check vision support.'
+        : 'Choose a vision model that accepts image URLs or shorten the conversation.',
       401: 'Check the API key.',
       403: 'Check key permissions.',
       404: 'Check endpoint and model ID.',

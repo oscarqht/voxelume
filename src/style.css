@@ -1069,17 +1069,6 @@ aside.generating > :not(#ai) {
   color: var(--dim);
   overflow-wrap: anywhere;
 }
-#ai summary {
-  cursor: pointer;
-  color: white;
-  font-weight: 600;
-  font-size: 13px;
-}
-#ai label {
-  display: block;
-  margin: 8px 0;
-}
-#ai input,
 #ai textarea {
   cursor: text;
   display: block;
@@ -1109,9 +1098,6 @@ aside.generating > :not(#ai) {
   background: var(--mint);
   color: #11221f;
   font-weight: 650;
-}
-#forget {
-  margin-top: 8px;
 }
 #history {
   max-height: 22vh;

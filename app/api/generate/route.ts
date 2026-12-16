@@ -56,12 +56,22 @@ export async function POST(request: Request) {
   if (!request.body || request.headers.get('content-type')?.split(';')[0] !== 'application/json')
     return error(415, 'Expected JSON.')
 
-  let url: URL, key: string, messages: unknown[]
+  const endpoint = process.env.VOXELUME_API_ENDPOINT?.trim()
+  const key = process.env.VOXELUME_API_KEY?.trim()
+  if (!endpoint || !key || /[\r\n]/.test(key))
+    return error(503, 'Configure VOXELUME_API_ENDPOINT and VOXELUME_API_KEY on the server.')
+  let url: URL
+  try {
+    url = new URL(completionURL(endpoint))
+  } catch {
+    return error(503, 'Invalid VOXELUME_API_ENDPOINT on the server.')
+  }
+
+  let messages: unknown[]
   try {
     const input = await readJSON(request.body, 24 * 1024 * 1024)
-    if (typeof input.endpoint !== 'string' || typeof input.key !== 'string' ||
-        !Array.isArray(input.messages) || !input.messages.length || /[\r\n]/.test(input.key))
-      return error(400, 'Invalid provider settings or conversation.')
+    if (!Array.isArray(input?.messages) || !input.messages.length || Object.keys(input).length !== 1)
+      return error(400, 'Expected only a non-empty messages array.')
     const last = input.messages.at(-1)
     const content = last?.content
     const hasInput = typeof content === 'string' ? content.trim() : Array.isArray(content) && content.some(
@@ -69,11 +79,9 @@ export async function POST(request: Request) {
         (part?.type === 'image_url' && typeof part.image_url?.url === 'string' && part.image_url.url.trim()),
     )
     if (last?.role !== 'user' || !hasInput) return error(400, 'Provide text or a reference image.')
-    url = new URL(completionURL(input.endpoint))
-    key = input.key
     messages = input.messages
   } catch (e) {
-    return e instanceof TooLarge ? error(413, hints[413]) : error(400, 'Check the endpoint URL and request format. Use HTTPS or configured localhost.')
+    return e instanceof TooLarge ? error(413, hints[413]) : error(400, 'Invalid JSON request.')
   }
 
   const timeout = AbortSignal.timeout(providerTimeout)
@@ -97,7 +105,7 @@ export async function POST(request: Request) {
         lookup: (_, __, done) => done(null, address.address, address.family),
         headers: {
           'Content-Type': 'application/json',
-          ...(key ? { Authorization: `Bearer ${key}` } : {}),
+          Authorization: `Bearer ${key}`,
         },
       }, resolve)
       req.on('error', reject)
@@ -121,7 +129,7 @@ export async function POST(request: Request) {
           : kind === 'route'
             ? 'Chat Completions route not found. Check the base URL and API version.'
             : 'Check the Chat Completions base URL and model access.'
-        return error(404, `Provider 404 (${url.hostname}, ${attempted.join(', ')}). ${hint}`)
+        return error(404, `Provider 404 (${attempted.join(', ')}). ${hint}`)
       }
     }
     // Retry only an explicit rejection of streaming, never an interrupted completion.

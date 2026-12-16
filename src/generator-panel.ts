@@ -1,8 +1,6 @@
 import { providerTimeout, type Activity } from './plan-stream.ts'
 import { generate, compile, type Plan, type Turn } from './generation.ts'
 
-const storage = 'voxelume.provider'
-const defaults = { endpoint: 'https://ai.alpha.insea.io/openai/v1', key: '' }
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 
 async function readImage(file: File) {
@@ -25,9 +23,6 @@ export function bindGenerator(
   const toggle = el('ai-toggle'),
     panel = el('ai'),
     aside = panel.closest('aside')!
-  const details = el<HTMLDetailsElement>('provider'),
-    endpoint = el<HTMLInputElement>('endpoint'),
-    key = el<HTMLInputElement>('api-key')
   const feedback = el('feedback'),
     send = el<HTMLButtonElement>('send'),
     cancel = el('cancel'),
@@ -48,47 +43,11 @@ export function bindGenerator(
   }
   toggle.onclick = () => open(Boolean(panel.hidden || aside.hidden))
   el('ai-close').onclick = () => open(false)
-  const settings = () => ({
-    endpoint: endpoint.value.trim(),
-    key: key.value.trim(),
-  })
-  function destination() {
-    let host = 'the configured provider'
-    try {
-      host = new URL(endpoint.value).host || host
-    } catch {
-      /* Incomplete URL while editing. */
-    }
-    el('destination').textContent = host
-  }
-  function restore(value = defaults) {
-    endpoint.value = value.endpoint
-    key.value = value.key
-    details.open = !key.value
-    destination()
-  }
+  // Discard credentials saved by earlier versions without reading them.
   try {
-    restore(JSON.parse(localStorage.getItem(storage) || 'null') ?? defaults)
+    localStorage.removeItem('voxelume.provider')
   } catch {
-    restore()
-  }
-  function persist(clear: boolean) {
-    destination()
-    try {
-      if (clear) localStorage.removeItem(storage)
-      else localStorage.setItem(storage, JSON.stringify(settings()))
-    } catch {
-      feedback.textContent = 'Browser storage unavailable. Settings could not be updated.'
-    }
-  }
-  endpoint.oninput = () => {
-    key.value = ''
-    persist(false)
-  }
-  key.oninput = () => persist(false)
-  el('forget').onclick = () => {
-    restore()
-    persist(true)
+    // Storage may be disabled; generation no longer needs it.
   }
   function attachments() {
     el('attachments').replaceChildren(
@@ -162,7 +121,6 @@ export function bindGenerator(
     lock(true)
     cancel.hidden = false
     send.hidden = true
-    details.open = false
     feedback.textContent = ''
     const card = el('build-progress'), stage = el('build-stage'), detail = el('build-detail')
     const wait = el('build-wait'), elapsed = el('elapsed')
@@ -199,7 +157,7 @@ export function bindGenerator(
     const timer = window.setInterval(tick, 1000)
     aside.scrollTop = aside.scrollHeight
     try {
-      const response = await generate(settings(), turns, text, images, signal, plan, update)
+      const response = await generate(turns, text, images, signal, plan, update)
       signal.throwIfAborted()
       waiting = false
       wait.textContent = ''

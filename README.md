@@ -6,17 +6,24 @@ Open **[Voxelume.html](outputs/Voxelume.html)** directly in a modern WebGL 2 bro
 
 ## AI Generate
 
-Run the Next.js app (see below) and open **AI Generate** (sparkles on mobile). Enter the key for Alpha (default), OpenAI (`https://api.openai.com/v1`) or a trusted OpenAI-compatible HTTPS base URL or full Chat Completions URL. The browser posts to `/api/generate` on the same origin. The Next.js Node server calls the provider, so provider CORS headers are not required. The offline HTML is for viewing only.
+Set both server variables in `.env.local` at the project root or in your deployment environment, then restart Next.js and open **AI Generate** (sparkles on mobile):
+
+```dotenv
+VOXELUME_API_ENDPOINT=https://ai.alpha.insea.io/openai/v1
+VOXELUME_API_KEY=replace-with-your-key
+```
+
+Use Alpha as shown, OpenAI (`https://api.openai.com/v1`) or a trusted OpenAI-compatible HTTPS base URL or full Chat Completions URL. Never prefix these variables with `NEXT_PUBLIC_`. The browser posts only messages to `/api/generate` on the same origin. Next.js calls the provider, so provider CORS headers are not required. The offline HTML is for viewing only.
 
 Generation and refinement use GPT-6.3 Astra with high reasoning. The server sends `gpt-6.3-astra`. For Alpha and custom providers, a model or ambiguous 404 triggers one retry with `openai::gpt-6.3-astra`. An explicit model override disables retry. Model availability and aliases vary by provider. If needed set `VOXELUME_ALPHA_MODEL`, `VOXELUME_OPENAI_MODEL` or `VOXELUME_CUSTOM_MODEL` to the supported model ID on the server. No model list is fetched.
 
 While waiting, the activity card shows elapsed time, the provider timeout and any pause in output lasting at least 15 seconds. With streaming Chat Completions, draft dimensions, completed build instructions and the latest material come from the plan as it arrives. These are not a percentage or an ETA. Providers that return a single JSON response still work. Only a validated schematic replaces the previous preview.
 
-The server must have network access to the provider. Private addresses are blocked except for the exact default Alpha URL and one explicitly trusted `VOXELUME_PRIVATE_ENDPOINT` (e.g. `http://127.0.0.1:8080/v1` on the **server**). Set environment variables in `.env.local` and restart Next.js. Redirects are rejected. Limits: 24 MiB request, 4 MiB response, four minutes per provider request. For shared deployments use HTTPS, preserve the Host header, and put authentication, rate limits and outbound network controls in front of the service. There is no built-in account system.
+The server must have network access to the provider. Private addresses are blocked except for the exact Alpha URL and one explicitly trusted `VOXELUME_PRIVATE_ENDPOINT` (e.g. `http://127.0.0.1:8080/v1` matching `VOXELUME_API_ENDPOINT` on the **server**). Set environment variables in `.env.local` and restart Next.js. Redirects are rejected. Limits: 24 MiB request, 4 MiB response, four minutes per provider request. For shared deployments use HTTPS, preserve the Host header, and put authentication, rate limits and outbound network controls in front of the service. There is no built-in account system.
 
 Describe the build, attach PNG, JPEG or WebP references (8 MiB each, up to 10 per conversation), or do both. Each turn requires text or an image. Refine with text or additional images. Download the latest successful Sponge v3 `.schem` before starting a new chat or reloading. Generation uses a limited Java 1.21 block palette, up to 192 blocks per axis, 2 million positions and 1,200 ordered cuboids. Results depend on the model; check the preview before pasting. The paste point is centered just outside the +Z face at ground level.
 
-**Privacy:** Endpoint and key are saved unencrypted in localStorage. Use a restricted key on a trusted device and origin. Changing the endpoint clears the key. **Clear saved settings** removes them. Each submission sends resized images, conversation and current plan to the selected provider, which may retain them or charge for use. The Next.js server receives the key and submitted content and forwards them without persisting them. Only use a trusted server. Imported schematics are not sent. Chat stays in page memory only.
+**Privacy:** Anyone with access to the generation route can use the server’s quota. The endpoint and key are server-only. The app removes the old `voxelume.provider` entry when browser storage is accessible. Each submission sends resized images, conversation and current plan through Next.js to the configured provider, which may retain them or charge for use. Imported schematics are not sent. Chat stays in page memory only.
 
 ## Using the viewer
 

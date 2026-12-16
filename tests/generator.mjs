@@ -81,6 +81,8 @@ const provider = createServer(async (req, res) => {
 })
 const endpoint = (await listen(provider)) + '/v1'
 process.env.VOXELUME_PRIVATE_ENDPOINT = endpoint
+process.env.VOXELUME_API_ENDPOINT = endpoint
+process.env.VOXELUME_API_KEY = 'test-only'
 const site = await preview()
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
 const viewport = { width: 1440, height: 960 }
@@ -100,7 +102,7 @@ try {
   })
   const posts = []
   page.on('request', (req) => {
-    if (req.method() === 'POST') posts.push(req.url())
+    if (req.method() === 'POST') posts.push(req)
   })
   await page.goto(site.url)
   await page.waitForSelector('#save:enabled')
@@ -115,22 +117,14 @@ try {
   await pause(800)
   const second = await image()
   await page.click('#ai-toggle')
-  await page.fill('#endpoint', endpoint)
-  assert.equal(catalogCalls, 0)
-  await page.fill('#api-key', 'test-only')
-  assert.equal(await page.locator('#model-choice, #model, #effort, #refresh-models').count(), 0)
-  assert.equal(await page.getAttribute('#api-key', 'type'), 'password')
-  await shot('settings')
-  await pause(850)
+  assert.equal(await page.locator('#endpoint, #api-key, #provider, #model, #effort').count(), 0)
   await page.evaluate(() => {
-    const saved = JSON.parse(localStorage.getItem('voxelume.provider'))
-    localStorage.setItem('voxelume.provider', JSON.stringify({ ...saved, model: 'old', effort: 'low' }))
+    localStorage.setItem('voxelume.provider', JSON.stringify({ endpoint: 'https://old.example', key: 'old' }))
   })
   await page.reload()
   await page.waitForSelector('#save:enabled')
   await page.click('#ai-toggle')
-  assert.equal(await page.inputValue('#api-key'), 'test-only')
-  assert.equal(await page.inputValue('#endpoint'), endpoint)
+  assert.equal(await page.evaluate(() => localStorage.getItem('voxelume.provider')), null)
   await page.fill('#prompt', '   ')
   await page.click('#send')
   assert.match(await page.innerText('#feedback'), /Describe a structure/)
@@ -250,28 +244,34 @@ try {
   await page.click('#ai-toggle')
   await shot('mobile')
   assert.equal(await page.locator('aside').evaluate((a) => a.scrollWidth <= a.clientWidth), true)
-  await page.click('#provider summary')
   assert.equal(catalogCalls, 0)
-  await page.fill('#endpoint', 'https://other.example/v1')
-  assert.equal(await page.inputValue('#api-key'), '')
-  await page.click('#forget')
   assert.equal(await page.evaluate(() => localStorage.getItem('voxelume.provider')), null)
-  assert.equal(await page.inputValue('#endpoint'), 'https://ai.alpha.insea.io/openai/v1')
-  assert.deepEqual([...new Set(posts)], [site.url + '/api/generate'])
-  const submit = (url) => page.request.post(site.url + '/api/generate', {
-    data: { endpoint: url, key: 'test-only', messages: requests[0].body.messages },
+  assert.ok(posts.length > 0)
+  for (const post of posts) {
+    assert.equal(post.url(), site.url + '/api/generate')
+    assert.deepEqual(Object.keys(post.postDataJSON()), ['messages'])
+    assert.equal(post.headers().authorization, undefined)
+  }
+  assert.ok(requests.every(request => request.auth === 'Bearer test-only'))
+  const submit = (extra = {}) => page.request.post(site.url + '/api/generate', {
+    data: { messages: requests[0].body.messages, ...extra },
   })
-  assert.equal((await submit(endpoint + '/other')).status(), 403)
   const count = requests.length
-  const empty = await page.request.post(site.url + '/api/generate', {
-    data: { endpoint, key: '', messages: [{ role: 'user', content: '  ' }] },
-  })
+  assert.equal((await submit({ endpoint: endpoint + '/other' })).status(), 400)
+  assert.equal((await submit({ key: 'override' })).status(), 400)
+  process.env.VOXELUME_API_KEY = ''
+  assert.equal((await submit()).status(), 503)
+  process.env.VOXELUME_API_KEY = 'test-only'
+  process.env.VOXELUME_API_ENDPOINT = endpoint + '/other'
+  assert.equal((await submit()).status(), 403)
+  process.env.VOXELUME_API_ENDPOINT = endpoint
+  const empty = await submit({ messages: [{ role: 'user', content: '  ' }] })
   assert.equal(empty.status(), 400)
   missing = 'route'
-  assert.match((await (await submit(endpoint)).json()).error, /route not found/)
+  assert.match((await (await submit()).json()).error, /route not found/)
   assert.equal(requests.length, count + 1)
   missing = 'model'
-  const failed = await submit(endpoint)
+  const failed = await submit()
   assert.equal(failed.status(), 404)
   const detail = (await failed.json()).error
   assert.match(detail, /Model not found/)
@@ -279,14 +279,14 @@ try {
   assert.equal(requests.length, count + 3)
   missing = ''
   status = 401
-  const rejected = await submit(endpoint)
+  const rejected = await submit()
   assert.equal(rejected.status(), 401)
   assert.match((await rejected.json()).error, /API key/)
   status = 302
-  assert.equal((await submit(endpoint)).status(), 502)
+  assert.equal((await submit()).status(), 502)
   console.log('Next.js same-origin requests, no-CORS provider, private endpoint controls and errors OK')
   console.log(
-    'Persistence, removal, invalid plan, retry, cancellation, mobile layout and clearing settings OK',
+    'Server credentials, legacy cleanup, invalid plan, retry, cancellation, mobile layout OK',
   )
 } catch (e) {
   console.error(await page.innerText('#feedback'))

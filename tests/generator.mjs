@@ -137,7 +137,7 @@ try {
     mode = 'pause'
     await page.fill('#prompt', 'Build a cottage')
     await page.click('#send')
-    await page.getByText(/No new output for .*Provider timeout: 4 min/).waitFor({ timeout: 20000 })
+    await page.getByText(/No new output for .*Provider limits: 30 min total, 10 min idle/).waitFor({ timeout: 20000 })
     await shot('waiting')
     await page.click('#cancel')
     await page.waitForSelector('#build-progress', { state: 'hidden' })

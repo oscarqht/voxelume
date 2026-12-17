@@ -206,9 +206,46 @@ try {
   assert.deepEqual(messages[0], instruction)
   assert.deepEqual(messages[1], requests[0].body.messages[1])
   assert.match(messages.at(-1).content[0].text, /dark_prismarine/)
-  const download = page.waitForEvent('download')
+  // Substitute only the OS dialog; use a real browser file handle and read it back after close.
+  const downloads = []
+  page.on('download', (item) => downloads.push(item))
+  await page.evaluate(() => {
+    window.showSaveFilePicker = async () => { throw new DOMException('Cancelled', 'AbortError') }
+  })
   await page.click('#schem')
-  await (await download).saveAs('outputs/Cottage.schem')
+  assert.equal(await page.isVisible('#schem-status'), false)
+  await page.evaluate(() => {
+    window.showSaveFilePicker = async ({ suggestedName }) => {
+      const root = await navigator.storage.getDirectory()
+      return root.getFileHandle(suggestedName, { create: true })
+    }
+  })
+  await page.click('#schem')
+  await page.getByText('Saved Voxelume.schem', { exact: true }).waitFor()
+  const saved = await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory()
+    const handle = await root.getFileHandle('Voxelume.schem')
+    return Array.from(new Uint8Array(await (await handle.getFile()).arrayBuffer()))
+  })
+  assert.equal(downloads.length, 0)
+
+  await page.evaluate(() => {
+    window.showSaveFilePicker = async () => ({
+      createWritable: async () => { throw new DOMException('Denied', 'NotAllowedError') },
+    })
+  })
+  await page.click('#schem')
+  await page.getByText(/Could not save directly/).waitFor()
+  const download = async () => {
+    const [item] = await Promise.all([page.waitForEvent('download'), page.click('#schem')])
+    assert.equal(item.suggestedFilename(), 'Voxelume.schem')
+    assert.deepEqual(await readFile(await item.path()), Buffer.from(saved))
+    return item
+  }
+  await download()
+  await page.evaluate(() => { delete window.showSaveFilePicker })
+  await (await download()).saveAs('outputs/Cottage.schem')
+  assert.equal(downloads.length, 2)
   const bytes = await readFile('outputs/Cottage.schem')
   const sample = await decode(new Blob([bytes]))
   const header = page.locator('header #download-schem')
@@ -220,11 +257,11 @@ try {
   })
   await header.click()
   await page.getByText('Saved Voxelume.schem', { exact: true }).waitFor()
-  const saved = await page.evaluate(async () => {
+  const headerSaved = await page.evaluate(async () => {
     const file = await (await navigator.storage.getDirectory()).getFileHandle('Voxelume.schem')
     return Array.from(new Uint8Array(await (await file.getFile()).arrayBuffer()))
   })
-  assert.deepEqual(Buffer.from(saved), bytes)
+  assert.deepEqual(Buffer.from(headerSaved), bytes)
   await page.evaluate(() => { window.showSaveFilePicker = undefined })
   const fallback = page.waitForEvent('download')
   await header.click()

@@ -29,7 +29,11 @@ Describe the build, attach PNG, JPEG or WebP references (8 MiB each, up to 10 pe
 
 Everyone who can reach the server can view, download, rename and permanently delete individual versions. Generation and refinement automatically save a completed version and, for multi-operation changes, a valid midpoint if nonempty. Stream counters are not schematics. Open any version to continue from its plan without replacing newer work. **New chat** starts a separate history.
 
-Mount a persistent writable directory at `.voxelume/builds` or set `VOXELUME_BUILD_DIR` to an absolute path outside the public directory. Each version stores a Sponge `.schem`, JPEG, normalized plan and metadata together. Back up the entire directory and monitor disk usage; there is no expiry. Chat text and reference uploads are not archived. If saving fails, download the local result before leaving the page. The standalone viewer does not use this library.
+For production, provision a private persistent directory outside all release checkouts and export `VOXELUME_BUILD_DIR` in the service environment before running `npm start` (for example, `/srv/voxelume/builds`). The startup check requires an existing, writable absolute directory outside the checkout. Do not use `next start` directly or `npm run preview` in production: these bypass the check. Development and local previews default to `.voxelume/builds`.
+
+Before switching paths, pause saves, back up every release’s `.voxelume/builds` independently and verify checksums. Copy complete UUID directories only if absent; compare existing versions and keep conflicts separate. Recheck for late saves, then restart with the same external path on every release. Check `/api/builds`, open a version and compare its download to the backup.
+
+Each version stores a Sponge `.schem`, JPEG, normalized plan and metadata together. Back up the entire directory and monitor disk usage; there is no expiry. Chat text and reference uploads are not archived. If saving fails, download the local result before leaving the page. The standalone viewer does not use this library.
 
 ## Using the viewer
 

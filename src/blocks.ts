@@ -66,33 +66,56 @@ const colors: [RegExp, string][] = [
   [/daisy/, 'ffffff'],
   [/coal/, '292c31'],
 ]
-const kinds: [RegExp, number][] = [
-  [/leaves|azalea/, 4],
-  [/log|stem|_wood/, 2],
-  [/plank|spruce|oak|bamboo|birch/, 3],
-  [/brick|tile/, 1],
-  [/grass|moss|dirt/, 5],
-  [/glass/, 6],
-  [/shroomlight|froglight|lantern/, 7],
-  [/water/, 8],
-  [/concrete|terracotta|quartz|snow/, 9],
-]
-export type Paint = { rgb: number[]; tile: number; group: number }
-function paint(hex: string, tile = 0, group = 0): Paint {
-  return { rgb: [0, 2, 4].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2), tile, group }
+export type Paint = { name: string; group: number }
+const stem = { name: 'plant_stalk', group: 0 }, iron = { name: 'lamp_frame', group: 0 }
+const woods = /^(oak|dark_oak|pale_oak|birch|acacia|spruce|cherry|jungle|mangrove|bamboo|warped|crimson)$/
+
+export function faceTexture(state: string, face: number) {
+  const name = state.split('[')[0]
+  if (name === 'grass_block') return face === 2 ? 'grass_block_top' : face === 3 ? 'dirt' : 'grass_block_side'
+  if (/_log$|_stem$|_pillar$|^hay_block$|^basalt$/.test(name)) {
+    const axis = state.match(/axis=([xyz])/)?.[1] ?? 'y'
+    return name + (face >> 1 === 'xyz'.indexOf(axis) ? '_top' : name === 'basalt' ? '_side' : '')
+  }
+  if (/^(furnace|blast_furnace|smoker|pumpkin|carved_pumpkin|jack_o_lantern)$/.test(name)) {
+    const pumpkin = /pumpkin|lantern/.test(name)
+    const base = pumpkin ? 'pumpkin' : name
+    if (face === 2 || face === 3) return base + '_top'
+    const front = state.match(/facing=(\w+)/)?.[1] ?? 'north'
+    if (['east','west','up','down','south','north'][face] === front && name !== 'pumpkin')
+      return pumpkin ? name : name + (state.includes('lit=true') ? '_front_on' : '_front')
+    return base + '_side'
+  }
+  if (name.endsWith('_door')) return name + (state.includes('half=upper') ? '_top' : '_bottom')
+  if (name === 'water' || name === 'lava') return name + '_still'
+  if (name.endsWith('_wood')) return name.replace(/_wood$/, '_log')
+  const base = name.replace(/_(stairs|slab|wall|fence|fence_gate|button|pressure_plate|pane)$/, '')
+  return woods.test(base) ? base + '_planks' : /(_brick|^brick|_tile)$/.test(base) ? base + 's' : base
 }
-const stem = paint('629339', 5),
-  iron = paint('483630', 2),
-  dirt = paint('8e6444', 5)
+
+export function pigment(name: string) {
+  if (name === 'plant_stalk') return '629339'
+  if (name === 'lamp_frame') return '483630'
+  if (/pumpkin|jack_o_lantern/.test(name)) return 'db8224'
+  if (name.startsWith('water_')) return '329fc3'
+  if (name.startsWith('pale_oak')) return 'dbd5c7'
+  if (name === 'granite') return 'a87967'
+  if (name === 'andesite') return '888b8c'
+  if (name === 'oak_log') return '735033'
+  if (name === 'birch_log') return 'e2decd'
+  if (name === 'acacia_log') return '71695e'
+  if (name.endsWith('_log_top')) name = name.replace('_log_top', '_planks')
+  const dye = name.match(/^(light_blue|light_gray|[a-z]+)_/)?.[1]
+  return (
+    (name !== 'white_terracotta' && dye && dyes[dye]) ||
+    colors.find(([rule]) => rule.test(name))?.[1] ||
+    '999792'
+  )
+}
 type Vec = [number, number, number]
 type Part = { lo: Vec; hi: Vec; paint: Paint }
 export function block(state: string) {
   const name = state.split('[')[0]
-  const dye = name.match(/^(light_blue|light_gray|[a-z]+)_/)?.[1]
-  const hex =
-    (name !== 'white_terracotta' && dye && dyes[dye]) ||
-    colors.find(([rule]) => rule.test(name))?.[1] ||
-    '999792'
   const group = /glass/.test(name)
     ? 1
     : name === 'water'
@@ -100,7 +123,7 @@ export function block(state: string) {
       : /shroomlight|lantern|torch|froglight|glowstone|lava|magma/.test(name)
         ? 3
         : 0
-  const p = paint(hex, kinds.find(([r]) => r.test(name))?.[1], group)
+  const p = { name, group }
   const parts: Part[] = []
   const add = (x: number, y: number, z: number, X: number, Y: number, Z: number, material = p) =>
     parts.push({ lo: [x, y, z], hi: [X, Y, Z], paint: material })
@@ -165,8 +188,8 @@ export function block(state: string) {
     parts,
     full,
     group,
-    solid: full && group !== 1 && group !== 2,
-    side: name === 'grass_block' ? dirt : null,
+    solid: full && !name.endsWith('_leaves') && group !== 1 && group !== 2,
+    axis: /_(log|wood|stem|pillar)$|^hay_block$|^basalt$/.test(name) ? state.match(/axis=([xz])/)?.[1] : undefined,
     leaves: /leaves/.test(name),
   }
 }

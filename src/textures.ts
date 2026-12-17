@@ -1,4 +1,5 @@
-import { CanvasTexture, SRGBColorSpace } from 'three'
+import { pixels } from './pixels.ts'
+import { CanvasTexture, NearestFilter, NearestMipmapLinearFilter, SRGBColorSpace } from 'three'
 
 function canvas(w: number, h: number) {
   const el = document.createElement('canvas')
@@ -32,69 +33,39 @@ function terrain(x: number, y: number) {
   return n
 }
 
-// Shared linear albedo and relief atlas, with insets to protect mip boundaries.
-export function surfaces() {
-  const ctx = canvas(512, 512),
-    image = ctx.createImageData(512, 512)
-  for (let i = 0; i < 10; i++)
-    for (let j = 0; j < 128; j++)
-      for (let k = 0; k < 128; k++) {
-        const x = (k - 5) / 118,
-          y = (j - 5) / 118
-        const t = terrain(x * 5, y * 5),
-          grain = rand() - 0.5
-        const seam = Math.min(x, y, 1 - x, 1 - y)
-        let v = 0.62 + 0.35 * t + 0.13 * grain
-        switch (i) {
-          case 0:
-            v += 0.27 * (noise(x * 12, y * 12) - 0.5)
-            if (seam < 0.012) v *= 0.58
-            break
-          case 1: {
-            const row = y * 4,
-              col = x * 2 + Math.floor(row) * 0.5
-            const edge = Math.min(Math.abs(row - Math.round(row)), Math.abs(col - Math.round(col)) * 2)
-            v *=
-              edge < 0.045
-                ? 0.42
-                : edge < 0.09
-                  ? 1.21
-                  : 0.78 + sample(Math.floor(col), Math.floor(row)) * 0.42
-            break
-          }
-          case 2:
-            v = 0.4 + 0.65 * terrain(x * 21 + noise(x * 3, y * 2), y * 1.7) + grain * 0.16
-            break
-          case 3:
-            v = 0.6 + 0.43 * terrain(x * 1.4, y * 27 + noise(x * 4, y * 4))
-            if (Math.abs(y * 4 - Math.round(y * 4)) < 0.044) v *= 0.42
-            break
-          case 4:
-            v = 0.36 + noise(Math.floor(x * 22) * 0.8, Math.floor(y * 22) * 0.8) * 0.81 + grain * 0.2
-            break
-          case 5:
-            v = 0.48 + 0.64 * noise(x * 24, y * 24) + grain * 0.34
-            break
-          case 6:
-            v = seam < 0.04 ? 0.33 : 0.88 + 0.12 * Math.sin((x + y) * 16)
-            break
-          case 7:
-            v = seam < 0.067 ? 0.042 : seam < 0.09 ? 0.27 : 0.86 + 0.13 * t
-            break
-          case 8:
-            v = 0.45 + t * 0.33 + noise(x * 3, y * 16) * 0.35
-            break
-          case 9:
-            v = 0.94 + grain * 0.045
-            break
-        }
-        const p = 4 * ((i % 4) * 128 + k + (Math.floor(i / 4) * 128 + j) * 512)
-        image.data[p] = image.data[p + 1] = image.data[p + 2] = v * 255
-        image.data[p + 3] = 255
-      }
-  ctx.putImageData(image, 0, 0)
-  const map = new CanvasTexture(ctx.canvas)
-  map.anisotropy = 4
+export type Pack = Map<string, HTMLCanvasElement>
+
+export function surfaces(tiles: string[], pack: Pack) {
+  const columns = Math.ceil(Math.sqrt(tiles.length))
+  const size = Math.min(columns > 32 ? 16 : columns > 16 ? 32 : 64,
+    tiles.reduce((n, key) => Math.max(n, pack.get(key)?.width ?? 16), 16))
+  const atlas = canvas(columns * size * 2, columns * size * 2)
+  atlas.imageSmoothingEnabled = false
+  const fallback = canvas(16, 16)
+  tiles.forEach((key, i) => {
+    const override = pack.get(key)
+    if (!override) fallback.putImageData(new ImageData(pixels(key), 16), 0, 0)
+    const image = override ?? fallback.canvas
+    const left = (i % columns) * size * 2, top = Math.floor(i / columns) * size * 2
+    // Extrude all four borders and corners into a half-tile gutter.
+    const src = [0, 0, image.width - 1], dst = [0, size / 2, size * 1.5]
+    for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++)
+      atlas.drawImage(image, src[x], src[y], x === 1 ? image.width : 1, y === 1 ? image.height : 1,
+        left + dst[x], top + dst[y], x === 1 ? size : size / 2, y === 1 ? size : size / 2)
+  })
+  const map = new CanvasTexture(atlas.canvas)
+  map.colorSpace = SRGBColorSpace
+  map.magFilter = NearestFilter
+  map.minFilter = NearestMipmapLinearFilter
+  map.generateMipmaps = false
+  // Stop before a mip texel can span two unrelated tiles.
+  const levels = [atlas.canvas]
+  for (let width = atlas.canvas.width / 2; width >= columns * 4; width /= 2) {
+    const level = canvas(width, width)
+    level.drawImage(levels[levels.length - 1], 0, 0, width, width)
+    levels.push(level.canvas)
+  }
+  map.mipmaps = levels
   return map
 }
 const palettes = [

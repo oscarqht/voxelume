@@ -8,7 +8,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
-import { surfaces } from './textures.ts'
+import { surfaces, type Pack } from './textures.ts'
 import { stride, type Batch } from './mesh.ts'
 
 const directions = [
@@ -64,17 +64,15 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   controls.autoRotateSpeed = 0.75
   controls.minDistance = 0.2
   controls.maxDistance = 1500
-  const map = surfaces(),
-    occlusion = { value: 1 }
+  let tiles: string[] = [], pack: Pack = new Map()
+  const occlusion = { value: 1 }
   const materials = [0, 1, 2, 3].map((group) => {
     const m = new T.MeshStandardMaterial({
       vertexColors: true,
-      map,
-      bumpMap: map,
-      bumpScale: group === 2 ? 0.115 : 0.046,
+      alphaTest: group === 0 || group === 3 ? 0.38 : 0,
       roughness: [0.78, 0.17, 0.22, 0.65][group],
       transparent: group === 1 || group === 2,
-      opacity: [1, 0.29, 0.8, 1][group],
+      opacity: [1, 0.85, 0.8, 1][group],
       depthWrite: group !== 1,
     })
     m.onBeforeCompile = (shader) => {
@@ -315,7 +313,20 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   function dispose(children: T.Object3D[]) {
     for (const m of children) (m as T.Mesh).geometry.dispose()
   }
+  function applyTextures(keys: string[], overrides: Pack) {
+    const map = keys.length ? surfaces(keys, overrides) : null
+    materials[0].map?.dispose()
+    for (const material of materials) {
+      material.map = map
+      material.needsUpdate = true
+    }
+    tiles = keys
+    pack = overrides
+    renderer.shadowMap.needsUpdate = true
+    invalidate()
+  }
   function replaceMeshes(batches: Batch[]) {
+    applyTextures(batches[0]?.tiles ?? [], pack)
     dispose(model.children)
     model.clear()
     const bounds = new T.Box3()
@@ -334,7 +345,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
 
   // Keep the committed geometry and physics grid until the final file succeeds.
   function snapshot() {
-    return { children: model.children.slice(), center: center.clone(), size: size.clone(),
+    return { tiles, children: model.children.slice(), center: center.clone(), size: size.clone(),
       position: camera.position.clone(), target: controls.target.clone(), orbitScale, view, guide }
   }
   let saved: ReturnType<typeof snapshot> | undefined
@@ -359,6 +370,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     dispose(model.children)
     model.clear()
     for (const child of saved.children) model.add(child)
+    applyTextures(saved.tiles, pack)
     center.copy(saved.center)
     size.copy(saved.size)
     camera.position.copy(saved.position)
@@ -374,6 +386,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     explore.setMode('orbit')
     guide = placement
     const preservedView = !!saved
+    pack = new Map()
     const bounds = replaceMeshes(world.batches)
     if (!saved) {
       bounds.getCenter(center)
@@ -406,11 +419,13 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   }
   lighting()
   return {
+    get tiles() { return tiles },
+    textures(overrides: Pack) { applyTextures(tiles, overrides) },
     load,
     draft,
     rollback,
     thumbnail(batches?: Batch[]) {
-      const current = model.children.slice()
+      const current = model.children.slice(), original = tiles
       if (batches) {
         model.clear()
         replaceMeshes(batches)
@@ -430,6 +445,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         if (batches) {
           dispose(model.children)
           model.clear()
+          applyTextures(original, pack)
           for (const child of current) model.add(child)
           composer.render()
         }

@@ -1141,6 +1141,19 @@ aside.generating > :not(#ai) {
   background: #69edbf19;
   color: var(--mint);
 }
+#ai video {
+  display: block;
+  width: min(200px, 100%);
+  max-height: 140px;
+  border-radius: 8px;
+  background: #111;
+}
+#attachments > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
 #ai img {
   width: 48px;
   height: 44px;

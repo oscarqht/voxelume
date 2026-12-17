@@ -25,18 +25,14 @@ const hints: Record<number, string> = {
   400: 'Check image, model and high reasoning support or shorten the conversation.',
   401: 'Check the API key.',
   403: 'Check key permissions.',
-  413: 'Use smaller images.',
+  413: 'Use smaller attachments or start a new chat.',
   429: 'Check quota or wait before retrying.',
 }
 
 function modelIDs(host: string) {
   const plain = 'gpt-6.3-astra'
   const qualified = `openai::${plain}`
-  if (host === 'api.openai.com') return [process.env.VOXELUME_OPENAI_MODEL || plain]
-  const override = host === 'ai.alpha.insea.io'
-    ? process.env.VOXELUME_ALPHA_MODEL
-    : process.env.VOXELUME_CUSTOM_MODEL
-  return override ? [override] : [plain, qualified]
+  return host === 'api.openai.com' ? [plain] : [plain, qualified]
 }
 
 // Classify without echoing upstream text, which may include credentials or user input.
@@ -67,18 +63,31 @@ export async function POST(request: Request) {
     return error(503, 'Invalid VOXELUME_API_ENDPOINT on the server.')
   }
 
+  let hasVideo = false
   let messages: unknown[]
   try {
     const input = await readJSON(request.body, 24 * 1024 * 1024)
     if (!Array.isArray(input?.messages) || !input.messages.length || Object.keys(input).length !== 1)
       return error(400, 'Expected only a non-empty messages array.')
+    for (const message of input.messages) {
+      if (!Array.isArray(message?.content)) continue
+      for (const part of message.content) {
+        if (part?.type !== 'video_url') continue
+        const data = part.video_url?.url
+        if (typeof data !== 'string' || data.length > 4 * Math.ceil(16 * 1024 * 1024 / 3) + 23 ||
+          !/^data:video\/(mp4|webm);base64,[A-Za-z0-9+/]+=*$/.test(data))
+          return error(400, 'Expected an inline MP4 or WebM video up to 16 MiB.')
+        hasVideo = true
+      }
+    }
     const last = input.messages.at(-1)
     const content = last?.content
     const hasInput = typeof content === 'string' ? content.trim() : Array.isArray(content) && content.some(
       part => (part?.type === 'text' && typeof part.text === 'string' && part.text.trim()) ||
-        (part?.type === 'image_url' && typeof part.image_url?.url === 'string' && part.image_url.url.trim()),
+        (part?.type === 'image_url' && typeof part.image_url?.url === 'string' && part.image_url.url.trim()) ||
+        part?.type === 'video_url',
     )
-    if (last?.role !== 'user' || !hasInput) return error(400, 'Provide text or a reference image.')
+    if (last?.role !== 'user' || !hasInput) return error(400, 'Provide text, an image or a video.')
     messages = input.messages
   } catch (e) {
     return e instanceof TooLarge ? error(413, hints[413]) : error(400, 'Invalid JSON request.')
@@ -148,6 +157,8 @@ export async function POST(request: Request) {
     const status = upstream.statusCode ?? 502
     if (status !== 200) {
       upstream.destroy()
+      if (hasVideo && [400, 415, 422].includes(status))
+        return error(status, `Provider ${status}. Check direct video support for Astra or retry without video.`)
       if (status >= 300 && status < 400) return error(502, 'Provider redirected. Enter the final API endpoint.')
       return error(status >= 400 && status <= 599 ? status : 502, `Provider ${status}. ${hints[status] ?? 'Retry or check the provider.'}`)
     }

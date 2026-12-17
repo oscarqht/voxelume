@@ -5,7 +5,7 @@ import { generate, compile, type Plan, type Turn } from './generation.ts'
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 
 // Keep a self-contained download for browsers without a native save dialog.
-function downloadURL(file: File) {
+function dataURL(file: File) {
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(reader.result as string)
@@ -67,6 +67,45 @@ async function readImage(file: File) {
   return canvas.toDataURL('image/jpeg', 0.88)
 }
 
+async function readReference(file: File) {
+  if (!file.type.startsWith('video/')) return readImage(file)
+  if (!['video/mp4', 'video/webm'].includes(file.type) || file.size > 16 * 1024 * 1024)
+    throw Error('Choose an MP4 or WebM video up to 16 MiB.')
+  const video = document.createElement('video')
+  const source = URL.createObjectURL(file)
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const fail = () => reject(Error('Cannot play this video. Choose a compatible MP4 or WebM.'))
+      const timer = setTimeout(fail, 10000)
+      video.onerror = () => { clearTimeout(timer); fail() }
+      video.onloadeddata = () => {
+        clearTimeout(timer)
+        if (video.videoWidth && video.videoHeight) resolve()
+        else fail()
+      }
+      video.muted = true
+      video.preload = 'auto'
+      video.src = source
+    })
+  } finally {
+    video.removeAttribute('src')
+    video.load()
+    URL.revokeObjectURL(source)
+  }
+  return dataURL(file)
+}
+
+function mediaPreview(url: string) {
+  const media = url.startsWith('data:video/') ? document.createElement('video') : new Image()
+  if (media instanceof HTMLVideoElement) {
+    media.controls = true
+    media.muted = true
+    media.playsInline = true
+  }
+  media.src = url
+  return media
+}
+
 export function bindGenerator(
   showPanel: (show: boolean) => void,
   status: (text: string, temporary: boolean) => void,
@@ -88,7 +127,7 @@ export function bindGenerator(
     download = el<HTMLButtonElement>('download-schem'),
     history = el('history')
   const turns: Turn[] = []
-  let images: string[] = [],
+  let references: string[] = [],
     plan: Plan | undefined,
     active: AbortController | undefined
   function open(on: boolean) {
@@ -108,17 +147,20 @@ export function bindGenerator(
   }
   function attachments() {
     el('attachments').replaceChildren(
-      ...images.map((url, i) => {
-        const button = document.createElement('button'),
-          img = new Image()
-        img.src = url
+      ...references.map((url, i) => {
+        const button = document.createElement('button')
+        const media = mediaPreview(url)
         button.ariaLabel = `Remove reference ${i + 1}`
-        button.append(img, '×')
+        if (media instanceof HTMLImageElement) button.append(media)
+        button.append('×')
         button.onclick = () => {
-          images.splice(i, 1)
+          references.splice(i, 1)
           attachments()
         }
-        return button
+        if (media instanceof HTMLImageElement) return button
+        const group = document.createElement('span')
+        group.append(media, button)
+        return group
       }),
     )
   }
@@ -134,18 +176,27 @@ export function bindGenerator(
     const files = [...picker.files!]
     picker.value = ''
     feedback.textContent = ''
-    if (turns.reduce((n, t) => n + t.images.length, images.length) + files.length > 10) {
+    if (turns.reduce((n, t) => n + t.references.length, references.length) + files.length > 10) {
       feedback.textContent = 'Limit: 10 references per chat.'
       return
     }
     lock(true)
     try {
-      for (const file of files) images.push(await readImage(file))
+      // Keep room for the plan and instructions within the 24 MiB JSON limit.
+      let size = [...turns.flatMap(t => t.references), ...references].reduce((n, url) => n + url.length, 0)
+      for (const file of files) {
+        feedback.textContent = `Preparing ${file.name}…`
+        const url = await readReference(file)
+        size += url.length
+        if (size > 22 * 1024 * 1024) throw Error('Chat attachments too large. Use smaller files or start a new chat.')
+        references.push(url)
+      }
+      feedback.textContent = ''
     } catch (e) {
       feedback.textContent =
         e instanceof Error && e.constructor === Error
           ? e.message
-          : 'Cannot read image. Choose another file.'
+          : 'Cannot read attachment. Choose another file.'
     } finally {
       attachments()
       lock(false)
@@ -187,7 +238,7 @@ export function bindGenerator(
     if (active) throw Error('Busy')
     active = new AbortController()
     try {
-      const url = await downloadURL(file)
+      const url = await dataURL(file)
       await preview(file, active.signal)
       el('restart').click()
       group = row.group
@@ -211,7 +262,7 @@ export function bindGenerator(
     note.classList.remove('warning')
     plan = undefined
     turns.length = 0
-    images = []
+    references = []
     attachments()
     history.replaceChildren()
     el('result').hidden = true
@@ -223,10 +274,10 @@ export function bindGenerator(
   cancel.onclick = abort
   send.onclick = async () => {
     const text = prompt.value.trim()
-    if (!images.length && !text) {
+    if (!references.length && !text) {
       feedback.textContent = plan
         ? 'Describe a change or attach a reference.'
-        : 'Describe a structure or attach a reference image.'
+        : 'Describe a structure or attach an image or video.'
       return
     }
     active = new AbortController()
@@ -273,7 +324,7 @@ export function bindGenerator(
     aside.scrollTop = aside.scrollHeight
     const live = livePreview(plan, signal)
     try {
-      const response = await generate(turns, text, images, signal, plan, update, live.update)
+      const response = await generate(turns, text, references, signal, plan, update, live.update)
       live.stop()
       signal.throwIfAborted()
       waiting = false
@@ -310,7 +361,7 @@ export function bindGenerator(
       signal.throwIfAborted()
       // Prepare a self-contained download before the click. WebKit can leave blob:
       // downloads pending after receiving every byte. Keep the schematic local.
-      const url = await downloadURL(next.file)
+      const url = await dataURL(next.file)
       signal.throwIfAborted()
       stage.textContent = 'Rendering 3D preview'
       detail.textContent = `${next.plan.size.join(' × ')} blocks · ${next.plan.ops.length} operations`
@@ -322,19 +373,15 @@ export function bindGenerator(
       // Commit the conversation only once the viewer has accepted the file.
       setDownload(next.file, url)
       plan = next.plan
-      turns.push({ text, images, reply: next.reply })
+      turns.push({ text, references, reply: next.reply })
       const user = document.createElement('p'),
         answer = document.createElement('p')
       user.textContent = text || 'Use these references'
-      for (const url of images) {
-        const img = new Image()
-        img.src = url
-        user.append(img)
-      }
+      for (const url of references) user.append(mediaPreview(url))
       answer.textContent = next.reply
       history.append(user, answer)
       el('result').hidden = false
-      images = []
+      references = []
       attachments()
       prompt.value = feedback.textContent = ''
       prompt.placeholder = 'What should change?'

@@ -103,6 +103,7 @@ const endpoint = (await listen(provider)) + '/v1'
 process.env.VOXELUME_PRIVATE_ENDPOINT = endpoint
 process.env.VOXELUME_API_ENDPOINT = endpoint
 process.env.VOXELUME_API_KEY = 'test-only'
+process.env.VOXELUME_CUSTOM_MODEL = 'ignored-override'
 const storage = await mkdtemp(join(tmpdir(), 'voxelume-generator-'))
 process.env.VOXELUME_BUILD_DIR = storage
 const site = await preview()
@@ -151,6 +152,59 @@ try {
   await page.click('#send')
   assert.match(await page.innerText('#feedback'), /Describe a structure/)
   assert.equal(posts.length, 0)
+  await page.fill('#prompt', '')
+  const mp4 = { name: 'studio.mp4', mimeType: 'video/mp4', buffer: await readFile('outputs/studio.mp4') }
+  const choose = async (files) => {
+    const picker = page.waitForEvent('filechooser')
+    await page.click('#attach')
+    await (await picker).setFiles(files)
+    await page.waitForSelector('#send:enabled')
+  }
+  await choose({ ...mp4, buffer: Buffer.from('invalid') })
+  await page.getByText(/Cannot play this video/).waitFor()
+  await shot('video-invalid')
+  await pause(900)
+  await choose(mp4)
+  await page.locator('#attachments video').evaluate(video => video.play())
+  await pause(1400)
+  await shot('video-preview')
+  await page.click('#attachments button')
+  assert.equal(await page.locator('#attachments video').count(), 0)
+  await pause(600)
+  await choose(mp4)
+  await pause(900)
+  await page.click('#send')
+  await page.waitForSelector('#history video')
+  const original = requests.at(-1).body.messages.at(-1).content
+  assert.deepEqual(original.map(part => part.type), ['text', 'video_url'])
+  assert.ok(original[1].video_url.url === 'data:video/mp4;base64,' + mp4.buffer.toString('base64'))
+  // Use a short browser recording as a WebM fixture without an external encoder.
+  const fixturePage = await browser.newPage({ recordVideo: { dir: storage }, viewport: { width: 400, height: 320 } })
+  await fixturePage.setContent(`<img width="400" src="data:image/png;base64,${first.buffer.toString('base64')}">`)
+  await fixturePage.waitForTimeout(500)
+  await fixturePage.close()
+  const webm = await readFile(await fixturePage.video().path())
+  await page.bringToFront()
+  await choose([first, { name: 'view.webm', mimeType: 'video/webm', buffer: webm }])
+  await page.locator('#attachments video').evaluate(video => video.play())
+  await page.fill('#prompt', 'Add the chimney from these references.')
+  await pause(1200)
+  await shot('video-mixed')
+  response = patch
+  await page.click('#send')
+  await page.waitForSelector('#history p:nth-child(4)')
+  const refined = requests.at(-1).body
+  assert.equal(refined.model, 'gpt-6.3-astra')
+  assert.equal(refined.reasoning_effort, 'high')
+  assert.deepEqual(refined.messages[1].content, original)
+  const mixed = refined.messages.at(-1).content
+  assert.deepEqual(mixed.map(part => part.type), ['text', 'image_url', 'video_url'])
+  assert.ok(mixed[2].video_url.url === 'data:video/webm;base64,' + webm.toString('base64'))
+  console.log('Original MP4 and WebM byte equality, video-only generation, mixed refinement, removal and invalid video OK')
+  await pause(900)
+  await page.click('#restart')
+  requests.length = 0
+  response = initial
   if (process.env.TEST_LONG_WAIT) {
     mode = 'pause'
     await page.fill('#prompt', 'Build a cottage')
@@ -394,6 +448,7 @@ try {
   process.env.VOXELUME_API_KEY = ''
   assert.equal((await submit()).status(), 503)
   process.env.VOXELUME_API_KEY = 'test-only'
+process.env.VOXELUME_CUSTOM_MODEL = 'ignored-override'
   process.env.VOXELUME_API_ENDPOINT = endpoint + '/other'
   assert.equal((await submit()).status(), 403)
   process.env.VOXELUME_API_ENDPOINT = endpoint

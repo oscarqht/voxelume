@@ -3,7 +3,7 @@ import { Int16, Int32, write } from 'nbtify'
 
 export interface Turn {
   text: string
-  images: string[]
+  references: string[]
   reply: string
 }
 
@@ -74,7 +74,7 @@ function blockState(input: string) {
   return fields.length ? `${name}[${fields.join(',')}]` : name
 }
 
-const prompt = `Create a Minecraft Java WorldEdit schematic of the requested subject from text, reference images, or both. Build the subject itself, not a building themed after it, unless requested.
+const prompt = `Create a Minecraft Java WorldEdit schematic of the requested subject from text, reference images or videos. Build the subject itself, not a building themed after it, unless requested.
 Any subject and scale are welcome: tiny props, characters, creatures, sculptures, vehicles, trees, terrain, buildings, or entire scenes. These are examples, not a list of restrictions.
 Match the requested dimensions and proportions. If no size is given, choose a scale that captures the defining features without unnecessary bulk or empty space. Keep miniatures simple and recognizable. For large builds, establish the main forms with broad fills, then layer in details. If the request exceeds the limits below, scale it down proportionally and note the change in the summary.
 Default to a full 3D form with a recognizable silhouette, colors and details from multiple angles. Infer unseen sides from the references and description. Honor flat designs such as pixel art or signs when requested. Add walkable interiors, entrances, stairs, lighting and headroom only where appropriate to the subject and scale. Do not add an unrelated base or backdrop.
@@ -188,26 +188,28 @@ export async function compile(raw: unknown, previous?: Plan,
 export async function generate(
   turns: Turn[],
   text: string,
-  images: string[],
+  references: string[],
   signal: AbortSignal,
   previous: Plan | undefined,
   update: (info: Activity) => void,
   draft?: (plan: Plan) => void,
 ) {
-  const user = (text: string, images: string[]) => ({
+  const user = (text: string, references: string[]) => ({
     role: 'user',
     content: [
       { type: 'text', text: text || 'Build from these references.' },
-      ...images.map((url) => ({ type: 'image_url', image_url: { url } })),
+      ...references.map((url) => url.startsWith('data:video/')
+        ? { type: 'video_url', video_url: { url } }
+        : { type: 'image_url', image_url: { url } }),
     ],
   })
   const messages = [
     { role: 'system', content: prompt },
-    ...turns.flatMap((t) => [user(t.text, t.images), { role: 'assistant', content: t.reply }]),
+    ...turns.flatMap((t) => [user(t.text, t.references), { role: 'assistant', content: t.reply }]),
     user(
       (previous ? `Current plan: ${JSON.stringify(previous)}\nApply only this change: ` : '') +
         (text || (previous ? 'Adapt to the new references.' : '')),
-      images,
+      references,
     ),
   ]
   const response = await fetch('/api/generate', {

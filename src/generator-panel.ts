@@ -1,4 +1,5 @@
 import { providerIdleTimeout, providerTimeout, type Activity } from './plan-stream.ts'
+import { bindLibrary, key, store } from './library.ts'
 import { generate, compile, type Plan, type Turn } from './generation.ts'
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -69,6 +70,7 @@ async function readImage(file: File) {
 export function bindGenerator(
   showPanel: (show: boolean) => void,
   status: (text: string, temporary: boolean) => void,
+  thumbnail: () => string,
   preview: (file: File, signal: AbortSignal) => Promise<void>,
 ) {
   const toggle = el('ai-toggle'),
@@ -118,6 +120,7 @@ export function bindGenerator(
     )
   }
   function lock(value: boolean) {
+    library.disabled = value
     for (const control of panel.querySelectorAll<
       HTMLInputElement | HTMLSelectElement | HTMLButtonElement | HTMLTextAreaElement
     >('input,select,button,textarea'))
@@ -173,9 +176,36 @@ export function bindGenerator(
       }
     }
   }
+  const note = el('save-note')
+  const library = el<HTMLButtonElement>('saved-builds')
+  let group = key(), parent: string | null = null
+  let title = ''
+  if (!toggle.hidden && location.protocol !== 'file:') bindLibrary(library, async (row, file, restored) => {
+    if (active) throw Error('Busy')
+    active = new AbortController()
+    try {
+      const url = await downloadURL(file)
+      await preview(file, active.signal)
+      el('restart').click()
+      group = row.group
+      parent = row.id
+      title = row.name
+      plan = restored
+      setDownload(file, url)
+      el('result').hidden = false
+      prompt.placeholder = 'What should change?'
+      send.textContent = 'Refine structure'
+      note.textContent = `Opened ${row.name} · v${row.id.slice(0, 8)}`
+      open(true)
+    } finally { active = undefined }
+  })
   const placeholder = prompt.placeholder
   el('restart').onclick = () => {
     setDownload()
+    group = key()
+    parent = null
+    title = note.textContent = ''
+    note.classList.remove('warning')
     plan = undefined
     turns.length = 0
     images = []
@@ -198,6 +228,7 @@ export function bindGenerator(
     }
     active = new AbortController()
     const { signal } = active
+    note.textContent = ''
     lock(true)
     cancel.hidden = false
     send.hidden = true
@@ -278,6 +309,32 @@ export function bindGenerator(
       signal.throwIfAborted()
       stage.textContent = 'Rendering 3D preview'
       detail.textContent = `${next.plan.size.join(' × ')} blocks · ${next.plan.ops.length} operations`
+      const iteration = key()
+      title ||= `Build ${group.slice(0, 6).toUpperCase()}`
+      let failed = false
+      async function archive(snapshot: Plan, stage: 'Intermediate' | 'Completed') {
+        try {
+          const id = key()
+          await store({ id, group, parent, iteration, stage, name: title, plan: snapshot, image: thumbnail() })
+          parent = id
+        } catch { failed = true }
+      }
+      // Progress events contain counts, not files. Compile a standalone midpoint
+      // from the normalized new operations, keeping the entire previous plan.
+      const startOp = plan?.ops.length ?? 0
+      const added = next.plan.ops.length - startOp
+      if (added > 1) {
+        const ops = next.plan.ops.slice(0, startOp + Math.floor(added / 2))
+        const draft = await compile({ size: next.plan.size, ops }).catch(() => null)
+        signal.throwIfAborted()
+        if (draft) {
+          try {
+            await preview(draft.file, signal)
+            await archive(draft.plan, 'Intermediate')
+          } catch { failed = true }
+          signal.throwIfAborted()
+        }
+      }
       await preview(next.file, signal)
       // Commit the conversation only once the viewer has accepted the file.
       setDownload(next.file, url)
@@ -299,6 +356,12 @@ export function bindGenerator(
       prompt.value = feedback.textContent = ''
       prompt.placeholder = 'What should change?'
       send.textContent = 'Refine structure'
+      cancel.hidden = true
+      stage.textContent = 'Saving to shared library…'
+      await archive(next.plan, 'Completed')
+      note.classList.toggle('warning', failed)
+      note.textContent = failed ? 'Some versions could not be saved. Download your local .schem to keep it.'
+        : `Saved to shared library · ${title}`
       history.scrollTop = history.scrollHeight
       aside.scrollTop = aside.scrollHeight
     } catch (e) {

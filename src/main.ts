@@ -293,6 +293,7 @@ let pending: Finish | undefined
 const cancelGeneration = bindGenerator(
   showPanel,
   status,
+  app.thumbnail,
   (file, signal) =>
     new Promise<void>((resolve, reject) => {
       load(file, (error) => (error ? reject(Error(error)) : resolve()))

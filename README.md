@@ -25,6 +25,12 @@ Describe the build, attach PNG, JPEG or WebP references (8 MiB each, up to 10 pe
 
 **Privacy:** Anyone with access to the generation route can use the server’s quota. The endpoint and key are server-only. The app removes the old `voxelume.provider` entry when browser storage is accessible. Each submission sends resized images, conversation and current plan through Next.js to the configured provider, which may retain them or charge for use. Imported schematics are not sent. Chat stays in page memory only.
 
+### Saved Builds
+
+Everyone who can reach the server can view, download, rename and permanently delete individual versions. Generation and refinement automatically save a completed version and, for multi-operation changes, a valid midpoint if nonempty. Stream counters are not schematics. Open any version to continue from its plan without replacing newer work. **New chat** starts a separate history.
+
+Mount a persistent writable directory at `.voxelume/builds` or set `VOXELUME_BUILD_DIR` to an absolute path outside the public directory. Each version stores a Sponge `.schem`, JPEG, normalized plan and metadata together. Back up the entire directory and monitor disk usage; there is no expiry. Chat text and reference uploads are not archived. If saving fails, download the local result before leaving the page. The standalone viewer does not use this library.
+
 ## Using the viewer
 
 - Drag in a `.schem` or click **Import**. The filename menu can reload or download the sample.

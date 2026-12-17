@@ -1,0 +1,221 @@
+
+=== baseline ===
+▲ Next.js 16.5.2 (webpack)
+✓ Running next.config.mjs took 10ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 5.0s
+  Running TypeScript ...
+  Finished TypeScript in 314ms ...
+  Collecting page data using 6 workers ...
+  Generating static pages using 6 workers (0/5) ...
+  Generating static pages using 6 workers (1/5) 
+  Generating static pages using 6 workers (2/5) 
+  Generating static pages using 6 workers (3/5) 
+✓ Generating static pages using 6 workers (5/5) in 180ms
+  Finalizing page optimization ...
+  Collecting build traces ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+├ ƒ /api/builds
+└ ƒ /api/generate
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+✓ Running next.config.mjs took 9ms
+Production test process 81786
+Before: two generations [ 'Completed', 'Intermediate', 'Completed', 'Intermediate' ]
+
+=== checks ===
+npm test
+
+> voxelume@1.0.0 test
+> node --test tests/*.test.mjs
+
+✔ Sponge v3 hollow room and targeted door patch round-trip (11.161584ms)
+✔ reject malformed, oversized, invalid states and out-of-bounds edits (0.66625ms)
+✔ base and full completion URL validation (0.204667ms)
+✔ pasted models URL is normalized to chat without losing query parameters (0.046417ms)
+✔ Alpha gateway shortcuts and full URL resolve to the same chat route (0.08975ms)
+✔ single blocks, flat designs and long spans retain their dimensions (3.800834ms)
+✔ common Java block variants survive export and refinement (1.554917ms)
+✔ unknown blocks require an explicit valid choice once per material (1.138ms)
+✔ Walk collides with glass; free flight goes through and can land again (1.843ms)
+✔ Half steps, stairs and head clearance (0.686625ms)
+✔ Gravity, jumping, respawn and floor selection under plants (0.792708ms)
+✔ Head-relative movement normalizes diagonal speed (0.086375ms)
+✔ WebXR thumbstick deadzone, handedness, trigger and grip mapping (0.105042ms)
+✔ Walk uses the visible base above empty padding, while flight can pass below it (0.141417ms)
+✔ Water-only builds do not trap the visitor in a respawn loop (0.1105ms)
+✔ fragmented stream keeps UTF-8 content and ignores non-output fields (2.1345ms)
+✔ draft activity counts complete operations only and strips block states (0.547417ms)
+✔ incomplete, failed and oversized responses cannot produce a plan (0.65525ms)
+✔ provider framing can exceed 4 MiB without losing a small plan (26.2555ms)
+✔ stop includes the last delta and does not wait for transport shutdown (0.161459ms)
+✔ DONE cannot turn a filtered response into a successful plan (0.23425ms)
+✔ the plan budget still applies to UTF-8 bytes, not character count (8.284375ms)
+✔ byte-split SSE emits only complete operations in order before DONE (8.638833ms)
+✔ Sponge 1: sparse palette and multibyte VarInts (2.918791ms)
+✔ Sponge 2: sparse palette and multibyte VarInts (8.027167ms)
+✔ Sponge 3: sparse palette and multibyte VarInts (1.124959ms)
+✔ Reject broken and oversized schematics (1.695125ms)
+✔ Sakura Cottage has solids, glass, water, lights, occlusion and spill (53.059ms)
+✔ WorldEdit v1: player is at clipboard origin, independent of source coordinates (0.84475ms)
+✔ WorldEdit v2: player is at clipboard origin, independent of source coordinates (0.245375ms)
+✔ WorldEdit v3: player is at clipboard origin, independent of source coordinates (0.158583ms)
+✔ Missing offsets use the WorldEdit corner default; corrupt ones do not invent an origin (0.378125ms)
+✔ An occupied head block warns without moving the reference player (0.1525ms)
+✔ Facing only changes the way fixed world offsets are described (0.161542ms)
+✔ production requires external storage across releases (654.920666ms)
+ℹ tests 35
+ℹ suites 0
+ℹ pass 35
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 755.75825
+npm test exit=0
+node_modules/.bin/tsc --noEmit
+node_modules/.bin/tsc --noEmit exit=0
+npm run build
+
+> voxelume@1.0.0 build
+> next build --webpack && npm run build:offline
+
+▲ Next.js 16.5.2 (webpack)
+✓ Running next.config.mjs took 10ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 2.5s
+  Running TypeScript ...
+  Finished TypeScript in 310ms ...
+  Collecting page data using 6 workers ...
+  Generating static pages using 6 workers (0/5) ...
+  Generating static pages using 6 workers (1/5) 
+  Generating static pages using 6 workers (2/5) 
+  Generating static pages using 6 workers (3/5) 
+✓ Generating static pages using 6 workers (5/5) in 122ms
+  Finalizing page optimization ...
+  Collecting build traces ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+├ ƒ /api/builds
+└ ƒ /api/generate
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+
+> voxelume@1.0.0 build:offline
+> vite build && node scripts/offline.mjs
+
+vite v8.4.3 building client environment for production...
+transforming...
+✓ 2236 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/assets/inter-vietnamese-wght-normal-DhWuCktV.woff2     10.30 kB
+dist/assets/inter-greek-ext-wght-normal-B3KD7d9_.woff2      11.33 kB
+dist/index.html                                             14.98 kB │ gzip:   4.23 kB
+dist/assets/inter-cyrillic-wght-normal-2agz58b6.woff2       18.78 kB
+dist/assets/inter-greek-wght-normal-Cya7PFu9.woff2          18.90 kB
+dist/assets/inter-cyrillic-ext-wght-normal-msQlbvh4.woff2   25.98 kB
+dist/assets/inter-latin-wght-normal-B-_oQOMI.woff2          48.36 kB
+dist/assets/inter-latin-ext-wght-normal-D1UEuuI2.woff2      85.16 kB
+dist/assets/index-BXEcayQB.css                              19.26 kB │ gzip:   5.58 kB
+dist/assets/index-l0ZIvML7.js                              682.03 kB │ gzip: 181.47 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 361ms
+npm run build exit=0
+
+=== saved-builds ===
+✓ Running next.config.mjs took 9ms
+Production test process 85040
+After: two generations [ 'Completed', 'Completed' ]
+✓ Running next.config.mjs took 10ms
+Production test process 85369
+Identical files and metadata after restart: [
+  {
+    "id": "dce3aa27-bd34-612c-71fb-807dc7cccf8a",
+    "group": "bcd5408b-cdc6-d2b2-e5f1-339b572869a6",
+    "iteration": "c66ef029-3024-6757-f714-cd2e0d92ea81",
+    "parent": "605cd45c-ee87-e3d5-ca96-fde5f5eff304",
+    "stage": "Completed",
+    "name": "Pine Hollow",
+    "created": 1797513175716,
+    "size": [
+      21,
+      17,
+      17
+    ],
+    "schematic": "599fefb91df9864ee730cbe5a58f03eefe95838d49d2c0fb224e834579f38bb3",
+    "thumbnail": "78968957db759d57c9860d536851b49b4fb98eadfa5afd520e2f9d5870aaacd5"
+  },
+  {
+    "id": "b52a9850-f2b3-5388-a662-b38db10f6da8",
+    "group": "bcd5408b-cdc6-d2b2-e5f1-339b572869a6",
+    "iteration": "5c9f452b-9e69-878a-7edb-c8de2c383f1b",
+    "parent": "605cd45c-ee87-e3d5-ca96-fde5f5eff304",
+    "stage": "Completed",
+    "name": "Build BCD540",
+    "created": 1797513173953,
+    "size": [
+      21,
+      17,
+      17
+    ],
+    "schematic": "42f1a6467c063c75241bc8639b95de12b2f7c968104cfbbec51f1c9d295e61ec",
+    "thumbnail": "0140bf18a78a04e78fa66853617abd8d66f3b4336247b9faa1548ee21b620de0"
+  },
+  {
+    "id": "605cd45c-ee87-e3d5-ca96-fde5f5eff304",
+    "group": "bcd5408b-cdc6-d2b2-e5f1-339b572869a6",
+    "iteration": "ec31c123-187f-96b4-7234-35eb8bb7223d",
+    "parent": null,
+    "stage": "Completed",
+    "name": "Build BCD540",
+    "created": 1797513173140,
+    "size": [
+      21,
+      17,
+      17
+    ],
+    "schematic": "13aa041be1592fd23c390dbf5196b4534e81ecfc904e3425d4ec5cd90c3ced5c",
+    "thumbnail": "9bf26ff614cbb0dfbeb08aa279c829e9610d27964c875e32e09fa1bfe0f0e1d8"
+  }
+]
+Fresh mobile context, reload, shared rename, download, branching and deletion passed
+Simulated 503: local result and download remain available. PASS
+saved-builds exit=0
+
+=== generator ===
+✓ Running next.config.mjs took 9ms
+Empty input blocked, text-only and image-only generation with Astra alias recovery OK
+Early: 437 blocks · Preview
+Intermediate: 1,363 blocks · Preview
+Provider completing initial response
+Decoded streamed export equals direct compilation of initial + patch
+Header direct save and fallback match panel download byte for byte
+Mock vision, two references, text refinement, download and round trip OK: [ 23, 17, 19 ] 1844 blocks
+Generation stream failed: Provider stream ended before completion. Retry the build.
+Invalid, cancelled and truncated refinements left history unchanged
+Cancelled and truncated visible refinements restored committed count and export
+Local material replacement without regeneration OK
+Live draft updates, elapsed time, refinement, stream cancellation and JSON fallback OK
+Generation stream failed: Provider interrupted the build. Retry or check provider status.
+Next.js same-origin requests, no-CORS provider, private endpoint controls and errors OK
+Server credentials, legacy cleanup, invalid plan, retry, cancellation, mobile layout OK
+generator exit=0

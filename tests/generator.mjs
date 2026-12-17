@@ -315,6 +315,8 @@ try {
   )
   await pause(850)
   const previous = await page.getAttribute('#schem', 'href')
+  const versions = async () => (await page.request.get(site.url + '/api/builds')).json()
+  const savedBeforeErrors = await versions()
   response = {}
   await page.fill('#prompt', 'Add skylights.')
   await page.click('#send')
@@ -339,6 +341,8 @@ try {
   assert.match(await page.innerText('#feedback'), /before completion/)
   assert.equal(await page.textContent('#count'), committed)
   assert.equal(await page.getAttribute('#schem', 'href'), previous)
+  assert.deepEqual(await versions(), savedBeforeErrors)
+  console.log('Invalid, cancelled and truncated refinements left history unchanged')
   console.log('Cancelled and truncated visible refinements restored committed count and export')
   mode = 'reject'
   response = { size, ops: [['fill', 'skylight_glass', 6, 13, 13, 8, 13, 13]], summary: 'Added a skylight.' }

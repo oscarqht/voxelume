@@ -177,7 +177,7 @@ export async function compile(raw: unknown, previous?: Plan,
   )
   return {
     plan,
-    file: new File([new Uint8Array(bytes)], 'Voxelume.schem'),
+    file: new File([new Uint8Array(bytes)], 'Voxelume.schem', { type: 'application/octet-stream' }),
     reply:
       typeof summary === 'string' && summary.trim()
         ? summary.slice(0, 300)

@@ -149,11 +149,13 @@ header > .divider {
   height: 19px;
 }
 #save,
+#download-schem,
 #reset {
   background: #ffffff09;
   border: 1px solid #ffffff24;
 }
 #save:hover,
+#download-schem:hover,
 #reset:hover {
   background: #ffffff15;
 }

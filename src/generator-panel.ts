@@ -3,6 +3,56 @@ import { generate, compile, type Plan, type Turn } from './generation.ts'
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 
+// Keep a self-contained download for browsers without a native save dialog.
+function downloadURL(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result as string)
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(file)
+  })
+}
+
+function bindSave(link: HTMLAnchorElement, file: File) {
+  const status = el('schem-status')
+  status.hidden = true
+  const browser = window as Window & {
+    showSaveFilePicker?: (options: { suggestedName: string }) => Promise<FileSystemFileHandle>
+  }
+  let saving = false
+  let fallback = false
+  async function save(event: MouseEvent) {
+    if (fallback || !browser.showSaveFilePicker || window.top !== window) {
+      status.hidden = true
+      fallback = false
+      return
+    }
+    // Bypass Dia's download queue. The picker must open during the user gesture.
+    event.preventDefault()
+    if (saving) return
+    saving = true
+    status.hidden = true
+    let handle: FileSystemFileHandle | undefined
+    try {
+      handle = await browser.showSaveFilePicker({ suggestedName: file.name })
+      // pipeTo closes the destination before resolving and aborts it on read errors.
+      await file.stream().pipeTo(await handle.createWritable())
+      if (link.onclick !== save) return
+      status.textContent = `Saved ${handle.name}`
+      status.hidden = false
+    } catch (error) {
+      if (link.onclick !== save) return
+      if (!handle && error instanceof DOMException && error.name === 'AbortError') return
+      fallback = true
+      status.textContent = 'Could not save directly. Click Download .schem again for a browser download.'
+      status.hidden = false
+    } finally {
+      saving = false
+    }
+  }
+  link.onclick = save
+}
+
 async function readImage(file: File) {
   if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 8 * 1024 * 1024)
     throw Error('Choose PNG, JPEG or WebP images up to 8 MiB each.')
@@ -96,11 +146,14 @@ export function bindGenerator(
     }
   }
   function setDownload(file?: File, url = '') {
+    link.onclick = null
+    el('schem-status').hidden = true
     link.removeAttribute('href')
     download.hidden = !file
     download.onclick = null
     if (!file) return
     link.href = url
+    bindSave(link, file)
     download.onclick = async () => {
       const picker = (window as Window & {
         showSaveFilePicker?: (options: { suggestedName: string }) => Promise<FileSystemFileHandle>
@@ -221,12 +274,7 @@ export function bindGenerator(
       signal.throwIfAborted()
       // Prepare a self-contained download before the click. WebKit can leave blob:
       // downloads pending after receiving every byte. Keep the schematic local.
-      const url = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onload = () => resolve(reader.result as string)
-        reader.onerror = () => reject(Error('Could not prepare the schematic download.'))
-        reader.readAsDataURL(next.file.slice(0, next.file.size, 'application/octet-stream'))
-      })
+      const url = await downloadURL(next.file)
       signal.throwIfAborted()
       stage.textContent = 'Rendering 3D preview'
       detail.textContent = `${next.plan.size.join(' × ')} blocks · ${next.plan.ops.length} operations`

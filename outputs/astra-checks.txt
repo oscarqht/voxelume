@@ -1,0 +1,144 @@
+
+> voxelume@1.0.0 test
+> node --test tests/*.test.mjs
+
+✔ Sponge v3 hollow room and targeted door patch round-trip (14.293667ms)
+✔ reject malformed, oversized, invalid states and out-of-bounds edits (0.89225ms)
+✔ base and full completion URL validation (0.607083ms)
+✔ pasted models URL is normalized to chat without losing query parameters (0.427375ms)
+✔ Alpha gateway shortcuts and full URL resolve to the same chat route (0.138542ms)
+✔ single blocks, flat designs and long spans retain their dimensions (4.108917ms)
+✔ common Java block variants survive export and refinement (3.106084ms)
+✔ unknown blocks require an explicit valid choice once per material (1.734834ms)
+✔ Walk collides with glass; free flight goes through and can land again (1.980459ms)
+✔ Half steps, stairs and head clearance (0.55925ms)
+✔ Gravity, jumping, respawn and floor selection under plants (0.738417ms)
+✔ Head-relative movement normalizes diagonal speed (0.083291ms)
+✔ WebXR thumbstick deadzone, handedness, trigger and grip mapping (0.115917ms)
+✔ Walk uses the visible base above empty padding, while flight can pass below it (0.135375ms)
+✔ Water-only builds do not trap the visitor in a respawn loop (0.12225ms)
+✔ fragmented stream keeps UTF-8 content and ignores non-output fields (2.213542ms)
+✔ draft activity counts complete operations only and strips block states (0.555917ms)
+✔ incomplete, failed and oversized responses cannot produce a plan (0.904542ms)
+✔ provider framing can exceed 4 MiB without losing a small plan (24.844875ms)
+✔ stop includes the last delta and does not wait for transport shutdown (0.160834ms)
+✔ DONE cannot turn a filtered response into a successful plan (0.234583ms)
+✔ the plan budget still applies to UTF-8 bytes, not character count (8.337583ms)
+✔ byte-split SSE emits only complete operations in order before DONE (8.678125ms)
+✔ Sponge 1: sparse palette and multibyte VarInts (3.056ms)
+✔ Sponge 2: sparse palette and multibyte VarInts (7.364291ms)
+✔ Sponge 3: sparse palette and multibyte VarInts (1.289625ms)
+✔ Reject broken and oversized schematics (2.169041ms)
+✔ Sakura Cottage has solids, glass, water, lights, occlusion and spill (54.42075ms)
+✔ WorldEdit v1: player is at clipboard origin, independent of source coordinates (0.676333ms)
+✔ WorldEdit v2: player is at clipboard origin, independent of source coordinates (0.209959ms)
+✔ WorldEdit v3: player is at clipboard origin, independent of source coordinates (0.155333ms)
+✔ Missing offsets use the WorldEdit corner default; corrupt ones do not invent an origin (0.395959ms)
+✔ An occupied head block warns without moving the reference player (0.151708ms)
+✔ Facing only changes the way fixed world offsets are described (0.130583ms)
+✔ production requires external storage across releases (689.340959ms)
+✔ grass, horizontal logs, facing and partial block mappings (1.124708ms)
+✔ slabs crop side UVs rather than squeezing a whole tile (1.123166ms)
+✔ original tiles are distinct, deterministic and preserve cutouts and translucent glass (3.815333ms)
+✔ reject oversized and malformed packs before decoding images (0.542917ms)
+ℹ tests 39
+ℹ suites 0
+ℹ pass 39
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 773.529209
+tests=0
+
+> voxelume@1.0.0 build
+> next build --webpack && npm run build:offline
+
+▲ Next.js 16.5.2 (webpack)
+✓ Running next.config.mjs took 14ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 4.7s
+  Running TypeScript ...
+  Finished TypeScript in 334ms ...
+  Collecting page data using 6 workers ...
+  Generating static pages using 6 workers (0/5) ...
+  Generating static pages using 6 workers (1/5) 
+  Generating static pages using 6 workers (2/5) 
+  Generating static pages using 6 workers (3/5) 
+✓ Generating static pages using 6 workers (5/5) in 136ms
+  Finalizing page optimization ...
+  Collecting build traces ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+├ ƒ /api/builds
+└ ƒ /api/generate
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+
+> voxelume@1.0.0 build:offline
+> vite build && node scripts/offline.mjs
+
+vite v8.4.3 building client environment for production...
+transforming...
+✓ 2238 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/assets/inter-vietnamese-wght-normal-DhWuCktV.woff2     10.30 kB
+dist/assets/inter-greek-ext-wght-normal-B3KD7d9_.woff2      11.33 kB
+dist/index.html                                             15.60 kB │ gzip:   4.42 kB
+dist/assets/inter-cyrillic-wght-normal-2agz58b6.woff2       18.78 kB
+dist/assets/inter-greek-wght-normal-Cya7PFu9.woff2          18.90 kB
+dist/assets/inter-cyrillic-ext-wght-normal-msQlbvh4.woff2   25.98 kB
+dist/assets/inter-latin-wght-normal-B-_oQOMI.woff2          48.36 kB
+dist/assets/inter-latin-ext-wght-normal-D1UEuuI2.woff2      85.16 kB
+dist/assets/index-DKA32881.css                              19.87 kB │ gzip:   5.72 kB
+dist/assets/index-B5Rn6Z5l.js                              688.22 kB │ gzip: 184.10 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 286ms
+build=0
+types=0
+
+Chrome tests with a local mock Chat Completions provider:
+
+> voxelume@1.0.0 test:browser
+> node tests/browser.mjs && node tests/explore.mjs && node tests/generator.mjs
+
+✓ Running next.config.mjs took 8ms
+Production build: player, orientation, dimensions and Orbit restoration OK
+Offline: orbit, camera presets, zoom controls and sunset PNG export OK
+Walked off imported blocks onto the floor with shadows disabled
+Lighting controls, invalid file recovery, v2 import, sample reload, mobile layout and zero offline HTTP requests OK
+✓ Running next.config.mjs took 9ms
+Keyboard walk, jump, flight, mouse look, respawn, VR fallback and orbit restore OK
+Mobile joystick + simultaneous look, ascend/descend and release OK
+Quest 3 emulator: WebXR entry, walk, fly toggle, lift, snap turn and session exit OK
+✓ Running next.config.mjs took 9ms
+Original MP4 and WebM byte equality, video-only generation, mixed refinement, removal and invalid video OK
+Empty input blocked, text-only and image-only generation with Astra alias recovery OK
+Early: 437 blocks · Preview
+Intermediate: 1,363 blocks · Preview
+Provider completing initial response
+Decoded streamed export equals direct compilation of initial + patch
+Header direct save and fallback match panel download byte for byte
+Mock vision, two references, text refinement, download and round trip OK: [ 23, 17, 19 ] 1844 blocks
+Generation stream failed: Provider stream ended before completion. Retry the build.
+Invalid, cancelled and truncated refinements left history unchanged
+Cancelled and truncated visible refinements restored committed count and export
+Local material replacement without regeneration OK
+Live draft updates, elapsed time, refinement, stream cancellation and JSON fallback OK
+Generation stream failed: Provider interrupted the build. Retry or check provider status.
+Next.js same-origin requests, no-CORS provider, private endpoint controls and errors OK
+Server credentials, legacy cleanup, invalid plan, retry, cancellation, mobile layout OK
+
+Browser suite exit code: 0

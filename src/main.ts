@@ -1,3 +1,4 @@
+import type { Plan } from './generation.ts'
 import { bindGenerator } from './generator-panel.ts'
 import './style.css'
 import { bindExploration } from './inputs.ts'
@@ -290,10 +291,91 @@ let worker: Worker | undefined,
 const save = $<HTMLButtonElement>('#save')
 type Finish = (error?: string) => void
 let pending: Finish | undefined
+// One worker job in flight and one latest prefix; never queue a replay.
+function livePreview(previous: Plan | undefined, signal: AbortSignal) {
+  let loader: Worker | undefined, timer: number | undefined, latest: Plan | undefined
+  let busy = false, stopped = false, visible = false
+  const disabled = save.disabled
+  const dimensions = $('#size').textContent
+  const view = $('#view').textContent
+  const name = $('#name').textContent
+  function schedule() {
+    if (!latest || busy || timer !== undefined || stopped) return
+    timer = window.setTimeout(() => {
+      timer = undefined
+      busy = true
+      loader ??= createLoader()
+      loader.onerror = stop
+      loader.onmessage = ({ data }) => {
+        if (stopped) return
+        busy = false
+        if (!data.error && !explore.presenting) {
+          if (!visible) {
+            spin(false)
+            save.disabled = true
+            $('#modes').hidden = true
+            if (!previous) $('#view').textContent = 'Perspective'
+            $('#name').textContent = 'Live preview'
+            $('#size').textContent = `${data.width} × ${data.height} × ${data.length}`
+            visible = true
+          }
+          app.draft(data, placementGuide(data), !!previous)
+          $('#count').textContent = `${data.count.toLocaleString('en-US')} blocks · Preview`
+        }
+        schedule()
+      }
+      loader.postMessage({ plan: latest, previous })
+      latest = undefined
+    }, 100)
+  }
+  const count = $('#count').textContent
+  function stop() {
+    stopped = true
+    clearTimeout(timer)
+    loader?.terminate()
+  }
+  function restore() {
+    stop()
+    if (visible) {
+      visible = false
+      app.rollback()
+      save.disabled = disabled
+      $('#modes').hidden = disabled
+      $('#count').textContent = count
+      $('#size').textContent = dimensions
+      $('#view').textContent = view
+      $('#name').textContent = name
+    }
+  }
+  signal.addEventListener('abort', restore, { once: true })
+  return {
+    update(plan: Plan) { latest = plan; schedule() },
+    stop,
+    restore,
+    commit() {
+      visible = false
+      signal.removeEventListener('abort', restore)
+    },
+  }
+}
 const cancelGeneration = bindGenerator(
   showPanel,
   status,
-  app.thumbnail,
+  livePreview,
+  async (file) => {
+    if (!file) return app.thumbnail()
+    const loader = createLoader()
+    try {
+      return await new Promise<string>((resolve, reject) => {
+        loader.onerror = reject
+        loader.onmessage = ({ data }) => {
+          if (data.error) return reject(Error(data.error))
+          try { resolve(app.thumbnail(data.batches)) } catch (error) { reject(error) }
+        }
+        loader.postMessage(file)
+      })
+    } finally { loader.terminate() }
+  },
   (file, signal) =>
     new Promise<void>((resolve, reject) => {
       load(file, (error) => (error ? reject(Error(error)) : resolve()))
@@ -322,7 +404,7 @@ async function load(file?: File, finish?: Finish) {
   $('#modes').hidden = true
   function fail(text: string) {
     if (current !== request) return
-    if (save.disabled) $('#name').textContent = 'No schematic'
+    if (!finish && save.disabled) $('#name').textContent = 'No schematic'
     $('#modes').hidden = save.disabled
     status(text, !save.disabled)
     pending = undefined
@@ -343,8 +425,7 @@ async function load(file?: File, finish?: Finish) {
       spin(false)
       const guide = placementGuide(data)
       describePlacement(guide)
-      app.load(data, guide)
-      $('#view').textContent = 'Perspective'
+      if (!app.load(data, guide)) $('#view').textContent = 'Perspective'
       $('#name').textContent = name
       $('#size').textContent = `${data.width} × ${data.height} × ${data.length}`
       $('#count').textContent =

@@ -192,6 +192,7 @@ export async function generate(
   signal: AbortSignal,
   previous: Plan | undefined,
   update: (info: Activity) => void,
+  draft?: (plan: Plan) => void,
 ) {
   const user = (text: string, images: string[]) => ({
     role: 'user',
@@ -225,11 +226,16 @@ export async function generate(
   }
   let content = ''
   if (response.body && response.headers.get('content-type')?.includes('application/x-ndjson')) {
+    const ops: Op[] = []
     for await (const line of lines(response.body, 8 * 1024 * 1024)) {
       const event = JSON.parse(line)
       if (event.error) throw Error(event.error)
       if (event.connected) update({ characters: 0 })
       if (event.progress) update(event.progress)
+      if (draft && Array.isArray(event.ops) && ops.length + event.ops.length <= 1200) {
+        ops.push(...event.ops)
+        draft({ size: event.size, ops })
+      }
       if (event.content) content = event.content
     }
     if (!content) throw Error('Connection interrupted. Retry the build.')

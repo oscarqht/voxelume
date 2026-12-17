@@ -45,7 +45,70 @@ export async function* lines(source: AsyncIterable<Uint8Array>, limit: number) {
   if (pending) yield pending
 }
 
-export async function readPlan(source: AsyncIterable<Uint8Array>, update: (info: Activity) => void) {
+// Scan only new characters. Parse complete array values, never a guessed
+// closing quote or coordinate. The worker checks the accumulated plan with compile.
+export function draftReader(emit: (size: number[], ops: unknown[][]) => void) {
+  let depth = 0, quoted = false, escaped = false, stopped = false
+  let key = '', token = '', item = '', readingOps = false, count = 0
+  let size: number[] | undefined
+  let pending: unknown[][] = []
+  return (text: string) => {
+    if (stopped) return
+    try {
+      for (const c of text) {
+        if (readingOps && depth === 2 && !/[\s,\[\]]/.test(c)) throw Error()
+        if (item) item += c
+        if (quoted) {
+          if (escaped) escaped = false
+          else if (c === '\\') escaped = true
+          else if (c === '"') {
+            quoted = false
+          }
+          if (quoted && depth === 1 && token.length < 16) token += c
+          continue
+        }
+        if (c === '"') {
+          quoted = true
+          token = ''
+        } else if (depth === 1 && c === ':') key = token
+        else if (c === '[' || c === '{') {
+          if (depth === 1) {
+            readingOps = key === 'ops' && c === '['
+            if (key === 'size' && c === '[') item = '['
+          } else if (depth === 2 && readingOps && c === '[') item = '['
+          depth++
+        } else if (c === ']' || c === '}') {
+          depth--
+          if (item && depth === (readingOps ? 2 : 1)) {
+            const value = JSON.parse(item)
+            item = ''
+            if (!Array.isArray(value)) throw Error()
+            if (readingOps) {
+              if (++count > 1200 || value.length !== 8 || !['fill', 'shell'].includes(value[0]) ||
+                typeof value[1] !== 'string' || value[1].length > 160 || !value.slice(2).every(Number.isInteger)) throw Error()
+              pending.push(value)
+            } else {
+              if (size || value.length !== 3 || !value.every(n => Number.isInteger(n) && n >= 1 && n <= 192) ||
+                value[0] * value[1] * value[2] > 2_000_000) throw Error()
+              size = value
+            }
+          }
+          if (depth === 1) readingOps = false
+          if (!depth) { stopped = true; break }
+        }
+      }
+    } catch { stopped = true }
+    if (size && pending.length) {
+      emit(size, pending)
+      pending = []
+    }
+  }
+}
+
+export async function readPlan(source: AsyncIterable<Uint8Array>, update: (info: Activity) => void,
+  draft?: (size: number[], ops: unknown[][]) => void,
+) {
+  const scan = draft && draftReader(draft)
   // Token-by-token SSE repeats metadata and may include substantial reasoning.
   // Bound transport independently without raising the plan's 4 MiB budget.
   const encoder = new TextEncoder()
@@ -69,6 +132,7 @@ export async function readPlan(source: AsyncIterable<Uint8Array>, update: (info:
       bytes += encoder.encode(text).byteLength
       if (bytes > 4 * 1024 * 1024) throw new PlanStreamError('Plan too large. Try a smaller build.')
       content += text
+      scan?.(text)
       if (performance.now() - last >= 250) {
         update(activity(content))
         last = performance.now()

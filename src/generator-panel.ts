@@ -70,7 +70,10 @@ async function readImage(file: File) {
 export function bindGenerator(
   showPanel: (show: boolean) => void,
   status: (text: string, temporary: boolean) => void,
-  thumbnail: () => string,
+  livePreview: (previous: Plan | undefined, signal: AbortSignal) => {
+    update: (plan: Plan) => void; stop: () => void; restore: () => void; commit: () => void
+  },
+  thumbnail: (file?: File) => Promise<string>,
   preview: (file: File, signal: AbortSignal) => Promise<void>,
 ) {
   const toggle = el('ai-toggle'),
@@ -268,8 +271,10 @@ export function bindGenerator(
     tick()
     const timer = window.setInterval(tick, 1000)
     aside.scrollTop = aside.scrollHeight
+    const live = livePreview(plan, signal)
     try {
-      const response = await generate(turns, text, images, signal, plan, update)
+      const response = await generate(turns, text, images, signal, plan, update, live.update)
+      live.stop()
       signal.throwIfAborted()
       waiting = false
       wait.textContent = ''
@@ -312,30 +317,16 @@ export function bindGenerator(
       const iteration = key()
       title ||= `Build ${group.slice(0, 6).toUpperCase()}`
       let failed = false
-      async function archive(snapshot: Plan, stage: 'Intermediate' | 'Completed') {
+      async function archive(snapshot: Plan, stage: 'Intermediate' | 'Completed', file?: File) {
         try {
           const id = key()
-          await store({ id, group, parent, iteration, stage, name: title, plan: snapshot, image: thumbnail() })
+          await store({ id, group, parent, iteration, stage, name: title, plan: snapshot, image: await thumbnail(file) })
           parent = id
         } catch { failed = true }
       }
-      // Progress events contain counts, not files. Compile a standalone midpoint
-      // from the normalized new operations, keeping the entire previous plan.
       const startOp = plan?.ops.length ?? 0
-      const added = next.plan.ops.length - startOp
-      if (added > 1) {
-        const ops = next.plan.ops.slice(0, startOp + Math.floor(added / 2))
-        const draft = await compile({ size: next.plan.size, ops }).catch(() => null)
-        signal.throwIfAborted()
-        if (draft) {
-          try {
-            await preview(draft.file, signal)
-            await archive(draft.plan, 'Intermediate')
-          } catch { failed = true }
-          signal.throwIfAborted()
-        }
-      }
       await preview(next.file, signal)
+      live.commit()
       // Commit the conversation only once the viewer has accepted the file.
       setDownload(next.file, url)
       plan = next.plan
@@ -358,6 +349,13 @@ export function bindGenerator(
       send.textContent = 'Refine structure'
       cancel.hidden = true
       stage.textContent = 'Saving to shared library…'
+      // Archive only validated history, without displaying the midpoint.
+      const added = next.plan.ops.length - startOp
+      if (added > 1) {
+        const ops = next.plan.ops.slice(0, startOp + Math.floor(added / 2))
+        const draft = await compile({ size: next.plan.size, ops }).catch(() => null)
+        if (draft) await archive(draft.plan, 'Intermediate', draft.file)
+      }
       await archive(next.plan, 'Completed')
       note.classList.toggle('warning', failed)
       note.textContent = failed ? 'Some versions could not be saved. Download your local .schem to keep it.'
@@ -365,6 +363,7 @@ export function bindGenerator(
       history.scrollTop = history.scrollHeight
       aside.scrollTop = aside.scrollHeight
     } catch (e) {
+      live.restore()
       feedback.textContent = signal.aborted
         ? 'Cancelled. Your draft is ready to retry.'
         : e instanceof Error

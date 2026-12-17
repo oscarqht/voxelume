@@ -1,10 +1,11 @@
+import { compile, type Plan } from './generation.ts'
 import { decode } from './schematic.ts'
 import { spawnPoint } from './movement.ts'
 import { mesh } from './mesh.ts'
 
-self.onmessage = async ({ data }: MessageEvent<Blob>) => {
+self.onmessage = async ({ data }: MessageEvent<Blob | { plan: Plan; previous?: Plan }>) => {
   try {
-    const schematic = await decode(data)
+    const schematic = await decode(data instanceof Blob ? data : (await compile(data.plan, data.previous)).file)
     const spawn = spawnPoint(schematic)
     const batches = mesh(schematic)
     self.postMessage(

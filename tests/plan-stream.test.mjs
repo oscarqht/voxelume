@@ -60,3 +60,19 @@ test('the plan budget still applies to UTF-8 bytes, not character count', async 
   }
   await assert.rejects(readPlan(stream(), () => {}), /Plan too large/)
 })
+
+test('byte-split SSE emits only complete operations in order before DONE', async () => {
+  const size = [3, 3, 3]
+  const ops = [['shell', 'stone', 0, 0, 0, 2, 2, 2], ['fill', 'air', 1, 1, 2, 1, 1, 2]]
+  const text = JSON.stringify({ summary: '🏡 "ops": [["]"]]', size, ops })
+  const received = []
+  async function* stream() {
+    for (const content of text) yield* bytes(event({ content }))
+    assert.deepEqual(received, ops)
+    yield* bytes('data: [DONE]\n')
+  }
+  assert.equal(await readPlan(stream(), () => {}, (dims, batch) => {
+    assert.deepEqual(dims, size)
+    received.push(...batch)
+  }), text)
+})

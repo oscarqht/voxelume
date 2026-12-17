@@ -224,7 +224,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       offset: (bottom - top) / 2,
     }
   }
-  function fit(index = view) {
+  function fit(index = view, selection?: PlacementGuide) {
     view = index
     const forward = new T.Vector3(...directions[index]).normalize()
     // In perspective, start on the player's side of the selection.
@@ -258,7 +258,9 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       y1 = Math.max(y1, y + z * sy)
       zmax = Math.max(zmax, z)
     }
-    if (placement) {
+    if (selection) {
+      for (const corner of selection.corners) include(p.copy(corner))
+    } else if (placement) {
       for (const corner of placement.corners) include(p.copy(corner))
       if (placement.feet) {
         for (const x of [-0.5, 0.5])
@@ -310,11 +312,11 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       controls.update()
     }
   }
-  function load(world: World & { batches: Batch[] }, placement: PlacementGuide) {
-    explore.setMode('orbit')
-    guide = placement
-    const { batches } = world
-    for (const m of model.children) (m as T.Mesh).geometry.dispose()
+  function dispose(children: T.Object3D[]) {
+    for (const m of children) (m as T.Mesh).geometry.dispose()
+  }
+  function replaceMeshes(batches: Batch[]) {
+    dispose(model.children)
     model.clear()
     const bounds = new T.Box3()
     for (const { vertices, group } of batches) {
@@ -326,14 +328,67 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       m.receiveShadow = true
       model.add(m)
     }
-    bounds.getCenter(center)
-    bounds.getSize(size)
-    orbitScale = 59 / size.length()
-    const { batches: _, ...grid } = world
-    explore.load(grid, center, size)
+    invalidate()
+    return bounds
+  }
+
+  // Keep the committed geometry and physics grid until the final file succeeds.
+  function snapshot() {
+    return { children: model.children.slice(), center: center.clone(), size: size.clone(),
+      position: camera.position.clone(), target: controls.target.clone(), orbitScale, view, guide }
+  }
+  let saved: ReturnType<typeof snapshot> | undefined
+  function draft(world: World & { batches: Batch[] }, placement: PlacementGuide, refining: boolean) {
+    const first = !saved
+    if (first) {
+      explore.setMode('orbit')
+      saved = snapshot()
+      model.clear()
+      guide = placement
+      center.setScalar(0)
+      size.set(world.width, world.height, world.length)
+      orbitScale = 59 / size.length()
+      setScale()
+      lighting()
+    }
+    replaceMeshes(world.batches)
+    if (first && !refining) fit(0, placement)
+  }
+  function rollback() {
+    if (!saved) return
+    dispose(model.children)
+    model.clear()
+    for (const child of saved.children) model.add(child)
+    center.copy(saved.center)
+    size.copy(saved.size)
+    camera.position.copy(saved.position)
+    controls.target.copy(saved.target)
+    ;({ orbitScale, view, guide } = saved)
+    saved = undefined
     setScale()
     lighting()
-    fit(0)
+    controls.update()
+    invalidate()
+  }
+  function load(world: World & { batches: Batch[] }, placement: PlacementGuide) {
+    explore.setMode('orbit')
+    guide = placement
+    const preservedView = !!saved
+    const bounds = replaceMeshes(world.batches)
+    if (!saved) {
+      bounds.getCenter(center)
+      bounds.getSize(size)
+      orbitScale = 59 / size.length()
+      setScale()
+      lighting()
+      fit(0)
+    } else {
+      dispose(saved.children)
+      saved = undefined
+    }
+    const { batches: _, ...grid } = world
+    explore.load(grid, center, size)
+    return preservedView
   }
   function save(name: string) {
     if (explore.presenting) return
@@ -352,7 +407,14 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   lighting()
   return {
     load,
-    thumbnail() {
+    draft,
+    rollback,
+    thumbnail(batches?: Batch[]) {
+      const current = model.children.slice()
+      if (batches) {
+        model.clear()
+        replaceMeshes(batches)
+      }
       // Render the centered scene only, never the DOM or placement overlay.
       offset(true)
       try {
@@ -363,7 +425,15 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         image.height = Math.round(canvas.height * scale)
         image.getContext('2d')!.drawImage(canvas, 0, 0, image.width, image.height)
         return image.toDataURL('image/jpeg', 0.9).split(',')[1]
-      } finally { offset() }
+      } finally {
+        offset()
+        if (batches) {
+          dispose(model.children)
+          model.clear()
+          for (const child of current) model.add(child)
+          composer.render()
+        }
+      }
     },
     save,
     resize,

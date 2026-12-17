@@ -1,0 +1,136 @@
+node tests/generator.mjs
+✓ Running next.config.mjs took 9ms
+Empty input blocked, text-only and image-only generation with Astra alias recovery OK
+Early: 437 blocks · Preview
+Intermediate: 1,363 blocks · Preview
+Provider completing initial response
+Decoded streamed export equals direct compilation of initial + patch
+Header direct save and fallback match panel download byte for byte
+Mock vision, two references, text refinement, download and round trip OK: [ 23, 17, 19 ] 1844 blocks
+Generation stream failed: Provider stream ended before completion. Retry the build.
+Cancelled and truncated visible refinements restored committed count and export
+Local material replacement without regeneration OK
+Live draft updates, elapsed time, refinement, stream cancellation and JSON fallback OK
+Generation stream failed: Provider interrupted the build. Retry or check provider status.
+Next.js same-origin requests, no-CORS provider, private endpoint controls and errors OK
+Server credentials, legacy cleanup, invalid plan, retry, cancellation, mobile layout OK
+
+
+node tests/browser.mjs
+✓ Running next.config.mjs took 9ms
+Production build: player, orientation, dimensions and Orbit restoration OK
+Offline: orbit, camera presets, zoom controls and sunset PNG export OK
+Walked off imported blocks onto the floor with shadows disabled
+Lighting controls, invalid file recovery, v2 import, sample reload, mobile layout and zero offline HTTP requests OK
+
+node tests/explore.mjs
+✓ Running next.config.mjs took 9ms
+Keyboard walk, jump, flight, mouse look, respawn, VR fallback and orbit restore OK
+Mobile joystick + simultaneous look, ascend/descend and release OK
+Quest 3 emulator: WebXR entry, walk, fly toggle, lift, snap turn and session exit OK
+
+node tests/saved-builds.mjs
+✓ Running next.config.mjs took 9ms
+Production test process 55099
+✓ Running next.config.mjs took 9ms
+Production test process 55169
+Identical files and metadata after restart: [
+  {
+    "id": "a7419082-86fa-9f5b-d608-9465dea25502",
+    "group": "57ac1478-3f06-0f60-5625-1cf5a9802cc4",
+    "iteration": "cd823fe4-13a9-1be6-f68d-77a34bca9178",
+    "parent": null,
+    "stage": "Intermediate",
+    "name": "Build 57AC14",
+    "created": 1797511105758,
+    "size": [
+      21,
+      17,
+      17
+    ],
+    "schematic": "ed8983a47f05e18dd45891ed0c71619821ce4e3e93fb51aff1b2a7d9d08c7538",
+    "thumbnail": "efbaa2826c537e125b9def274872b2b4613661936b31929041144aa8296c8f5b"
+  },
+  {
+    "id": "c01506c1-9ca7-9e9c-0fd1-3674160e0ece",
+    "group": "52da3bf2-569c-315a-4d07-b31be0621050",
+    "iteration": "379b3fe3-d015-8178-44da-48d53927e83e",
+    "parent": "a2001074-8b1d-55c7-46ef-b999c66f243a",
+    "stage": "Completed",
+    "name": "Pine Hollow",
+    "created": 1797511103280,
+    "size": [
+      21,
+      17,
+      17
+    ],
+    "schematic": "599fefb91df9864ee730cbe5a58f03eefe95838d49d2c0fb224e834579f38bb3",
+    "thumbnail": "78968957db759d57c9860d536851b49b4fb98eadfa5afd520e2f9d5870aaacd5"
+  },
+  {
+    "id": "47b6db44-6344-303f-1b1b-f061b1aa57f7",
+    "group": "52da3bf2-569c-315a-4d07-b31be0621050",
+    "iteration": "ffc13bb3-3f58-d6c6-32a6-f5cb9533cd62",
+    "parent": "1b43089b-145c-f61d-e507-00b44dec28ce",
+    "stage": "Completed",
+    "name": "Build 52DA3B",
+    "created": 1797511101449,
+    "size": [
+      21,
+      17,
+      17
+    ],
+    "schematic": "42f1a6467c063c75241bc8639b95de12b2f7c968104cfbbec51f1c9d295e61ec",
+    "thumbnail": "0140bf18a78a04e78fa66853617abd8d66f3b4336247b9faa1548ee21b620de0"
+  },
+  {
+    "id": "1b43089b-145c-f61d-e507-00b44dec28ce",
+    "group": "52da3bf2-569c-315a-4d07-b31be0621050",
+    "iteration": "ffc13bb3-3f58-d6c6-32a6-f5cb9533cd62",
+    "parent": "a2001074-8b1d-55c7-46ef-b999c66f243a",
+    "stage": "Intermediate",
+    "name": "Build 52DA3B",
+    "created": 1797511101431,
+    "size": [
+      21,
+      17,
+      17
+    ],
+    "schematic": "58325cf3c8b665e0c6126b9245f11ca00817c3441608f400a0f5df427520d958",
+    "thumbnail": "e5fc41913389b62f43d1f975a3d8d0a91fe7056565cf4a85fc862df783e4ee7c"
+  },
+  {
+    "id": "a2001074-8b1d-55c7-46ef-b999c66f243a",
+    "group": "52da3bf2-569c-315a-4d07-b31be0621050",
+    "iteration": "07ba55ad-d85e-16b1-3d8a-917840d9edbf",
+    "parent": "1861e7dc-43bb-52f8-c934-a992fdbd7a2e",
+    "stage": "Completed",
+    "name": "Build 52DA3B",
+    "created": 1797511100509,
+    "size": [
+      21,
+      17,
+      17
+    ],
+    "schematic": "13aa041be1592fd23c390dbf5196b4534e81ecfc904e3425d4ec5cd90c3ced5c",
+    "thumbnail": "9bf26ff614cbb0dfbeb08aa279c829e9610d27964c875e32e09fa1bfe0f0e1d8"
+  },
+  {
+    "id": "1861e7dc-43bb-52f8-c934-a992fdbd7a2e",
+    "group": "52da3bf2-569c-315a-4d07-b31be0621050",
+    "iteration": "07ba55ad-d85e-16b1-3d8a-917840d9edbf",
+    "parent": null,
+    "stage": "Intermediate",
+    "name": "Build 52DA3B",
+    "created": 1797511100491,
+    "size": [
+      21,
+      17,
+      17
+    ],
+    "schematic": "b7bb3ca6d5353165940d4ec0ab5dabfd190037eaae0fd08b4280ae13a9d3ff1c",
+    "thumbnail": "8fc546a9cc95afe2e7bee90d15dca52af0fb60ffeaba336305fea173d2c366a6"
+  }
+]
+Fresh mobile context, reload, shared rename, download, branching and deletion passed
+Simulated 503: local result and download remain available. PASS

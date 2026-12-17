@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { mkdtemp, rm, readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
+import { compile } from '../src/generation.ts'
 import { decode } from '../src/schematic.ts'
 
 const size = [23, 17, 19]
@@ -71,13 +72,26 @@ const provider = createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/event-stream' })
     return res.end('data: {"error":{"message":"test-only"}}\n\ndata: [DONE]\n\n')
   }
-  if (mode === 'stream') {
+  if (mode === 'stream' || mode === 'truncate') {
+    const truncate = mode === 'truncate'
     assert.equal(requests.at(-1).body.stream, true)
     res.writeHead(200, { 'Content-Type': 'text/event-stream' })
     const delta = text => `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\n`
+    if (response === initial) {
+      let offset = 0
+      for (const n of [1, 3, 6, 22, 30, 38, 46]) {
+        const end = content.indexOf(JSON.stringify(ops[n - 1]), offset) + JSON.stringify(ops[n - 1]).length
+        res.write(delta(content.slice(offset, end)))
+        offset = end
+        await new Promise(resolve => setTimeout(resolve, n === 1 ? 2400 : 900))
+      }
+      console.log('Provider completing initial response')
+      return res.end(delta(content.slice(offset)) + 'data: [DONE]\n\n')
+    }
     const split = content.indexOf('],[') + 1
     res.write(delta(content.slice(0, split)))
     await new Promise(resolve => setTimeout(resolve, 1850))
+    if (truncate) return res.end()
     return res.end(delta(content.slice(split)) + 'data: [DONE]\n\n')
   }
   res.statusCode = status
@@ -180,7 +194,17 @@ try {
   await page.locator('#elapsed').getByText('0:01').waitFor({ timeout: 5000 })
   assert.match(await page.innerText('#build-detail'), /23 × 17 × 19 blocks · 1 build operation/)
   assert.equal(await page.isVisible('#schem'), false)
+  const previewCount = page.locator('#count').filter({ hasText: 'Preview' })
+  await previewCount.waitFor()
+  console.log('Early:', await previewCount.textContent())
+  const foundation = await image()
   await shot('progress')
+  await page.getByText(/22 build operations/).waitFor()
+  await page.waitForTimeout(350)
+  assert.notDeepEqual((await image()).buffer, foundation.buffer)
+  console.log('Intermediate:', await previewCount.textContent())
+  assert.equal(await page.isVisible('#schem'), false)
+  await shot('intermediate')
   await page.waitForSelector('#schem')
   await pause(1400)
   await shot('initial')
@@ -199,7 +223,9 @@ try {
   await pause(450)
   await page.click('#send')
   await page.getByText('Drafting changes', { exact: true }).waitFor({ timeout: 5000 })
+  await previewCount.waitFor()
   await page.waitForSelector('#history p:nth-child(4)')
+  await page.waitForSelector('#build-progress', { state: 'hidden' })
   assert.equal(await page.isVisible('#build-progress'), false)
   mode = 'json'
   await pause(1300)
@@ -252,6 +278,9 @@ try {
   assert.equal(downloads.length, 2)
   const bytes = await readFile('outputs/Cottage.schem')
   const sample = await decode(new Blob([bytes]))
+  const expected = await decode((await compile(patch, initial)).file)
+  assert.deepEqual(sample, expected)
+  console.log('Decoded streamed export equals direct compilation of initial + patch')
   const header = page.locator('header #download-schem')
   await page.click('#ai-close')
   // Substitute only the native dialog; use a real browser filesystem writer.
@@ -294,12 +323,24 @@ try {
   assert.match(await page.innerText('#feedback'), /Invalid/)
   assert.equal(await page.getAttribute('#schem', 'href'), previous)
   mode = 'stream'
+  response = { size, ops: [['fill', 'air', 0, 8, 0, 22, 16, 18], ops[0]] }
+  const committed = await page.textContent('#count')
   await page.click('#send')
-  await page.getByText('Provider connected', { exact: true }).waitFor({ timeout: 5000 })
+  await previewCount.waitFor()
   await page.click('#cancel')
   await page.waitForSelector('#build-progress', { state: 'hidden' })
-  mode = 'reject'
+  assert.equal(await page.textContent('#count'), committed)
+  assert.equal(await page.getAttribute('#schem', 'href'), previous)
   assert.match(await page.innerText('#feedback'), /Cancelled/)
+  mode = 'truncate'
+  await page.click('#send')
+  await previewCount.waitFor()
+  await page.waitForSelector('#build-progress', { state: 'hidden' })
+  assert.match(await page.innerText('#feedback'), /before completion/)
+  assert.equal(await page.textContent('#count'), committed)
+  assert.equal(await page.getAttribute('#schem', 'href'), previous)
+  console.log('Cancelled and truncated visible refinements restored committed count and export')
+  mode = 'reject'
   response = { size, ops: [['fill', 'skylight_glass', 6, 13, 13, 8, 13, 13]], summary: 'Added a skylight.' }
   await page.setInputFiles('#references', first)
   await page.click('#send')

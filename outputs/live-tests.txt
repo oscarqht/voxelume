@@ -1,0 +1,46 @@
+
+> voxelume@1.0.0 test
+> node --test tests/*.test.mjs
+
+✔ Sponge v3 hollow room and targeted door patch round-trip (10.600459ms)
+✔ reject malformed, oversized, invalid states and out-of-bounds edits (0.644083ms)
+✔ base and full completion URL validation (0.203ms)
+✔ pasted models URL is normalized to chat without losing query parameters (0.05075ms)
+✔ Alpha gateway shortcuts and full URL resolve to the same chat route (0.096916ms)
+✔ single blocks, flat designs and long spans retain their dimensions (3.473875ms)
+✔ common Java block variants survive export and refinement (1.267833ms)
+✔ unknown blocks require an explicit valid choice once per material (1.14275ms)
+✔ Walk collides with glass; free flight goes through and can land again (1.940375ms)
+✔ Half steps, stairs and head clearance (0.61475ms)
+✔ Gravity, jumping, respawn and floor selection under plants (0.712791ms)
+✔ Head-relative movement normalizes diagonal speed (0.083459ms)
+✔ WebXR thumbstick deadzone, handedness, trigger and grip mapping (0.1085ms)
+✔ Walk uses the visible base above empty padding, while flight can pass below it (0.160708ms)
+✔ Water-only builds do not trap the visitor in a respawn loop (0.103792ms)
+✔ fragmented stream keeps UTF-8 content and ignores non-output fields (2.225209ms)
+✔ draft activity counts complete operations only and strips block states (0.5345ms)
+✔ incomplete, failed and oversized responses cannot produce a plan (0.630083ms)
+✔ provider framing can exceed 4 MiB without losing a small plan (24.187125ms)
+✔ stop includes the last delta and does not wait for transport shutdown (0.146667ms)
+✔ DONE cannot turn a filtered response into a successful plan (0.24275ms)
+✔ the plan budget still applies to UTF-8 bytes, not character count (7.806459ms)
+✔ byte-split SSE emits only complete operations in order before DONE (8.33325ms)
+✔ Sponge 1: sparse palette and multibyte VarInts (2.666416ms)
+✔ Sponge 2: sparse palette and multibyte VarInts (7.578459ms)
+✔ Sponge 3: sparse palette and multibyte VarInts (1.227083ms)
+✔ Reject broken and oversized schematics (1.62775ms)
+✔ Sakura Cottage has solids, glass, water, lights, occlusion and spill (50.320792ms)
+✔ WorldEdit v1: player is at clipboard origin, independent of source coordinates (0.622375ms)
+✔ WorldEdit v2: player is at clipboard origin, independent of source coordinates (0.225458ms)
+✔ WorldEdit v3: player is at clipboard origin, independent of source coordinates (0.151542ms)
+✔ Missing offsets use the WorldEdit corner default; corrupt ones do not invent an origin (0.38ms)
+✔ An occupied head block warns without moving the reference player (0.157333ms)
+✔ Facing only changes the way fixed world offsets are described (0.141667ms)
+ℹ tests 34
+ℹ suites 0
+ℹ pass 34
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 215.289166

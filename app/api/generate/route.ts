@@ -163,7 +163,8 @@ export async function POST(request: Request) {
           const heartbeat = setInterval(() => emit({ keepalive: true }), 15_000)
           try {
             emit({ connected: true })
-            const content = await readPlan(upstream, progress => emit({ progress }))
+            const content = await readPlan(upstream, progress => emit({ progress }),
+              (size, ops) => emit({ size, ops }))
             emit({ content })
           } catch (e) {
             if (cancelled || request.signal.aborted) return

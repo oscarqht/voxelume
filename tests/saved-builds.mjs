@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { fork } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtemp, rm, readFile } from 'node:fs/promises'
+import { mkdtemp, rm, readFile, writeFile, mkdir } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { chromium } from 'playwright'
 import { preview } from './site.mjs'
@@ -62,6 +62,10 @@ async function testLibrary() {
       ['fill','spruce_log',4,2,12,4,7,12], ['fill','spruce_log',16,2,12,16,7,12],
       ...Array.from({ length: 6 }, (_, i) => ['fill','dark_prismarine',3,8+i,3+i,17,8+i,13-i]),
     ]
+    const writes = []
+    page.on('request', request => {
+      if (request.method() === 'POST' && request.url().endsWith('/api/builds')) writes.push(request.postDataJSON().stage)
+    })
     let ops = base
     await page.route('**/api/generate', route => route.fulfill({ json: { content: JSON.stringify({ size: [21,17,17], ops }) } }))
     async function generate(text, success = true) {
@@ -82,16 +86,37 @@ async function testLibrary() {
     ops = [['fill','stone_bricks',6,8,6,7,15,7], ['fill','sea_lantern',6,16,6,7,16,7]]
     await generate('Add a tall chimney and light it')
     const initial = await list()
-    assert.deepEqual(initial.map(v => v.stage), ['Completed','Intermediate','Completed','Intermediate'])
+    assert.deepEqual(writes, ['Completed', 'Completed'])
+    assert.deepEqual(initial.map(v => v.stage), writes)
+    assert.equal(initial[0].parent, initial[1].id)
+    assert.equal(initial[1].parent, null)
+    console.log('After: two generations', writes)
     assert.equal(new Set(initial.map(v => v.iteration)).size, 2)
-    await gallery(); await page.click('.versions'); await shot('history')
-    await page.locator('#library article').nth(2).getByText('Open').click()
+    // Recreate legacy links on disk, including the first iteration's midpoint.
+    for (const row of initial) {
+      const draft = { ...row, id: crypto.randomUUID(), stage: 'Intermediate', created: row.created - 1 }
+      await mkdir(`${storage}/${draft.id}`)
+      await writeFile(`${storage}/${draft.id}/meta.json`, JSON.stringify(draft))
+      await writeFile(`${storage}/${row.id}/meta.json`, JSON.stringify({ ...row, parent: draft.id }))
+    }
+    assert.deepEqual(await list(), initial)
+    for (const row of initial) {
+      const { parent } = JSON.parse(await readFile(`${storage}/${row.id}/meta.json`))
+      assert.equal(JSON.parse(await readFile(`${storage}/${parent}/meta.json`)).stage, 'Intermediate')
+    }
+    await gallery()
+    assert.equal(await page.innerText('.versions'), 'Version history (2)')
+    await page.click('.versions')
+    assert.equal(await page.locator('#library article').count(), 2)
+    assert.doesNotMatch(await page.innerText('#library'), /Intermediate/)
+    await shot('history')
+    await page.locator('#library article').nth(1).getByText('Open').click()
     await page.waitForSelector('#library', { state: 'hidden' })
     await shot('reopened')
     ops = [['fill','stone_bricks',8,1,13,12,2,16]]
     await generate('Instead add a stone porch')
     const branch = await list()
-    assert.equal(branch[0].parent, initial[2].id)
+    assert.equal(branch[0].parent, initial[1].id)
     assert.deepEqual(branch.slice(1), initial)
     await gallery(); await click('Rename'); await page.fill('#library input', 'Pine Hollow')
     await shot('rename'); await click('Save name'); await shot('renamed')
@@ -99,14 +124,14 @@ async function testLibrary() {
     const before = await verify()
     assert.equal(before[0].name, 'Pine Hollow')
     assert.equal(hash(await readFile(await (await download).path())), before[0].schematic)
-    assert.equal(new Set(before.map(v => v.thumbnail)).size, 5)
+    assert.equal(new Set(before.map(v => v.thumbnail)).size, 3)
     await page.click('.versions'); await page.locator('#library article').last().getByText('Delete').click()
     await shot('confirm'); await click('Cancel'); await click('Close')
     await page.click('#restart'); ops = [['fill','stone_bricks',4,0,4,15,3,12],['shell','smooth_quartz',6,4,6,13,14,10]]
     await generate('A quartz watchtower'); await gallery(); await shot('gallery')
     assert.equal(await page.locator('#library article').count(), 2)
     await click('Delete'); await click('Confirm delete'); await shot('deleted')
-    assert.equal((await list()).length, 6)
+    assert.equal((await list()).length, 3)
     const saved = await verify()
     await page.close(); await page.video().saveAs('outputs/saved-demo.webm')
     await stop(); await start()

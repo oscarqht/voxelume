@@ -25,7 +25,20 @@ export async function GET(request: Request) {
         try { rows.push(await read(join(root(), key), 'meta.json')) }
         catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e }
       }
-      return Response.json(rows.sort((a, b) => b.created - a.created), { headers: { 'Cache-Control': 'no-store' } })
+      // Older generations linked each result through a midpoint. Skip those
+      // links in memory without rewriting the stored snapshots.
+      const byId = new Map(rows.map(row => [row.id, row]))
+      const completed = rows.filter(row => row.stage === 'Completed')
+      for (const row of completed) {
+        let parent = byId.get(row.parent)
+        const seen = new Set([row.id])
+        while (parent?.stage === 'Intermediate' && !seen.has(parent.id)) {
+          seen.add(parent.id)
+          parent = byId.get(parent.parent)
+        }
+        row.parent = parent?.stage === 'Completed' && parent.id !== row.id ? parent.id : null
+      }
+      return Response.json(completed.sort((a, b) => b.created - a.created), { headers: { 'Cache-Control': 'no-store' } })
     }
     if (!valid(id)) return bad()
     const dir = join(root(), id)
@@ -65,7 +78,7 @@ async function mutate(request: Request) {
       return Response.json({ name })
     }
     if (!valid(group) || !valid(iteration) || (parent !== null && !valid(parent)) ||
-        !['Intermediate', 'Completed'].includes(stage) || typeof body.image !== 'string') return bad()
+        stage !== 'Completed' || typeof body.image !== 'string') return bad()
     const result = await compile(body.plan).catch(() => null)
     if (!result) return bad()
     const image = await sharp(Buffer.from(body.image, 'base64'), { limitInputPixels: 640 * 640 })

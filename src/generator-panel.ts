@@ -316,16 +316,8 @@ export function bindGenerator(
       detail.textContent = `${next.plan.size.join(' × ')} blocks · ${next.plan.ops.length} operations`
       const iteration = key()
       title ||= `Build ${group.slice(0, 6).toUpperCase()}`
-      let failed = false
-      async function archive(snapshot: Plan, stage: 'Intermediate' | 'Completed', file?: File) {
-        try {
-          const id = key()
-          await store({ id, group, parent, iteration, stage, name: title, plan: snapshot, image: await thumbnail(file) })
-          parent = id
-        } catch { failed = true }
-      }
-      const startOp = plan?.ops.length ?? 0
       await preview(next.file, signal)
+      signal.throwIfAborted()
       live.commit()
       // Commit the conversation only once the viewer has accepted the file.
       setDownload(next.file, url)
@@ -349,16 +341,14 @@ export function bindGenerator(
       send.textContent = 'Refine structure'
       cancel.hidden = true
       stage.textContent = 'Saving to shared library…'
-      // Archive only validated history, without displaying the midpoint.
-      const added = next.plan.ops.length - startOp
-      if (added > 1) {
-        const ops = next.plan.ops.slice(0, startOp + Math.floor(added / 2))
-        const draft = await compile({ size: next.plan.size, ops }).catch(() => null)
-        if (draft) await archive(draft.plan, 'Intermediate', draft.file)
-      }
-      await archive(next.plan, 'Completed')
+      let failed = false
+      try {
+        const id = key()
+        await store({ id, group, parent, iteration, stage: 'Completed', name: title, plan: next.plan, image: await thumbnail() })
+        parent = id
+      } catch { failed = true }
       note.classList.toggle('warning', failed)
-      note.textContent = failed ? 'Some versions could not be saved. Download your local .schem to keep it.'
+      note.textContent = failed ? 'This version could not be saved. Download your local .schem to keep it.'
         : `Saved to shared library · ${title}`
       history.scrollTop = history.scrollHeight
       aside.scrollTop = aside.scrollHeight

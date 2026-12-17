@@ -8,7 +8,7 @@ interface Version {
   name: string
   created: number
   size: number[]
-  stage: 'Intermediate' | 'Completed'
+  stage: 'Completed'
 }
 
 // getRandomValues also works over HTTP on a local network.
@@ -87,7 +87,6 @@ export function bindLibrary(toggle: HTMLButtonElement, restore: (v: Version, fil
       image.loading = 'lazy'
       const stamp = new Date(v.created).toLocaleString()
       const label = node('small', `${v.stage} · v${v.id.slice(0, 8)}`)
-      if (v.stage === 'Intermediate') label.className = 'draft'
       card.append(image, label, node('h3', v.name), node('p', `${stamp} · ${v.size.join(' × ')}`))
       if (history) {
         const iterations = [...new Set(history.map(row => row.iteration))].reverse()

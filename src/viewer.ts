@@ -352,6 +352,19 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   lighting()
   return {
     load,
+    thumbnail() {
+      // Render the centered scene only, never the DOM or placement overlay.
+      offset(true)
+      try {
+        composer.render()
+        const image = document.createElement('canvas')
+        const scale = 640 / Math.max(canvas.width, canvas.height)
+        image.width = Math.round(canvas.width * scale)
+        image.height = Math.round(canvas.height * scale)
+        image.getContext('2d')!.drawImage(canvas, 0, 0, image.width, image.height)
+        return image.toDataURL('image/jpeg', 0.9).split(',')[1]
+      } finally { offset() }
+    },
     save,
     resize,
     fit,

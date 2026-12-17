@@ -1,7 +1,9 @@
 import { chromium } from 'playwright'
 import { createServer } from 'node:http'
 import { preview, listen } from './site.mjs'
-import { readFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { mkdtemp, rm, readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { decode } from '../src/schematic.ts'
 
@@ -87,6 +89,8 @@ const endpoint = (await listen(provider)) + '/v1'
 process.env.VOXELUME_PRIVATE_ENDPOINT = endpoint
 process.env.VOXELUME_API_ENDPOINT = endpoint
 process.env.VOXELUME_API_KEY = 'test-only'
+const storage = await mkdtemp(join(tmpdir(), 'voxelume-generator-'))
+process.env.VOXELUME_BUILD_DIR = storage
 const site = await preview()
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
 const viewport = { width: 1440, height: 960 }
@@ -325,6 +329,12 @@ try {
   assert.equal(await page.evaluate(() => localStorage.getItem('voxelume.provider')), null)
   assert.ok(posts.length > 0)
   for (const post of posts) {
+    if (post.url() === site.url + '/api/builds') {
+      assert.equal(post.headers().authorization, undefined)
+      assert.deepEqual(Object.keys(post.postDataJSON()).sort(),
+        ['group', 'id', 'image', 'iteration', 'name', 'parent', 'plan', 'stage'])
+      continue
+    }
     assert.equal(post.url(), site.url + '/api/generate')
     assert.deepEqual(Object.keys(post.postDataJSON()), ['messages'])
     assert.equal(post.headers().authorization, undefined)
@@ -383,5 +393,6 @@ try {
   if (record) console.log(await page.video().path())
   await browser.close()
   await site.close()
+  await rm(storage, { recursive: true })
   await provider[Symbol.asyncDispose]()
 }

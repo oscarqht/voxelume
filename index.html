@@ -28,6 +28,9 @@
       </div>
       <input hidden type="file" id="picker" accept=".schem" />
       <div class="actions">
+        <button id="saved-builds" hidden aria-label="Saved Builds" title="Saved Builds">
+          <i data-lucide="boxes"></i><span>Saved Builds</span>
+        </button>
         <button id="ai-toggle" aria-label="AI Generate" aria-controls="ai" aria-expanded="false">
           <i data-lucide="sparkles"></i><span>AI Generate</span>
         </button>
@@ -228,6 +231,7 @@
               <div id="build-detail"></div>
               <div id="build-wait"></div>
             </div>
+            <div id="save-note" role="status"></div>
             <div id="feedback" role="status"></div>
             <button id="send">Generate structure</button>
             <button id="cancel" hidden>Cancel</button>

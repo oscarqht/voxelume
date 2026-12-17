@@ -1,0 +1,152 @@
+TypeScript passed
+
+> voxelume@1.0.0 test
+> node --test tests/*.test.mjs
+
+✔ Sponge v3 hollow room and targeted door patch round-trip (10.63625ms)
+✔ reject malformed, oversized, invalid states and out-of-bounds edits (0.580875ms)
+✔ base and full completion URL validation (0.189083ms)
+✔ pasted models URL is normalized to chat without losing query parameters (0.046959ms)
+✔ Alpha gateway shortcuts and full URL resolve to the same chat route (0.093792ms)
+✔ single blocks, flat designs and long spans retain their dimensions (2.977917ms)
+✔ common Java block variants survive export and refinement (1.387209ms)
+✔ unknown blocks require an explicit valid choice once per material (1.048666ms)
+✔ Walk collides with glass; free flight goes through and can land again (1.752667ms)
+✔ Half steps, stairs and head clearance (0.651334ms)
+✔ Gravity, jumping, respawn and floor selection under plants (0.68ms)
+✔ Head-relative movement normalizes diagonal speed (0.080917ms)
+✔ WebXR thumbstick deadzone, handedness, trigger and grip mapping (0.097166ms)
+✔ Walk uses the visible base above empty padding, while flight can pass below it (0.134917ms)
+✔ Water-only builds do not trap the visitor in a respawn loop (0.096041ms)
+✔ fragmented stream keeps UTF-8 content and ignores non-output fields (2.268792ms)
+✔ draft activity counts complete operations only and strips block states (0.558208ms)
+✔ incomplete, failed and oversized responses cannot produce a plan (0.65725ms)
+✔ provider framing can exceed 4 MiB without losing a small plan (23.527792ms)
+✔ stop includes the last delta and does not wait for transport shutdown (0.137792ms)
+✔ DONE cannot turn a filtered response into a successful plan (0.224375ms)
+✔ the plan budget still applies to UTF-8 bytes, not character count (7.716666ms)
+✔ Sponge 1: sparse palette and multibyte VarInts (2.760792ms)
+✔ Sponge 2: sparse palette and multibyte VarInts (7.206ms)
+✔ Sponge 3: sparse palette and multibyte VarInts (0.982417ms)
+✔ Reject broken and oversized schematics (1.417833ms)
+✔ Sakura Cottage has solids, glass, water, lights, occlusion and spill (50.15375ms)
+✔ WorldEdit v1: player is at clipboard origin, independent of source coordinates (0.627375ms)
+✔ WorldEdit v2: player is at clipboard origin, independent of source coordinates (0.199959ms)
+✔ WorldEdit v3: player is at clipboard origin, independent of source coordinates (0.160833ms)
+✔ Missing offsets use the WorldEdit corner default; corrupt ones do not invent an origin (0.368125ms)
+✔ An occupied head block warns without moving the reference player (0.14725ms)
+✔ Facing only changes the way fixed world offsets are described (0.133167ms)
+ℹ tests 33
+ℹ suites 0
+ℹ pass 33
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 215.57875
+
+> voxelume@1.0.0 build
+> next build --webpack && npm run build:offline
+
+[1m[38;2;173;127;168m▲ Next.js 16.5.2[39m[22m (webpack)
+[33m[1m⚠[22m[39m Warning: Next.js inferred your workspace root, but it may not be correct.
+ We detected multiple lockfiles and selected the directory of /Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-saved-builds-history/package-lock.json as the root directory.
+ To silence this warning, set `outputFileTracingRoot` in your Next.js config, or consider removing one of the lockfiles if it's not needed.
+   See https://nextjs.org/docs/app/api-reference/config/next-config-js/output#caveats for more information.
+ Detected additional lockfiles: 
+   * /Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-saved-builds-history/.voxelume/qa/package-lock.json
+
+[32m[1m✓[22m[39m Running next.config.mjs took 12ms
+
+[37m[1m [22m[39m Creating an optimized production build ...
+[32m[1m✓[22m[39m Compiled successfully in 2.4s
+[37m[1m [22m[39m Running TypeScript ...
+[37m[1m [22m[39m Finished TypeScript in 278ms ...
+[37m[1m [22m[39m Collecting page data using 6 workers ...
+[37m[1m [22m[39m Generating static pages using 6 workers (0/5) ...
+[37m[1m [22m[39m Generating static pages using 6 workers (1/5) 
+[37m[1m [22m[39m Generating static pages using 6 workers (2/5) 
+[37m[1m [22m[39m Generating static pages using 6 workers (3/5) 
+[32m[1m✓[22m[39m Generating static pages using 6 workers (5/5) in 178ms
+[37m[1m [22m[39m Finalizing page optimization ...
+[37m[1m [22m[39m Collecting build traces ...
+
+[4mRoute (app)[24m
+┌ ○ /
+├ ○ /_not-found
+├ ƒ /api/builds
+└ ƒ /api/generate
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+
+> voxelume@1.0.0 build:offline
+> vite build && node scripts/offline.mjs
+
+[36mvite v8.4.3 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 2236 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/assets/inter-vietnamese-wght-normal-DhWuCktV.woff2     10.30 kB
+dist/assets/inter-greek-ext-wght-normal-B3KD7d9_.woff2      11.33 kB
+dist/index.html                                             14.98 kB │ gzip:   4.23 kB
+dist/assets/inter-cyrillic-wght-normal-2agz58b6.woff2       18.78 kB
+dist/assets/inter-greek-wght-normal-Cya7PFu9.woff2          18.90 kB
+dist/assets/inter-cyrillic-ext-wght-normal-msQlbvh4.woff2   25.98 kB
+dist/assets/inter-latin-wght-normal-B-_oQOMI.woff2          48.36 kB
+dist/assets/inter-latin-ext-wght-normal-D1UEuuI2.woff2      85.16 kB
+dist/assets/index-BXEcayQB.css                              19.26 kB │ gzip:   5.58 kB
+dist/assets/index-_9OJs-H7.js                              669.85 kB │ gzip: 177.73 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 218ms[39m
+
+> voxelume@1.0.0 test:browser
+> node tests/browser.mjs && node tests/explore.mjs && node tests/generator.mjs
+
+[33m[1m⚠[22m[39m Warning: Next.js inferred your workspace root, but it may not be correct.
+ We detected multiple lockfiles and selected the directory of /Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-saved-builds-history/package-lock.json as the root directory.
+ To silence this warning, set `turbopack.root` in your Next.js config, or consider removing one of the lockfiles if it's not needed.
+   See https://nextjs.org/docs/app/api-reference/config/next-config-js/turbopack#root-directory for more information.
+ Detected additional lockfiles: 
+   * /Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-saved-builds-history/.voxelume/qa/package-lock.json
+
+[32m[1m✓[22m[39m Running next.config.mjs took 10ms
+Production build: player, orientation, dimensions and Orbit restoration OK
+Offline: orbit, camera presets, zoom controls and sunset PNG export OK
+Walked off imported blocks onto the floor with shadows disabled
+Lighting controls, invalid file recovery, v2 import, sample reload, mobile layout and zero offline HTTP requests OK
+[33m[1m⚠[22m[39m Warning: Next.js inferred your workspace root, but it may not be correct.
+ We detected multiple lockfiles and selected the directory of /Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-saved-builds-history/package-lock.json as the root directory.
+ To silence this warning, set `turbopack.root` in your Next.js config, or consider removing one of the lockfiles if it's not needed.
+   See https://nextjs.org/docs/app/api-reference/config/next-config-js/turbopack#root-directory for more information.
+ Detected additional lockfiles: 
+   * /Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-saved-builds-history/.voxelume/qa/package-lock.json
+
+[32m[1m✓[22m[39m Running next.config.mjs took 10ms
+Keyboard walk, jump, flight, mouse look, respawn, VR fallback and orbit restore OK
+Mobile joystick + simultaneous look, ascend/descend and release OK
+Quest 3 emulator: WebXR entry, walk, fly toggle, lift, snap turn and session exit OK
+[33m[1m⚠[22m[39m Warning: Next.js inferred your workspace root, but it may not be correct.
+ We detected multiple lockfiles and selected the directory of /Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-saved-builds-history/package-lock.json as the root directory.
+ To silence this warning, set `turbopack.root` in your Next.js config, or consider removing one of the lockfiles if it's not needed.
+   See https://nextjs.org/docs/app/api-reference/config/next-config-js/turbopack#root-directory for more information.
+ Detected additional lockfiles: 
+   * /Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-saved-builds-history/.voxelume/qa/package-lock.json
+
+[32m[1m✓[22m[39m Running next.config.mjs took 14ms
+Empty input blocked, text-only and image-only generation with Astra alias recovery OK
+Header direct save and fallback match panel download byte for byte
+Mock vision, two references, text refinement, download and round trip OK: [ 23, 17, 19 ] 1844 blocks
+Local material replacement without regeneration OK
+Live draft updates, elapsed time, refinement, stream cancellation and JSON fallback OK
+Generation stream failed: Provider interrupted the build. Retry or check provider status.
+Next.js same-origin requests, no-CORS provider, private endpoint controls and errors OK
+Server credentials, legacy cleanup, invalid plan, retry, cancellation, mobile layout OK

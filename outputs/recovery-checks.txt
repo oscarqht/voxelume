@@ -1,0 +1,104 @@
+
+> voxelume@1.0.0 test
+> node --test tests/*.test.mjs
+
+✔ Sponge v3 hollow room and targeted door patch round-trip (13.788791ms)
+✔ reject malformed, oversized, invalid states and out-of-bounds edits (0.635875ms)
+✔ base and full completion URL validation (0.206ms)
+✔ pasted models URL is normalized to chat without losing query parameters (0.049ms)
+✔ Alpha gateway shortcuts and full URL resolve to the same chat route (0.095125ms)
+✔ single blocks, flat designs and long spans retain their dimensions (3.778542ms)
+✔ common Java block variants survive export and refinement (1.266416ms)
+✔ unknown blocks require an explicit valid choice once per material (0.985542ms)
+✔ Walk collides with glass; free flight goes through and can land again (1.844792ms)
+✔ Half steps, stairs and head clearance (0.6355ms)
+✔ Gravity, jumping, respawn and floor selection under plants (0.738083ms)
+✔ Head-relative movement normalizes diagonal speed (0.098208ms)
+✔ WebXR thumbstick deadzone, handedness, trigger and grip mapping (0.138833ms)
+✔ Walk uses the visible base above empty padding, while flight can pass below it (0.149666ms)
+✔ Water-only builds do not trap the visitor in a respawn loop (0.109584ms)
+✔ fragmented stream keeps UTF-8 content and ignores non-output fields (2.059167ms)
+✔ draft activity counts complete operations only and strips block states (0.5195ms)
+✔ incomplete, failed and oversized responses cannot produce a plan (0.976666ms)
+✔ provider framing can exceed 4 MiB without losing a small plan (24.835542ms)
+✔ stop includes the last delta and does not wait for transport shutdown (0.162791ms)
+✔ DONE cannot turn a filtered response into a successful plan (0.239542ms)
+✔ the plan budget still applies to UTF-8 bytes, not character count (8.235917ms)
+✔ byte-split SSE emits only complete operations in order before DONE (9.080709ms)
+✔ Sponge 1: sparse palette and multibyte VarInts (3.625041ms)
+✔ Sponge 2: sparse palette and multibyte VarInts (8.25475ms)
+✔ Sponge 3: sparse palette and multibyte VarInts (1.192084ms)
+✔ Reject broken and oversized schematics (2.2165ms)
+✔ Sakura Cottage has solids, glass, water, lights, occlusion and spill (52.438666ms)
+✔ WorldEdit v1: player is at clipboard origin, independent of source coordinates (0.663541ms)
+✔ WorldEdit v2: player is at clipboard origin, independent of source coordinates (0.215292ms)
+✔ WorldEdit v3: player is at clipboard origin, independent of source coordinates (0.160125ms)
+✔ Missing offsets use the WorldEdit corner default; corrupt ones do not invent an origin (0.448833ms)
+✔ An occupied head block warns without moving the reference player (0.1725ms)
+✔ Facing only changes the way fixed world offsets are described (0.134709ms)
+✔ production requires external storage across releases (661.729583ms)
+ℹ tests 35
+ℹ suites 0
+ℹ pass 35
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 796.612875
+
+> voxelume@1.0.0 build
+> next build --webpack && npm run build:offline
+
+[1m[38;2;173;127;168m▲ Next.js 16.5.2[39m[22m (webpack)
+[32m[1m✓[22m[39m Running next.config.mjs took 9ms
+
+[37m[1m [22m[39m Creating an optimized production build ...
+[32m[1m✓[22m[39m Compiled successfully in 4.7s
+[37m[1m [22m[39m Running TypeScript ...
+[37m[1m [22m[39m Finished TypeScript in 322ms ...
+[37m[1m [22m[39m Collecting page data using 6 workers ...
+[37m[1m [22m[39m Generating static pages using 6 workers (0/5) ...
+[37m[1m [22m[39m Generating static pages using 6 workers (1/5) 
+[37m[1m [22m[39m Generating static pages using 6 workers (2/5) 
+[37m[1m [22m[39m Generating static pages using 6 workers (3/5) 
+[32m[1m✓[22m[39m Generating static pages using 6 workers (5/5) in 116ms
+[37m[1m [22m[39m Finalizing page optimization ...
+[37m[1m [22m[39m Collecting build traces ...
+
+[4mRoute (app)[24m
+┌ ○ /
+├ ○ /_not-found
+├ ƒ /api/builds
+└ ƒ /api/generate
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+
+> voxelume@1.0.0 build:offline
+> vite build && node scripts/offline.mjs
+
+[36mvite v8.4.3 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 2236 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/assets/inter-vietnamese-wght-normal-DhWuCktV.woff2     10.30 kB
+dist/assets/inter-greek-ext-wght-normal-B3KD7d9_.woff2      11.33 kB
+dist/index.html                                             14.98 kB │ gzip:   4.23 kB
+dist/assets/inter-cyrillic-wght-normal-2agz58b6.woff2       18.78 kB
+dist/assets/inter-greek-wght-normal-Cya7PFu9.woff2          18.90 kB
+dist/assets/inter-cyrillic-ext-wght-normal-msQlbvh4.woff2   25.98 kB
+dist/assets/inter-latin-wght-normal-B-_oQOMI.woff2          48.36 kB
+dist/assets/inter-latin-ext-wght-normal-D1UEuuI2.woff2      85.16 kB
+dist/assets/index-BXEcayQB.css                              19.26 kB │ gzip:   5.58 kB
+dist/assets/index-C3bblLZq.js                              682.30 kB │ gzip: 181.58 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 270ms[39m
+Type check passed

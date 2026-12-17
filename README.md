@@ -88,8 +88,19 @@ npm run dev
 
 ## How it renders
 
-A browser worker decompresses gzip, zlib or raw big-endian NBT, decodes Sponge v1–3 palettes and VarInts, removes hidden faces and bakes corner occlusion and approximate light spill. Three.js renders grouped meshes with procedural relief, transparent water and glass, directional shadows, emissive highlights, HDR bloom and tone mapping. Rendering pauses when the camera and settings are idle.
+A browser worker decompresses gzip, zlib or raw big-endian NBT, decodes Sponge v1–3 palettes and VarInts, removes hidden faces and bakes corner occlusion and approximate light spill. Three.js renders grouped meshes with original 16×16 pixel art, transparent water and glass, directional shadows, emissive highlights, HDR bloom and tone mapping. Rendering pauses when the camera and settings are idle.
 
-This is a stylized real-time renderer, not a path tracer or an exact Minecraft client. It approximates materials and partial-block shapes; unmapped types may appear as generic cubes. It does not import entities, custom resource packs, `.schematic` or `.litematic` files. Limits: 32 MiB input, 96 MiB after decompression, 16,777,216 positions and 750,000 visible quads. Large models depend on available memory. Files are processed locally and not retained after reload.
+This is a stylized real-time renderer, not a path tracer or an exact Minecraft client. It approximates materials and partial-block shapes; unmapped types may appear as generic cubes. It does not import entities, custom models, `.schematic` or `.litematic` files. Limits: 32 MiB input, 96 MiB after decompression, 16,777,216 positions and 750,000 visible quads. Large models depend on available memory. Files are processed locally and not retained after reload.
 
 Third-party runtime notices are included in the offline HTML and `dist/THIRD-PARTY.txt`.
+
+
+## Block textures
+
+Use **Render settings → Block textures → Import Java ZIP** in the web or offline viewer. **Use built-in** restores the original art without resetting the camera, lighting or schematic. Overrides are local to the current schematic and clear on load or reload. No Minecraft textures are included. Use a pack you have permission to use.
+
+- Standard stored or deflated ZIP, up to 64 MiB and 20,000 entries. Place PNGs under `assets/minecraft/textures/block/` (`blocks/` also works), optionally inside one enclosing folder. No metadata required. The viewer reads matching names only, up to 1,024 candidates, 512 KiB per PNG and 16 MiB combined compressed + expanded data.
+- Names include `oak_planks`, `oak_log`, `oak_log_top`, `grass_block_top`, `grass_block_side`, `grass_block_side_overlay`, `dirt`, and `furnace_front`. Stairs and slabs borrow their base material. Grayscale foliage, grass and water use fixed tints, not biome maps. Missing or unreadable tiles keep built-in art. A failed import leaves the previous selection intact.
+- Power-of-two widths 8–256 px, square or vertical frame strips up to 2,048 px high (first frame only). The atlas uses up to 64 px per tile, less for large palettes. No ZIP64, encrypted packs, model or blockstate JSON, connected textures, animation, custom shaders or other namespaces.
+
+After building, `node tests/texture-browser.mjs` checks pack switching in both viewers with a synthetic partial pack.

@@ -1,7 +1,8 @@
-import { block } from './blocks.ts'
+import { block, faceTexture } from './blocks.ts'
 import type { Schematic } from './schematic.ts'
 
 export interface Batch {
+  tiles: string[]
   group: number
   vertices: Float32Array
 }
@@ -42,10 +43,27 @@ function irradiance(ids: Uint16Array, types: ReturnType<typeof block>[], w: numb
 export function mesh({ width: w, height: h, length: d, palette, ids }: Schematic) {
   const types = palette.map(block)
   const batches: Batch[] = []
+  const tiles: string[] = []
+  const indices = new Map<string, number>()
+  const used = new Set(ids)
+  const surfaces = types.map((type, i) => {
+    if (!i || !used.has(i)) return []
+    const name = palette[i].split('[')[0]
+    const keys = faces.map((_, face) => faceTexture(palette[i], face))
+    return type.parts.map(({ paint }) => keys.map((faceKey) => {
+      const key = paint.name === name ? faceKey : paint.name
+      if (!indices.has(key)) {
+        if (tiles.length >= 4096) return 0
+        indices.set(key, tiles.push(key) - 1)
+      }
+      return indices.get(key)!
+    }))
+  })
+  const columns = Math.ceil(Math.sqrt(tiles.length))
   const light = irradiance(ids, types, w, d)
   const buffers = [0, 1, 2, 3].map(() => [] as number[])
   function flush(group: number) {
-    if (buffers[group].length) batches.push({ group, vertices: new Float32Array(buffers[group]) })
+    if (buffers[group].length) batches.push({ tiles, group, vertices: new Float32Array(buffers[group]) })
     buffers[group] = []
   }
   const at = (x: number, y: number, z: number) =>
@@ -63,7 +81,7 @@ export function mesh({ width: w, height: h, length: d, palette, ids }: Schematic
     const b = types[ids[i]]
     const brightness =
       1.07 + ((Math.imul(i ^ (i >>> 11), 0x9e3779b1) >>> 0) / 2 ** 32 - 0.5) * (b.leaves ? 0.55 : 0.22)
-    for (const { lo, hi, paint } of b.parts)
+    for (const [part, { lo, hi, paint }] of b.parts.entries())
       for (let face = 0; face < 6; face++) {
         const normal = faces[face],
           axis = face >> 1
@@ -73,11 +91,11 @@ export function mesh({ width: w, height: h, length: d, palette, ids }: Schematic
         if (
           id &&
           edge === (face % 2 === 0 ? 1 : 0) &&
-          (types[id].solid || (types[id].full && types[id].group === b.group))
+          (types[id].solid || (types[id].full && types[id].group === b.group && (!types[id].leaves || b.leaves)))
         )
           continue
         if (++total > 750000) throw Error('More than 750,000 visible faces. Try a smaller selection.')
-        const { group, rgb, tile } = b.side && face !== 2 ? b.side : paint
+        const group = paint.group, tile = surfaces[ids[i]][part][face]
         const out = buffers[group]
         const spill =
           group === 3 || next[0] < 0 || next[0] >= w || next[2] < 0 || next[2] >= d
@@ -105,8 +123,12 @@ export function mesh({ width: w, height: h, length: d, palette, ids }: Schematic
             next[v] -= dv
             ao = [1, 0.77, 0.54, 0.34][left && up ? 3 : left + diagonal + up]
           }
-          const s = axis === 0 ? c : right,
-            t = axis === 0 ? right : c
+          // Project block-local positions, not quad corners: partial shapes crop the tile.
+          const [px, py, pz] = point
+          let s = face === 0 ? 1 - pz : face === 1 ? pz : face === 5 ? 1 - px : px
+          let t = axis === 1 ? (face === 2 ? 1 - pz : pz) : py
+          if ((b.axis === 'x' && axis !== 0) || (b.axis === 'z' && axis === 0))
+            [s, t] = [1 - t, s]
           out.push(
             x + point[0] - w / 2,
             y + point[1] - h / 2,
@@ -114,11 +136,11 @@ export function mesh({ width: w, height: h, length: d, palette, ids }: Schematic
             normal[0],
             normal[1],
             normal[2],
-            rgb[0] * brightness,
-            rgb[1] * brightness,
-            rgb[2] * brightness,
-            ((tile % 4) + 0.04 + s * 0.92) / 4,
-            1 - (Math.floor(tile / 4) + 0.96 - t * 0.92) / 4,
+            brightness,
+            brightness,
+            brightness,
+            ((tile % columns) + 0.25 + s * 0.5) / columns,
+            1 - (Math.floor(tile / columns) + 0.75 - t * 0.5) / columns,
             ao,
             spill,
           )

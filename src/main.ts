@@ -40,6 +40,7 @@ import {
 } from 'lucide'
 import { MOUSE, TOUCH, Vector3 } from 'three'
 import { facings, placementGuide, relativeBounds, type PlacementGuide } from './placement.ts'
+import { readPack } from './pack.ts'
 import { viewer } from './viewer.ts'
 import { lightingPreview } from './textures.ts'
 
@@ -104,6 +105,42 @@ const app = (() => {
   }
 })()
 const { controls, explore } = app
+const packFile = $<HTMLInputElement>('#pack-file')
+const packOpen = $<HTMLButtonElement>('#pack-open')
+const packReset = $<HTMLButtonElement>('#pack-reset')
+const packStatus = $('#pack-status'), packError = $('#pack-error')
+function builtIn() {
+  packStatus.textContent = 'Built-in · 16 × 16 pixels'
+  packReset.hidden = packError.hidden = true
+}
+packReset.onclick = () => {
+  app.textures(new Map())
+  builtIn()
+}
+packOpen.onclick = () => packFile.click()
+packFile.onchange = async () => {
+  const file = packFile.files?.[0]
+  if (!file) return
+  packFile.value = ''
+  const keys = app.tiles
+  packError.hidden = true
+  packReset.disabled = packOpen.disabled = true
+  packOpen.textContent = 'Reading ZIP…'
+  try {
+    const pack = await readPack(file, keys)
+    if (app.tiles !== keys) return
+    app.textures(pack)
+    packStatus.textContent = `${file.name} · ${pack.size} replaced, others use built-in`
+    packReset.hidden = false
+  } catch (error) {
+    if (app.tiles !== keys) return
+    packError.textContent = error instanceof Error ? error.message : 'Cannot open this ZIP.'
+    packError.hidden = false
+  } finally {
+    packReset.disabled = packOpen.disabled = false
+    packOpen.textContent = 'Import Java ZIP'
+  }
+}
 const mobile = matchMedia('(max-width:740px)')
 const panel = $('aside')
 const placement = $<HTMLButtonElement>('#placement')
@@ -426,6 +463,7 @@ async function load(file?: File, finish?: Finish) {
       const guide = placementGuide(data)
       describePlacement(guide)
       if (!app.load(data, guide)) $('#view').textContent = 'Perspective'
+      builtIn()
       $('#name').textContent = name
       $('#size').textContent = `${data.width} × ${data.height} × ${data.length}`
       $('#count').textContent =

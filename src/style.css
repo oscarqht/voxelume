@@ -277,6 +277,29 @@ h2 {
   margin-bottom: 14px;
   font-weight: 680;
 }
+.textures {
+  border-block: 1px solid var(--border);
+  padding-block: 15px;
+}
+.textures h2 { margin-bottom: 10px; }
+.pack-actions { display: flex; gap: 8px; }
+.pack-actions button {
+  flex: 1;
+  height: 33px;
+  border: 1px solid var(--border);
+  background: #ffffff09;
+  font-size: 12px;
+}
+.pack-actions button:hover { background: #ffffff17; }
+#pack-open { color: var(--mint); }
+.textures p {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+#pack-error { color: #ffaaa4; }
 .presets {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

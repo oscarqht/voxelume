@@ -1,0 +1,160 @@
+Voxelume | Texture rendering verification
+Baseline a610cc5; matched 1440 x 900 Chrome screenshots using the same camera inputs.
+TypeScript --noEmit: PASS
+git diff --check: PASS
+Browser suite includes intentionally interrupted generation cases.
+Synthetic partial pack: original cherry leaves and deepslate replacements, malformed stone PNG, unrelated file. No proprietary assets. Scene comparison: 900 x 650 central crop.
+
+UNIT — PASS
+
+> voxelume@1.0.0 test
+> node --test tests/*.test.mjs
+
+✔ Sponge v3 hollow room and targeted door patch round-trip (11.9375ms)
+✔ reject malformed, oversized, invalid states and out-of-bounds edits (0.605375ms)
+✔ base and full completion URL validation (0.188458ms)
+✔ pasted models URL is normalized to chat without losing query parameters (0.048459ms)
+✔ Alpha gateway shortcuts and full URL resolve to the same chat route (0.093041ms)
+✔ single blocks, flat designs and long spans retain their dimensions (4.475709ms)
+✔ common Java block variants survive export and refinement (1.43ms)
+✔ unknown blocks require an explicit valid choice once per material (1.243375ms)
+✔ Walk collides with glass; free flight goes through and can land again (1.612125ms)
+✔ Half steps, stairs and head clearance (0.54825ms)
+✔ Gravity, jumping, respawn and floor selection under plants (0.946917ms)
+✔ Head-relative movement normalizes diagonal speed (0.072084ms)
+✔ WebXR thumbstick deadzone, handedness, trigger and grip mapping (0.112417ms)
+✔ Walk uses the visible base above empty padding, while flight can pass below it (0.62475ms)
+✔ Water-only builds do not trap the visitor in a respawn loop (0.178666ms)
+✔ fragmented stream keeps UTF-8 content and ignores non-output fields (2.048792ms)
+✔ draft activity counts complete operations only and strips block states (0.536792ms)
+✔ incomplete, failed and oversized responses cannot produce a plan (0.626ms)
+✔ provider framing can exceed 4 MiB without losing a small plan (25.195334ms)
+✔ stop includes the last delta and does not wait for transport shutdown (0.166541ms)
+✔ DONE cannot turn a filtered response into a successful plan (0.240167ms)
+✔ the plan budget still applies to UTF-8 bytes, not character count (8.344333ms)
+✔ byte-split SSE emits only complete operations in order before DONE (8.962167ms)
+✔ Sponge 1: sparse palette and multibyte VarInts (2.994042ms)
+✔ Sponge 2: sparse palette and multibyte VarInts (7.939667ms)
+✔ Sponge 3: sparse palette and multibyte VarInts (1.087208ms)
+✔ Reject broken and oversized schematics (1.599ms)
+✔ Sakura Cottage has solids, glass, water, lights, occlusion and spill (66.815208ms)
+✔ WorldEdit v1: player is at clipboard origin, independent of source coordinates (0.767917ms)
+✔ WorldEdit v2: player is at clipboard origin, independent of source coordinates (0.231834ms)
+✔ WorldEdit v3: player is at clipboard origin, independent of source coordinates (0.157125ms)
+✔ Missing offsets use the WorldEdit corner default; corrupt ones do not invent an origin (0.633791ms)
+✔ An occupied head block warns without moving the reference player (0.198959ms)
+✔ Facing only changes the way fixed world offsets are described (0.14625ms)
+✔ production requires external storage across releases (683.973584ms)
+✔ grass, horizontal logs, facing and partial block mappings (1.053417ms)
+✔ slabs crop side UVs rather than squeezing a whole tile (0.829333ms)
+✔ original tiles are distinct, deterministic and preserve cutouts and translucent glass (4.1115ms)
+✔ reject oversized and malformed packs before decoding images (0.510834ms)
+ℹ tests 39
+ℹ suites 0
+ℹ pass 39
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 803.278958
+BUILD — PASS
+
+> voxelume@1.0.0 build
+> next build --webpack && npm run build:offline
+
+▲ Next.js 16.5.2 (webpack)
+✓ Running next.config.mjs took 10ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 2.5s
+  Running TypeScript ...
+  Finished TypeScript in 305ms ...
+  Collecting page data using 6 workers ...
+  Generating static pages using 6 workers (0/5) ...
+  Generating static pages using 6 workers (1/5) 
+  Generating static pages using 6 workers (2/5) 
+  Generating static pages using 6 workers (3/5) 
+✓ Generating static pages using 6 workers (5/5) in 180ms
+  Finalizing page optimization ...
+  Collecting build traces ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+├ ƒ /api/builds
+└ ƒ /api/generate
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+
+> voxelume@1.0.0 build:offline
+> vite build && node scripts/offline.mjs
+
+vite v8.4.3 building client environment for production...
+transforming...
+✓ 2238 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/assets/inter-vietnamese-wght-normal-DhWuCktV.woff2     10.30 kB
+dist/assets/inter-greek-ext-wght-normal-B3KD7d9_.woff2      11.33 kB
+dist/index.html                                             15.57 kB │ gzip:   4.40 kB
+dist/assets/inter-cyrillic-wght-normal-2agz58b6.woff2       18.78 kB
+dist/assets/inter-greek-wght-normal-Cya7PFu9.woff2          18.90 kB
+dist/assets/inter-cyrillic-ext-wght-normal-msQlbvh4.woff2   25.98 kB
+dist/assets/inter-latin-wght-normal-B-_oQOMI.woff2          48.36 kB
+dist/assets/inter-latin-ext-wght-normal-D1UEuuI2.woff2      85.16 kB
+dist/assets/index-wWnJa-tw.css                              19.70 kB │ gzip:   5.68 kB
+dist/assets/index-BDxpLfMG.js                              687.01 kB │ gzip: 183.68 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 230ms
+BROWSER — PASS
+
+> voxelume@1.0.0 test:browser
+> node tests/browser.mjs && node tests/explore.mjs && node tests/generator.mjs
+
+✓ Running next.config.mjs took 8ms
+Production build: player, orientation, dimensions and Orbit restoration OK
+Offline: orbit, camera presets, zoom controls and sunset PNG export OK
+Walked off imported blocks onto the floor with shadows disabled
+Lighting controls, invalid file recovery, v2 import, sample reload, mobile layout and zero offline HTTP requests OK
+✓ Running next.config.mjs took 10ms
+Keyboard walk, jump, flight, mouse look, respawn, VR fallback and orbit restore OK
+Mobile joystick + simultaneous look, ascend/descend and release OK
+Quest 3 emulator: WebXR entry, walk, fly toggle, lift, snap turn and session exit OK
+✓ Running next.config.mjs took 9ms
+Empty input blocked, text-only and image-only generation with Astra alias recovery OK
+Early: 437 blocks · Preview
+Intermediate: 1,363 blocks · Preview
+Provider completing initial response
+Decoded streamed export equals direct compilation of initial + patch
+Header direct save and fallback match panel download byte for byte
+Mock vision, two references, text refinement, download and round trip OK: [ 23, 17, 19 ] 1844 blocks
+Generation stream failed: Provider stream ended before completion. Retry the build.
+Invalid, cancelled and truncated refinements left history unchanged
+Cancelled and truncated visible refinements restored committed count and export
+Local material replacement without regeneration OK
+Live draft updates, elapsed time, refinement, stream cancellation and JSON fallback OK
+Generation stream failed: Provider interrupted the build. Retry or check provider status.
+Next.js same-origin requests, no-CORS provider, private endpoint controls and errors OK
+Server credentials, legacy cleanup, invalid plan, retry, cancellation, mobile layout OK
+PACK — PASS
+✓ Running next.config.mjs took 7ms
+Web 380407 RGB channels changed; partial pack, invalid ZIP retention and exact reset passed
+Offline (no HTTP) 380407 RGB channels changed; partial pack, invalid ZIP retention and exact reset passed
+
+
+Use **Render settings → Block textures → Import Java ZIP** in the web or offline viewer. **Use built-in** restores the original art without resetting the camera, lighting or schematic. Overrides are local to the current schematic and clear on load or reload. No Minecraft textures are included. Use a pack you have permission to use.
+
+- Standard stored or deflated ZIP, up to 64 MiB and 20,000 entries. Place PNGs under `assets/minecraft/textures/block/` (`blocks/` also works), optionally inside one enclosing folder. No metadata required. The viewer reads matching names only, up to 1,024 candidates, 512 KiB per PNG and 16 MiB combined compressed + expanded data.
+- Names include `oak_planks`, `oak_log`, `oak_log_top`, `grass_block_top`, `grass_block_side`, `grass_block_side_overlay`, `dirt`, and `furnace_front`. Stairs and slabs borrow their base material. Grayscale foliage, grass and water use fixed tints, not biome maps. Missing or unreadable tiles keep built-in art. A failed import leaves the previous selection intact.
+- Power-of-two widths 8–256 px, square or vertical frame strips up to 2,048 px high (first frame only). The atlas uses up to 64 px per tile, less for large palettes. No ZIP64, encrypted packs, model or blockstate JSON, connected textures, animation, custom shaders or other namespaces.
+
+After building, `node tests/texture-browser.mjs` checks pack switching in both viewers with a synthetic partial pack.
+

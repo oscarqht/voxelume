@@ -1,0 +1,41 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { faceTexture } from '../src/blocks.ts'
+import { pixels } from '../src/pixels.ts'
+import { mesh, stride } from '../src/mesh.ts'
+import { readPack } from '../src/pack.ts'
+
+test('grass, horizontal logs, facing and partial block mappings', () => {
+  assert.deepEqual([2, 0, 3].map(i => faceTexture('grass_block', i)), ['grass_block_top', 'grass_block_side', 'dirt'])
+  for (const [index, axis] of [...'xyz'].entries()) {
+    for (let face = 0; face < 6; face++)
+      assert.equal(faceTexture(`oak_log[axis=${axis}]`, face), face >> 1 === index ? 'oak_log_top' : 'oak_log')
+  }
+  assert.equal(faceTexture('furnace[facing=west,lit=true]', 1), 'furnace_front_on')
+  assert.equal(faceTexture('furnace[facing=west]', 0), 'furnace_side')
+  assert.equal(faceTexture('cherry_stairs', 2), 'cherry_planks')
+  assert.equal(faceTexture('stone_brick_slab', 4), 'stone_bricks')
+})
+
+test('slabs crop side UVs rather than squeezing a whole tile', () => {
+  const [{vertices}] = mesh({palette:['air', 'oak_slab'], ids:new Uint16Array([1]), width:1, height:1, length:1})
+  const span = index => {
+    const values = [0,1,2,3].map(v => vertices[v * stride + index])
+    return Math.max(...values) - Math.min(...values)
+  }
+  assert.equal(span(10), span(9) / 2)
+})
+
+test('original tiles are distinct, deterministic and preserve cutouts and translucent glass', () => {
+  const names = 'oak_planks birch_planks oak_log oak_log_top stone granite andesite bricks diamond_ore gold_ore'.split(' ')
+  assert.equal(new Set(names.map(n => Buffer.from(pixels(n)).toString('hex'))).size, names.length)
+  assert.equal(pixels('stone').length, 1024)
+  assert.deepEqual(pixels('stone'), pixels('stone'))
+  assert.ok(pixels('oak_leaves').some((v,i) => i % 4 === 3 && v === 0))
+  assert.ok(pixels('glass').some((v,i) => i % 4 === 3 && v > 0 && v < 255))
+})
+
+test('reject oversized and malformed packs before decoding images', async () => {
+  await assert.rejects(readPack({size: 65 * 1024 ** 2}, []), /64 MB/)
+  await assert.rejects(readPack(new Blob(['not a pack']), []), /Invalid/)
+})

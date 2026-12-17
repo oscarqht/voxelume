@@ -26,6 +26,7 @@
           >
         </div>
       </div>
+      <input hidden type="file" id="pack-file" accept=".zip,application/zip" />
       <input hidden type="file" id="picker" accept=".schem" />
       <div class="actions">
         <button id="saved-builds" hidden aria-label="Saved Builds" title="Saved Builds">
@@ -157,6 +158,15 @@
             ><span><i data-lucide="sun-medium"></i>Exposure<output for="exposure"></output></span
             ><input id="exposure" type="range" min="30" max="170" value="100"
           /></label>
+        </section>
+        <section class="textures">
+          <h2>Block textures</h2>
+          <div class="pack-actions">
+            <button id="pack-open">Import Java ZIP</button>
+            <button id="pack-reset" hidden>Use built-in</button>
+          </div>
+          <p id="pack-status" role="status">Built-in · 16 × 16 pixels</p>
+          <p id="pack-error" role="alert" hidden></p>
         </section>
         <section class="background">
           <h2 id="background-title">Background</h2>
@@ -295,7 +305,8 @@
         </p>
         <p>
           Sponge v1–3 · Up to 32 MB, 16.7 million positions and 750,000 visible faces. Some block shapes
-          and materials are approximated. Entities and custom resource packs aren't rendered.
+          and materials are approximated. Entities aren't rendered. In Render settings, import a Java
+          resource pack ZIP (up to 64 MB) for local block PNGs only. Missing textures use built-in art.
         </p>
       </section>
     </dialog>

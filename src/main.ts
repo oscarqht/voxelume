@@ -357,7 +357,6 @@ let pending: Finish | undefined
 function livePreview(previous: Plan | undefined, signal: AbortSignal) {
   let loader: Worker | undefined, timer: number | undefined, latest: Plan | File | undefined
   let busy = false, stopped = false, visible = false
-  const circuit = document.getElementById('circuit')
   const statsHidden = $('.stats').hidden
   const disabled = save.disabled
   const dimensions = $('#size').textContent
@@ -380,7 +379,6 @@ function livePreview(previous: Plan | undefined, signal: AbortSignal) {
             save.disabled = true
             $('#modes').hidden = true
             if (!previous) $('#view').textContent = 'Perspective'
-            if (circuit) circuit.hidden = true
             $('#name').textContent = unfinished ? 'Unfinished draft' : 'Live preview'
             $('#size').textContent = `${data.width} × ${data.height} × ${data.length}`
             visible = true
@@ -405,7 +403,6 @@ function livePreview(previous: Plan | undefined, signal: AbortSignal) {
     if (visible) {
       visible = false
       app.rollback()
-      if (circuit) circuit.hidden = false
       $('.stats').hidden = statsHidden
       save.disabled = disabled
       $('#modes').hidden = disabled
@@ -427,7 +424,6 @@ function livePreview(previous: Plan | undefined, signal: AbortSignal) {
       app.clearStage()
       visible = true
       save.disabled = true
-      if (circuit) circuit.hidden = true
       $('#modes').hidden = true
       $('.stats').hidden = false
       $('#count').textContent = '0 blocks'

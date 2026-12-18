@@ -35,6 +35,19 @@ test('original tiles are distinct, deterministic and preserve cutouts and transl
   assert.ok(pixels('glass').some((v,i) => i % 4 === 3 && v > 0 && v < 255))
 })
 
+test('built-in wall pigments and vertex brightness do not mark block boundaries', () => {
+  for (const name of ['stone', 'oak_planks', 'bricks', 'cobblestone', 'glass', 'grass_block_side', 'sand']) {
+    const tile = pixels(name)
+    assert.equal(new Set(new Uint32Array(tile.buffer)).size, 1, name)
+    const [{ vertices }] = mesh({ palette: ['air', name], ids: new Uint16Array(6).fill(1), width: 3, height: 2, length: 1 })
+    const brightness = new Set()
+    for (let i = 0; i < vertices.length; i += stride) {
+      if (vertices[i + 5] === 1) brightness.add(vertices[i + 6])
+    }
+    assert.equal(brightness.size, 1, name)
+  }
+})
+
 test('reject oversized and malformed packs before decoding images', async () => {
   await assert.rejects(readPack({size: 65 * 1024 ** 2}, []), /64 MB/)
   await assert.rejects(readPack(new Blob(['not a pack']), []), /Invalid/)

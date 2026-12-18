@@ -102,8 +102,8 @@ export function mesh({ width: w, height: h, length: d, palette, ids }: Schematic
     }
     const dx = liquid ? Math.sign(depth(at(x - 1, y, z)) - depth(at(x + 1, y, z))) : 0
     const dz = liquid ? Math.sign(depth(at(x, y, z - 1)) - depth(at(x, y, z + 1))) : 0
-    const brightness =
-      1.07 + ((Math.imul(i ^ (i >>> 11), 0x9e3779b1) >>> 0) / 2 ** 32 - 0.5) * (b.leaves ? 0.55 : 0.22)
+    // A shared brightness keeps coplanar faces continuous; retain fluid variation.
+    const brightness = liquid ? 1.07 + ((Math.imul(i ^ (i >>> 11), 0x9e3779b1) >>> 0) / 2 ** 32 - 0.5) * 0.22 : 1.07
     for (const [part, { lo, hi, paint }] of b.parts.entries())
       for (let face = 0; face < 6; face++) {
         const normal = faces[face],

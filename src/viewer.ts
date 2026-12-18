@@ -5,6 +5,7 @@ import { lavaShader } from './lava.ts'
 import { markers } from './markers.ts'
 import type { PlacementGuide } from './placement.ts'
 import { exploration } from './explore.ts'
+import { fallingLeaves } from './leaves.ts'
 import type { World } from './movement.ts'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
@@ -223,7 +224,9 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   floor.rotation.x = -Math.PI / 2
   floor.receiveShadow = true
   floor.renderOrder = -1
-  scene.add(model, sun, hemi, rim, floor)
+  const foliage = new T.Group()
+  let leaves: ReturnType<typeof fallingLeaves>, leafTime = 0
+  scene.add(foliage, model, sun, hemi, rim, floor)
   sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
   sun.shadow.radius = 1.5
@@ -267,6 +270,14 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   renderer.setAnimationLoop((time, frame) => {
     const dt = T.MathUtils.clamp((time - last) / 1000, 0, 0.08)
     last = time
+    if (!saved && leaves) {
+      leafTime += dt
+      if (dirty || explore.presenting || leafTime >= 1 / 30) {
+        leaves.update(leafTime)
+        leafTime = 0
+        invalidate()
+      }
+    }
     if (!saved && time >= nextWave && (simulation || model.children.some(m => (m as T.Mesh).material === materials[2]))) {
       clock.value = time / 1000
       nextWave = time + (simulation ? 50 : 100)
@@ -304,6 +315,8 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     const scale = controls.enabled ? orbitScale : 1
     model.scale.setScalar(scale)
     model.position.copy(center).multiplyScalar(-scale)
+    foliage.scale.copy(model.scale)
+    foliage.position.copy(model.position)
     const unit = scale / orbitScale,
       r = 36 * unit
     // Keep the receiver beyond the fade even for thin models at grazing angles.
@@ -499,6 +512,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     if (saved) return
     explore.setMode('orbit')
     saved = snapshot()
+    foliage.visible = false
     model.clear()
     renderer.shadowMap.needsUpdate = true
     invalidate()
@@ -530,6 +544,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     controls.target.copy(saved.target)
     ;({ orbitScale, view, guide } = saved)
     saved = undefined
+    foliage.visible = true
     draftWorld = undefined
     setScale()
     lighting()
@@ -562,6 +577,11 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     nextTick = performance.now() + 250
     disposeCircuit?.()
     const live = simulation?.world ?? grid
+    leaves?.dispose()
+    leaves = fallingLeaves(live)
+    leafTime = 0
+    foliage.visible = true
+    if (leaves) foliage.add(leaves.mesh)
     disposeCircuit = circuitPanel(live, updated => replaceMeshes(mesh(updated), true), () => !!saved,
       () => explore.mode === 'walk' ? explore.pos : undefined)
     explore.load(live, center, size)
@@ -591,6 +611,8 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     rollback,
     thumbnail(batches?: Batch[]) {
       const current = model.children.slice(), original = tiles
+      const showLeaves = foliage.visible
+      foliage.visible = false
       if (batches) {
         model.clear()
         replaceMeshes(batches)
@@ -606,6 +628,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         image.getContext('2d')!.drawImage(canvas, 0, 0, image.width, image.height)
         return image.toDataURL('image/jpeg', 0.9).split(',')[1]
       } finally {
+        foliage.visible = showLeaves
         offset()
         if (batches) {
           dispose(model.children)

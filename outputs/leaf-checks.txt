@@ -1,0 +1,33 @@
+TypeScript: tsc --noEmit passed
+npm run build: passed (Next.js and offline Vite; chunk size warning)
+npm test:
+65536 canopy columns: 900 CPU updates in 19.0 ms
+✔ no particles without foliage or room below the canopy (1.4215ms)
+✔ leaves match the exposed block, fade above ground and dispose without editing voxels (16.793709ms)
+✔ dense canopy reuses a single bounded instance buffer (24.228959ms)
+ℹ tests 69
+ℹ suites 0
+ℹ pass 69
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 952.114208
+npm run test:browser passed
+Production build: player, orientation, dimensions and Orbit restoration OK
+Offline: orbit, camera presets, zoom controls and sunset PNG export OK
+Lighting controls, invalid file recovery, v2 import, sample reload, mobile layout and zero offline HTTP requests OK
+Keyboard walk, jump, flight, mouse look, respawn, VR fallback and orbit restore OK
+Mobile joystick + simultaneous look, ascend/descend and release OK
+Quest 3 emulator: WebXR entry, walk, fly toggle, lift, snap turn and session exit OK
+Original MP4 and WebM byte equality, video-only generation, mixed refinement, removal and invalid video OK
+Empty input blocked, text-only and image-only generation with Astra alias recovery OK
+Mock vision, two references, text refinement, download and round trip OK: [ 23, 17, 19 ] 1844 blocks
+Local material replacement without regeneration OK
+Live draft updates, elapsed time, refinement, stream cancellation and JSON fallback OK
+Next.js same-origin requests, no-CORS provider, private endpoint controls and errors OK
+Server credentials, legacy cleanup, invalid plan, retry, cancellation, mobile layout OK
+Chrome: instanced cube draws in successive scenes (different sampling durations)
+Sakura draws 90
+Grove draws 210
+Stone draws 0 errors []

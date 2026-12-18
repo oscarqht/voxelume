@@ -84,6 +84,8 @@ function geometry(vertices: Float32Array) {
 }
 
 export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
+  const windTime = { value: 0 }
+  let hasWind = false
   const clock = { value: 0 }, packedLava = { value: false }
   let simulation: ReturnType<typeof simulate<World>>, nextTick = 0, nextWave = 0
   const drawMarkers = markers(overlay)
@@ -142,10 +144,18 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
            #include <opaque_fragment>`,
         )
       if (group === 0) {
+        shader.uniforms.windTime = windTime
         shader.uniforms.builtInGrain = builtInGrain
         // Project in model space, independent of atlas UVs and batch boundaries.
-        shader.vertexShader = 'varying vec2 grainUV;\n' + shader.vertexShader.replace(
+        shader.vertexShader = 'uniform float windTime; varying vec2 grainUV;\n' + shader.vertexShader.replace(
           '#include <begin_vertex>', `#include <begin_vertex>
+          if (flow > .5) {
+            // A broad travelling breeze plus a shorter ripple, continuous across voxel edges.
+            float breeze = sin(1.45 * windTime - dot(position, vec3(.46, .28, .32)));
+            float ripple = sin(3.2 * windTime + dot(position, vec3(-1.1, .83, .67)));
+            transformed.xz += vec2(.065, .036) * breeze + vec2(.018, -.014) * ripple;
+            transformed.y += .016 * ripple;
+          }
           grainUV = abs(normal.y) > .5 ? position.xz : vec2(position.x + position.z, position.y);`)
         shader.fragmentShader = `
           uniform bool builtInGrain;
@@ -269,10 +279,11 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   renderer.setAnimationLoop((time, frame) => {
     const dt = T.MathUtils.clamp((time - last) / 1000, 0, 0.08)
     last = time
-    if (!saved && leaves) {
+    if (!saved && (hasWind || leaves)) {
       leafTime += dt
       if (dirty || explore.presenting || leafTime >= 1 / 30) {
-        leaves.update(leafTime)
+        windTime.value += leafTime
+        leaves?.update(leafTime)
         leafTime = 0
         invalidate()
       }
@@ -575,6 +586,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     nextTick = performance.now() + 250
     const live = simulation?.world ?? grid
     leaves?.dispose()
+    hasWind = world.batches.some(batch => batch.wind)
     leaves = fallingLeaves(live)
     leafTime = 0
     foliage.visible = true

@@ -5,6 +5,7 @@ import type { Schematic } from './schematic.ts'
 export interface Batch {
   tiles: string[]
   group: number
+  wind?: boolean
   waterDepth?: Uint8Array
   vertices: Float32Array
 }
@@ -73,11 +74,13 @@ export function mesh({ width: w, height: h, length: d, palette, ids }: Schematic
   const heat = lava.some((yes, id) => yes && used.has(id))
     ? irradiance(ids, types, w, d, lava, 10) : undefined
   const buffers = [0, 1, 2, 3].map(() => [] as number[])
+  let wind = false
   function flush(group: number) {
     if (buffers[group].length) batches.push({
-      tiles, group, vertices: new Float32Array(buffers[group]),
+      tiles, group, wind: group === 0 && wind, vertices: new Float32Array(buffers[group]),
       waterDepth: group === 2 ? new Uint8Array(depths.splice(0)) : undefined,
     })
+    if (group === 0) wind = false
     buffers[group] = []
   }
   const at = (x: number, y: number, z: number) =>
@@ -85,6 +88,16 @@ export function mesh({ width: w, height: h, length: d, palette, ids }: Schematic
   const solid = (coord: number[]) => {
     const id = at(coord[0], coord[1], coord[2])
     return id && types[id].solid ? 1 : 0
+  }
+  // Shared corners must move together, except where foliage meets a rigid block.
+  function freeCorner(x: number, y: number, z: number) {
+    for (let a = x - 1; a <= x; a++)
+      for (let b = y - 1; b <= y; b++)
+        for (let c = z - 1; c <= z; c++) {
+          const id = at(a, b, c)
+          if (id && types[id].solid) return false
+        }
+    return true
   }
   let total = 0
   for (let i = 0; i < ids.length; i++) {
@@ -161,6 +174,9 @@ export function mesh({ width: w, height: h, length: d, palette, ids }: Schematic
           }
           // Project block-local positions, not quad corners: partial shapes crop the tile.
           const [px, py, pz] = point
+          // Opaque blocks can reuse the fluid flow channel as a wind mask.
+          const sway = b.leaves && freeCorner(x + px, y + py, z + pz)
+          if (sway) wind = true
           let s = face === 0 ? 1 - pz : face === 1 ? pz : face === 5 ? 1 - px : px
           let t = axis === 1 ? (face === 2 ? 1 - pz : pz) : py
           if ((b.axis === 'x' && axis !== 0) || (b.axis === 'z' && axis === 0))
@@ -179,7 +195,7 @@ export function mesh({ width: w, height: h, length: d, palette, ids }: Schematic
             1 - (Math.floor(tile / columns) + 0.75 - t * 0.5) / columns,
             ao,
             spill,
-            !liquid ? 0 : liquid.kind === 'lava' && liquid.level >= 8 ? -1 : 4096 + (liquid.level >= 8 ? -y - py :
+            !liquid ? Number(sway) : liquid.kind === 'lava' && liquid.level >= 8 ? -1 : 4096 + (liquid.level >= 8 ? -y - py :
               (dx || dz ? dx : 0.45) * (x + px) + (dz || dx ? dz : 0.7) * (z + pz)),
           )
         }

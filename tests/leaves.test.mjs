@@ -1,7 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Color, Group } from 'three'
+import { mesh, stride } from '../src/mesh.ts'
 import { fallingLeaves } from '../src/leaves.ts'
+
+test('low foliage sways without particles, with shared corners pinned against logs', () => {
+  const world = { width: 2, length: 1, height: 1, palette: ['air', 'oak_log', 'oak_leaves'], ids: Uint16Array.of(1, 2) }
+  assert.equal(fallingLeaves(world), undefined)
+  const [batch] = mesh(world)
+  assert.ok(batch.wind)
+  const v = batch.vertices
+  for (let i = 0; i < v.length; i += stride) assert.equal(v[i + 13], Number(v[i] > 0))
+  world.ids[1] = 1
+  assert.ok(mesh(world).every(batch => !batch.wind))
+})
 
 function grove(width = 1) {
   const layer = width * width

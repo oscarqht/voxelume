@@ -1,3 +1,4 @@
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 import { transmission } from './refraction.ts'
 import * as T from 'three'
 import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js'
@@ -97,7 +98,7 @@ const skyShader = `
 varying vec3 direction;
 uniform vec3 solarDir, horizon, zenith;
 uniform float daylight;
-uniform bool haze, submerged;
+uniform bool submerged;
 void main(){
   vec3 d = normalize(direction);
   float mu = dot(d,solarDir);
@@ -115,16 +116,58 @@ void main(){
   float moon = step(mu,0.)*(1.-smoothstep(.023-aa,.023+aa,edge));
   c += vec3(1.,.76,.43)*smoothstep(-.025,.025,solarDir.y)*(sun*6. + pow(max(mu,0.),90.)*.42);
   c += vec3(.6,.78,1.)*smoothstep(-.025,.025,-solarDir.y)*(moon*1.8 + pow(max(-mu,0.),140.)*.14);
-  if(haze){
-    vec3 tangent = d - solarDir*mu;
-    float phi = atan(tangent.y, dot(tangent,right));
-    float rays = .6 + .18*sin(phi*24.) + .1*cos(phi*47.) + .12*sin(phi*13.);
-    c += vec3(1.,.68,.38)*daylight*rays*pow(max(mu,0.),9.)*.48;
-  }
   if(submerged) c = mix(vec3(.014,.04,.105),vec3(.09,.3,.56),max(d.y,0.))*(.2+.8*daylight);
   gl_FragColor=vec4(c,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
+}`
+
+// Integrate direct sunlight only along the visible part of each camera ray.
+const scatteringShader = `
+varying vec2 vUv;
+uniform sampler2D tDiffuse, sceneDepth, cloudMap;
+uniform highp sampler2DShadow sunDepth;
+uniform mat4 inverseProjection, eyeWorld, lightSpace;
+uniform vec3 solarDir, lightColor;
+uniform vec2 cloudOrigin;
+uniform float cloudHeight, blockSize, daylight;
+uniform bool cloudShade;
+void main(){
+  vec4 color = texture2D(tDiffuse,vUv);
+  float z = texture2D(sceneDepth,vUv).r;
+  vec4 view = inverseProjection * vec4(vec3(vUv,z)*2.-1.,1.);
+  vec3 path = mat3(eyeWorld) * (view.xyz/view.w);
+  vec3 dir = normalize(path);
+  float mu = max(dot(dir,solarDir),0.);
+  float phase = .12 + .88*pow(mu,5.);
+  float reach = min(length(path)/blockSize,144.);
+  // Sample equal portions of exponential falloff: jitter only affects
+  // occlusion boundaries, never the brightness of an unobstructed sky.
+  float scatter = 1.-exp(-reach/72.);
+  float jitter = fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+  const int steps = 24;
+  float lit = 0.;
+  for(int i=0; i<steps; ++i){
+    float distanceBlocks = -72.*log(1.-scatter*(float(i)+jitter)/float(steps));
+    vec3 p = eyeWorld[3].xyz + dir*(distanceBlocks*blockSize);
+    vec3 q = (lightSpace*vec4(p,1.)).xyz;
+    vec3 edge = abs(q-.5);
+    float border = max(max(edge.x,edge.y),edge.z);
+    float visibility = 1.;
+    if(border < .5){
+      q.z -= .00016;
+      visibility = mix(texture(sunDepth,q),1.,smoothstep(.45,.5,border));
+    }
+    if(cloudShade && p.y < cloudHeight){
+      vec2 uv = (p.xz-cloudOrigin+solarDir.xz*(cloudHeight-p.y)/solarDir.y)/(768.*blockSize)+.5;
+      if(max(abs(uv.x-.5),abs(uv.y-.5)) < .5)
+        visibility *= 1.-.82*texture2D(cloudMap,uv).r;
+    }
+    lit += visibility;
+  }
+  float strength = daylight*smoothstep(0.,.12,solarDir.y)*phase;
+  color.rgb += lightColor * strength * lit * (scatter*.17/float(steps));
+  gl_FragColor = color;
 }`
 
 const waterShader = `
@@ -169,7 +212,7 @@ export function atmosphere(scene: T.Scene, model: T.Group, renderer: T.WebGLRend
   const options = { clouds: true, cloudShade: true, haze: true, reflections: true, elevation: 64 }
   const u = {
     solarDir: { value: new T.Vector3() }, keyDir: { value: new T.Vector3() }, daylight: { value: 1 },
-    horizon: { value: new T.Color() }, zenith: { value: new T.Color() }, haze: { value: true },
+    horizon: { value: new T.Color() }, zenith: { value: new T.Color() },
     cloudOrigin: { value: new T.Vector2() }, cloudMap: { value: map }, cloudHeight: { value: 0 }, cloudShade: { value: true },
     blockSize: { value: 1 }, submerged: { value: false }, waterLine: { value: 0 },
     mirrorMatrix: { value: new T.Matrix4() }, mirrorMap: { value: null as T.Texture | null }, useMirror: { value: false },
@@ -208,7 +251,6 @@ export function atmosphere(scene: T.Scene, model: T.Group, renderer: T.WebGLRend
     }
     u.submerged.value = wet
     u.blockSize.value = scale
-    u.haze.value = options.haze
     clouds.visible = options.clouds && sky.visible && !wet
     clouds.scale.setScalar(scale)
     clouds.position.copy(model.position)
@@ -261,5 +303,29 @@ export function atmosphere(scene: T.Scene, model: T.Group, renderer: T.WebGLRend
       if(submerged) outgoingLight *= vec3(.32,.71,.95);
       #include <opaque_fragment>`)
   }
-  return { light, frame, shade, options, dome: sky, submerged: u.submerged }
+  function sunlight(sun: T.DirectionalLight) {
+    const uniforms = {
+      tDiffuse: { value: null }, sceneDepth: { value: null as T.Texture | null },
+      sunDepth: { value: null as T.Texture | null }, lightSpace: { value: sun.shadow.matrix },
+      lightColor: { value: sun.color }, inverseProjection: { value: new T.Matrix4() }, eyeWorld: { value: new T.Matrix4() },
+      solarDir: u.solarDir, daylight: u.daylight, blockSize: u.blockSize, cloudMap: u.cloudMap,
+      cloudShade: u.cloudShade, cloudOrigin: u.cloudOrigin, cloudHeight: u.cloudHeight,
+    }
+    const material = new T.ShaderMaterial({
+      uniforms, depthTest: false, depthWrite: false,
+      vertexShader: `varying vec2 vUv; void main(){vUv=uv; gl_Position=vec4(position.xy,0.,1.);}`,
+      fragmentShader: scatteringShader,
+    })
+    // Three creates the shadow target during the scene pass, including on the first frame.
+    material.onBeforeRender = () => { uniforms.sunDepth.value = sun.shadow.map?.depthTexture ?? null }
+    const pass = new ShaderPass(material)
+    function prepare(camera: T.Camera, depth: T.Texture | null) {
+      pass.enabled = options.haze && sky.visible && !u.submerged.value && sun.castShadow && u.solarDir.value.y > 0 && !!depth
+      uniforms.sceneDepth.value = depth
+      uniforms.inverseProjection.value = camera.projectionMatrixInverse
+      uniforms.eyeWorld.value = camera.matrixWorld
+    }
+    return { pass, prepare }
+  }
+  return { light, frame, shade, sunlight, options, dome: sky, submerged: u.submerged }
 }

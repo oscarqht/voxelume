@@ -228,11 +228,14 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   sun.shadow.radius = 1.5
   sun.shadow.bias = -0.00016
   const target = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: 2 })
+  target.depthTexture = new T.DepthTexture(1, 1)
   const composer = new EffectComposer(renderer, target)
+  const sunlight = sky.sunlight(sun)
   const bloom = new UnrealBloomPass(new T.Vector2(1, 1), 0, 0, 0)
   const pass = new RenderPass(scene, camera)
   composer.addPass(pass)
   composer.addPass(optics.underwater)
+  composer.addPass(sunlight.pass)
   composer.addPass(bloom)
   composer.addPass(new OutputPass())
   let dirty = true,
@@ -257,6 +260,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     optics.prepare(pass.camera, materials[2], model.scale.x, wet, active)
     // The submerged pass reuses its depth capture instead of rendering twice.
     pass.enabled = !optics.underwater.enabled
+    sunlight.prepare(pass.camera, composer.readBuffer.depthTexture)
     composer.render()
   }
   renderer.setAnimationLoop((time, frame) => {

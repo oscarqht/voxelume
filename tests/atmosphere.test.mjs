@@ -4,6 +4,33 @@ import * as T from 'three'
 import { atmosphere, cloudMask, solar } from '../src/atmosphere.ts'
 import { mesh, stride } from '../src/mesh.ts'
 
+test('sunlight follows the active camera, depth buffer and daytime shadow direction', () => {
+  const sky = atmosphere(new T.Scene(), new T.Group())
+  const sun = new T.DirectionalLight(), camera = new T.PerspectiveCamera()
+  sun.castShadow = true
+  const { pass, prepare } = sky.sunlight(sun)
+  const depth = new T.DepthTexture(8, 8)
+  for (const heading of [152, 332]) {
+    const noon = solar(720, heading)
+    sky.light(noon)
+    prepare(camera, depth)
+    assert.ok(pass.enabled)
+    assert.ok(pass.uniforms.solarDir.value.equals(noon.sun))
+    assert.equal(pass.uniforms.lightSpace.value, sun.shadow.matrix)
+    assert.equal(pass.uniforms.eyeWorld.value, camera.matrixWorld)
+    assert.equal(pass.uniforms.sceneDepth.value, depth)
+  }
+  prepare(camera, null)
+  assert.ok(!pass.enabled)
+  sky.options.haze = false
+  prepare(camera, depth)
+  assert.ok(!pass.enabled)
+  sky.options.haze = true
+  sky.light(solar(0, 152))
+  prepare(camera, depth)
+  assert.ok(!pass.enabled)
+})
+
 test('cloud coverage decreases from the model center toward the edges', () => {
   const n = 64, cells = cloudMask(n), center = (n - 1) / 2
   const bands = Array.from({ length: 5 }, () => ({ filled: 0, total: 0 }))

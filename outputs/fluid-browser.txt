@@ -1,0 +1,6 @@
+[32m[1m✓[22m[39m Running next.config.mjs took 8ms
+floating 114 ms, changed pixels vs first: 0
+waterfall 2468 ms, changed pixels vs first: 32809
+basin 12107 ms, changed pixels vs first: 84644
+reaction 14316 ms, changed pixels vs first: 304011
+PASS: production Chrome import, canvas changes, camera switch, no browser errors

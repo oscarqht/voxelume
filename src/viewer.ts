@@ -1,3 +1,4 @@
+import { lavaShader } from './lava.ts'
 import { markers } from './markers.ts'
 import type { PlacementGuide } from './placement.ts'
 import { exploration } from './explore.ts'
@@ -9,7 +10,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { surfaces, type Pack } from './textures.ts'
-import { stride, type Batch } from './mesh.ts'
+import { simulate } from './fluids.ts'
+import { mesh, stride, type Batch } from './mesh.ts'
 
 const directions = [
   [0.57, 0.5, 1],
@@ -34,6 +36,7 @@ function geometry(vertices: Float32Array) {
     ['uv', 2, 9],
     ['shade', 1, 11],
     ['spill', 1, 12],
+    ['flow', 1, 13],
   ] as const)
     g.setAttribute(name, new T.InterleavedBufferAttribute(buf, size, offset))
   const index = new Uint16Array((buf.count / 4) * 6)
@@ -43,6 +46,8 @@ function geometry(vertices: Float32Array) {
 }
 
 export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
+  const clock = { value: 0 }, packedLava = { value: false }
+  let simulation: ReturnType<typeof simulate<World>>, nextTick = 0, nextWave = 0
   const drawMarkers = markers(overlay)
   let guide: PlacementGuide | undefined
   let heading = 0,
@@ -76,19 +81,41 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       depthWrite: group !== 1,
     })
     m.onBeforeCompile = (shader) => {
+      shader.uniforms.waveTime = clock
       shader.uniforms.occlusion = occlusion
       shader.vertexShader =
-        'attribute float shade; attribute float spill; varying float glow; uniform float occlusion;\n' +
+        'attribute float flow; varying float phase; attribute float shade; attribute float spill; varying float glow; uniform float occlusion;\n' +
         shader.vertexShader.replace(
           '#include <color_vertex>',
-          '#include <color_vertex>\nglow=spill; vColor.rgb *= mix(1.0,shade,occlusion);',
+          '#include <color_vertex>\nphase=flow; glow=spill; vColor.rgb *= mix(1.0,shade,occlusion);',
         )
       shader.fragmentShader =
-        'varying float glow;\n' +
+        'varying float glow; varying float phase; uniform float waveTime;\n' +
         shader.fragmentShader.replace(
           '#include <opaque_fragment>',
-          'outgoingLight += diffuseColor.rgb * vec3(1.75,.58,.13)*glow;\n#include <opaque_fragment>',
+          `if (glow < 0.0) {
+             float flicker = 1.0 + .045*sin(waveTime*2.3) + .025*sin(waveTime*4.7);
+             outgoingLight += (diffuseColor.rgb + .045) * vec3(3.6,.83,.075) * (-glow) * flicker;
+           } else outgoingLight += diffuseColor.rgb * vec3(1.75,.58,.13)*glow;
+           #include <opaque_fragment>`,
         )
+      if (group === 2)
+        shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+          float wave = (phase - 4096.0) * 7.0 - waveTime * 4.5;
+          outgoingLight *= 1.0 + 0.14*sin(wave) + 0.08*cos(wave*2.3);
+          #include <opaque_fragment>`)
+      if (group === 3) {
+        shader.uniforms.packedLava = packedLava
+        shader.vertexShader = 'varying vec2 lavaUV;\n' + shader.vertexShader.replace(
+          '#include <begin_vertex>', `#include <begin_vertex>
+          lavaUV = abs(normal.y) > .5 ? position.xz : vec2(position.x + position.z, position.y);`)
+        shader.fragmentShader = lavaShader + shader.fragmentShader.replace('#include <opaque_fragment>', `
+          if (phase != 0.0) {
+            float t = floor(waveTime*12.0)/12.0;
+            outgoingLight = packedLava ? diffuseColor.rgb * (1.55 + .12*sin(t*2.0)) : molten(t, phase);
+          }
+          #include <opaque_fragment>`)
+      }
       if (group === 3)
         shader.fragmentShader = shader.fragmentShader.replace(
           '#include <emissivemap_fragment>',
@@ -142,6 +169,15 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   renderer.setAnimationLoop((time, frame) => {
     const dt = T.MathUtils.clamp((time - last) / 1000, 0, 0.08)
     last = time
+    if (simulation && !saved && time >= nextWave) {
+      clock.value = time / 1000
+      nextWave = time + 50
+      if (time >= nextTick) {
+        nextTick = time + 250
+        if (simulation.step()) replaceMeshes(mesh(simulation.world), true)
+      }
+      invalidate()
+    }
     if (controls.enabled) controls.update(dt)
     else if (explore.update(dt, frame)) invalidate()
     if (explore.presenting) {
@@ -314,6 +350,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     for (const m of children) (m as T.Mesh).geometry.dispose()
   }
   function applyTextures(keys: string[], overrides: Pack) {
+    packedLava.value = overrides.has('lava_still')
     const map = keys.length ? surfaces(keys, overrides) : null
     materials[0].map?.dispose()
     for (const material of materials) {
@@ -325,8 +362,11 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     renderer.shadowMap.needsUpdate = true
     invalidate()
   }
-  function replaceMeshes(batches: Batch[]) {
-    applyTextures(batches[0]?.tiles ?? [], pack)
+  function replaceMeshes(batches: Batch[], ticking = false) {
+    const keys = batches[0]?.tiles ?? []
+    if (!ticking || keys.length !== tiles.length || keys.some((key, i) => key !== tiles[i]))
+      applyTextures(keys, pack)
+    renderer.shadowMap.needsUpdate = true
     dispose(model.children)
     model.clear()
     const bounds = new T.Box3()
@@ -400,7 +440,9 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       saved = undefined
     }
     const { batches: _, ...grid } = world
-    explore.load(grid, center, size)
+    simulation = simulate(grid)
+    nextTick = performance.now() + 250
+    explore.load(simulation?.world ?? grid, center, size)
     return preservedView
   }
   function save(name: string) {

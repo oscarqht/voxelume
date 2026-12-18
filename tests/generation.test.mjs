@@ -25,7 +25,7 @@ test('reject malformed, oversized, invalid states and out-of-bounds edits', asyn
     { size: [0, 1, 1], ops: base.ops },
     { ...base, size: [192, 192, 192] },
     { ...base, size: [3, 3, 3] },
-    ...['lava', 'air', 'oak_stairs[facing=up]'].map((b) => ({
+    ...['lava[level=16]', 'air', 'oak_stairs[facing=up]'].map((b) => ({
       size,
       ops: [['fill', b, 0, 0, 0, 1, 1, 1]],
     })),

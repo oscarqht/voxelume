@@ -1,0 +1,56 @@
+
+> voxelume@1.0.0 test
+> node --test tests/*.test.mjs
+
+✔ floating sources share barriers, respect terrain and outlets, and coexist with falls (14.979ms)
+✔ barriers prevent flow and support a player without rendering or hiding source faces (7.13675ms)
+✔ falls precede lateral flow; lava advances every sixth tick; original survives (2.812292ms)
+✔ source, flowing and descending lava react differently (12.139208ms)
+✔ dry models and oversized previews skip simulation (31.534875ms)
+✔ Sponge v3 hollow room and targeted door patch round-trip (15.841791ms)
+✔ reject malformed, oversized, invalid states and out-of-bounds edits (0.69075ms)
+✔ base and full completion URL validation (0.210166ms)
+✔ pasted models URL is normalized to chat without losing query parameters (0.0495ms)
+✔ Alpha gateway shortcuts and full URL resolve to the same chat route (0.090833ms)
+✔ single blocks, flat designs and long spans retain their dimensions (12.69225ms)
+✔ common Java block variants survive export and refinement (3.036125ms)
+✔ unknown blocks require an explicit valid choice once per material (3.727167ms)
+✔ Walk collides with glass; free flight goes through and can land again (1.653709ms)
+✔ Half steps, stairs and head clearance (1.218541ms)
+✔ Gravity, jumping, respawn and floor selection under plants (1.31775ms)
+✔ Head-relative movement normalizes diagonal speed (0.115667ms)
+✔ WebXR thumbstick deadzone, handedness, trigger and grip mapping (0.490667ms)
+✔ Walk uses the visible base above empty padding, while flight can pass below it (0.402792ms)
+✔ Water-only builds do not trap the visitor in a respawn loop (0.71275ms)
+✔ fragmented stream keeps UTF-8 content and ignores non-output fields (2.767125ms)
+✔ draft activity counts complete operations only and strips block states (0.559708ms)
+✔ incomplete, failed and oversized responses cannot produce a plan (0.645167ms)
+✔ provider framing can exceed 4 MiB without losing a small plan (32.444125ms)
+✔ stop includes the last delta and does not wait for transport shutdown (0.165542ms)
+✔ DONE cannot turn a filtered response into a successful plan (0.235542ms)
+✔ the plan budget still applies to UTF-8 bytes, not character count (13.252042ms)
+✔ byte-split SSE emits only complete operations in order before DONE (9.486541ms)
+✔ Sponge 1: sparse palette and multibyte VarInts (3.455416ms)
+✔ Sponge 2: sparse palette and multibyte VarInts (10.209584ms)
+✔ Sponge 3: sparse palette and multibyte VarInts (3.59025ms)
+✔ Reject broken and oversized schematics (2.216083ms)
+✔ Sakura Cottage has solids, glass, water, lights, occlusion and spill (78.468084ms)
+✔ WorldEdit v1: player is at clipboard origin, independent of source coordinates (0.632833ms)
+✔ WorldEdit v2: player is at clipboard origin, independent of source coordinates (0.175084ms)
+✔ WorldEdit v3: player is at clipboard origin, independent of source coordinates (0.148125ms)
+✔ Missing offsets use the WorldEdit corner default; corrupt ones do not invent an origin (0.370583ms)
+✔ An occupied head block warns without moving the reference player (0.153375ms)
+✔ Facing only changes the way fixed world offsets are described (0.140083ms)
+✔ production requires external storage across releases (768.942125ms)
+✔ grass, horizontal logs, facing and partial block mappings (1.081292ms)
+✔ slabs crop side UVs rather than squeezing a whole tile (0.954042ms)
+✔ original tiles are distinct, deterministic and preserve cutouts and translucent glass (4.192584ms)
+✔ reject oversized and malformed packs before decoding images (0.547167ms)
+ℹ tests 44
+ℹ suites 0
+ℹ pass 44
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 931.573291

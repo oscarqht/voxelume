@@ -500,6 +500,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     explore.setMode('orbit')
     saved = snapshot()
     model.clear()
+    renderer.shadowMap.needsUpdate = true
     invalidate()
   }
   function draft(world: World & { batches: Batch[] }, placement: PlacementGuide, refining: boolean) {

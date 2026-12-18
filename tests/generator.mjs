@@ -237,9 +237,57 @@ try {
   missing = ''
   requests.length = 0
   console.log('Empty input blocked, text-only and image-only generation with Astra alias recovery OK')
-  await page.setInputFiles('#references', [first, second, first])
+  const prompt = page.locator('#prompt')
+  const thumbnails = page.locator('#attachments img')
+  await prompt.fill('Simplify this cottage.')
+  const paste = async (count, size = 1, type = 'image/png') => {
+    await prompt.evaluate((input, { count, size, type }) => {
+      const data = new DataTransfer()
+      for (let i = 0; i < count; i++) data.items.add(new File([new Uint8Array(size)], 'ref', { type }))
+      input.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, cancelable: true }))
+    }, { count, size, type })
+    await page.waitForSelector('#prompt:enabled')
+  }
+  await paste(11)
+  assert.match(await page.innerText('#feedback'), /10 references/)
+  await paste(1, 8 * 1024 * 1024 + 1)
+  assert.match(await page.innerText('#feedback'), /8 MiB/)
+  await paste(1, 1, 'image/gif')
+  assert.match(await page.innerText('#feedback'), /PNG, JPEG or WebP/)
+  assert.equal(await thumbnails.count(), 0)
+
+  await page.context().grantPermissions(['clipboard-write'], { origin: site.url })
+  await page.evaluate(async png => {
+    const blob = await (await fetch('data:image/png;base64,' + png)).blob()
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+  }, first.buffer.toString('base64'))
+  await prompt.press('ControlOrMeta+v')
+  await thumbnails.first().waitFor()
+  assert.equal(await thumbnails.count(), 1)
+  // Simulate an encoded image that fits alone but exceeds the budget with the first.
+  await page.evaluate(() => {
+    const original = HTMLCanvasElement.prototype.toDataURL
+    HTMLCanvasElement.prototype.toDataURL = function () {
+      HTMLCanvasElement.prototype.toDataURL = original
+      return 'x'.repeat(22 * 1024 * 1024)
+    }
+  })
+  await page.keyboard.press('ControlOrMeta+v')
+  await page.getByText(/Chat attachments too large/).waitFor()
+  assert.equal(await thumbnails.count(), 1)
+  await page.click('#attachments button')
+  assert.equal(await thumbnails.count(), 0)
+  await prompt.press('ControlOrMeta+v')
+  await thumbnails.first().waitFor()
+  const pasted = await thumbnails.getAttribute('src')
+  assert.equal(await prompt.inputValue(), 'Simplify this cottage.')
+  await page.evaluate(() => navigator.clipboard.writeText(' Use a teal roof and a reading nook.'))
+  await page.keyboard.press('ControlOrMeta+v')
+  assert.equal(await prompt.inputValue(), 'Simplify this cottage. Use a teal roof and a reading nook.')
+  assert.equal(requests.length, 0)
+  await page.setInputFiles('#references', [second, first])
   await page.click('#attachments button:last-child')
-  await page.fill('#prompt', 'Simplify this cottage. Use a teal roof and a reading nook.')
+  assert.equal(await thumbnails.count(), 2)
   mode = 'stream'
   await shot('references')
   await pause(1300)
@@ -270,6 +318,7 @@ try {
   assert.equal(requests[0].body.model, 'gpt-6.3-astra')
   assert.equal(requests[0].body.messages[1].content.length, 3)
   assert.equal(requests[0].body.reasoning_effort, 'high')
+  assert.equal(requests[0].body.messages[1].content[1].image_url.url, pasted)
   response = patch
   await page
     .locator('#prompt')
@@ -289,6 +338,7 @@ try {
   const messages = requests[1].body.messages
   assert.deepEqual(messages[0], instruction)
   assert.deepEqual(messages[1], requests[0].body.messages[1])
+  console.log('Clipboard image and text, attachment limits, removal, initial and follow-up references OK')
   assert.match(messages.at(-1).content[0].text, /dark_prismarine/)
   // Substitute only the OS dialog; use a real browser file handle and read it back after close.
   const downloads = []

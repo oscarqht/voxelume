@@ -1,0 +1,32 @@
+Voxelume clipboard paste | Chrome on macOS
+npm run build (Next.js and offline): exit 0
+tsc --noEmit: exit 0
+git diff --check: clean
+npm test:
+ℹ tests 66
+ℹ suites 0
+ℹ pass 66
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 916.684042
+node tests/generator.mjs: exit 0 (mock provider; interruption errors intentional; 22 MiB test uses simulated canvas output)
+Original MP4 and WebM byte equality, video-only generation, mixed refinement, removal and invalid video OK
+Empty input blocked, text-only and image-only generation with Astra alias recovery OK
+Early: 437 blocks · Preview
+Intermediate: 1,363 blocks · Preview
+Provider completing initial response
+Clipboard image and text, attachment limits, removal, initial and follow-up references OK
+Decoded streamed export equals direct compilation of initial + patch
+Header direct save and fallback match panel download byte for byte
+Mock vision, two references, text refinement, download and round trip OK: [ 23, 17, 19 ] 1844 blocks
+Generation stream failed: Provider stream ended before completion. Retry the build.
+Invalid, cancelled and truncated refinements left history unchanged
+Cancelled and truncated visible refinements restored committed count and export
+Local material replacement without regeneration OK
+Live draft updates, elapsed time, refinement, stream cancellation and JSON fallback OK
+Generation stream failed: Provider interrupted the build. Retry or check provider status.
+Next.js same-origin requests, no-CORS provider, private endpoint controls and errors OK
+Server credentials, legacy cleanup, invalid plan, retry, cancellation, mobile layout OK
+Chrome native clipboard paste, focus, text and removal passed

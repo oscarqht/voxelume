@@ -1,3 +1,4 @@
+import { interview, mechanical, preset } from './interview.ts'
 import { bindSave } from './save-schematic.ts'
 import { providerIdleTimeout, providerTimeout, type Activity } from './plan-stream.ts'
 import { bindLibrary, key, store } from './library.ts'
@@ -87,6 +88,7 @@ export function bindGenerator(
     link = el<HTMLAnchorElement>('schem'),
     download = el<HTMLButtonElement>('download-schem'),
     history = el('history')
+  const choices = interview(prompt)
   const turns: Turn[] = []
   let references: string[] = [],
     plan: Plan | undefined,
@@ -211,6 +213,7 @@ export function bindGenerator(
     title = note.textContent = ''
     note.classList.remove('warning')
     plan = undefined
+    choices.clear()
     turns.length = 0
     references = []
     attachments()
@@ -223,7 +226,11 @@ export function bindGenerator(
   const abort = () => active?.abort()
   cancel.onclick = abort
   send.onclick = async () => {
-    const text = prompt.value.trim()
+    const text = choices.resolve(prompt.value.trim(), plan?.requirements)
+    if (text === undefined) {
+      feedback.textContent = 'Answer each question, then continue.'
+      return
+    }
     if (!references.length && !text) {
       feedback.textContent = plan
         ? 'Describe a change or attach a reference.'
@@ -274,7 +281,8 @@ export function bindGenerator(
     aside.scrollTop = aside.scrollHeight
     const live = livePreview(plan, signal)
     try {
-      const response = await generate(turns, text, references, signal, plan, update, live.update)
+      const local = !plan && !references.length && preset(text)
+      const response = local || await generate(turns, text, references, signal, plan, update, live.update)
       live.stop()
       signal.throwIfAborted()
       waiting = false
@@ -283,30 +291,42 @@ export function bindGenerator(
       detail.textContent = 'Checking dimensions and placing blocks…'
       await new Promise(resolve => setTimeout(resolve, 0))
       signal.throwIfAborted()
-      const next = await compile(response, plan, async (block, choices) => {
+      const assemble = async (response: Awaited<ReturnType<typeof generate>>) => {
+        if (mechanical.test(text) && !plan?.ops.some(op => /piston|redstone_lamp/.test(op[1])) && !response?.ops?.some((op: unknown[]) => /piston|redstone_lamp/.test(String(op[1]))))
+          throw Error('No working mechanism was supplied. Try a piston door, a switch lamp or a retractable floor.')
+        return compile(response, plan, async (block, choices) => {
+          signal.throwIfAborted()
+          stage.textContent = 'Choose a replacement'
+          detail.textContent = `Unsupported block: ${block}. Replace all uses in this build without regenerating.`
+          const select = document.createElement('select')
+          select.ariaLabel = 'Replacement block'
+          select.add(new Option('Choose a block…', ''))
+          for (const name of [...choices].sort()) select.add(new Option(name, name))
+          const apply = document.createElement('button')
+          apply.type = 'button'
+          apply.textContent = 'Replace and continue'
+          apply.disabled = true
+          select.onchange = () => { apply.disabled = !select.value }
+          wait.replaceChildren(select, apply)
+          aside.scrollTop = aside.scrollHeight
+          select.focus()
+          return new Promise<string>((resolve, reject) => {
+            const stop = () => reject(signal.reason)
+            signal.addEventListener('abort', stop, { once: true })
+            apply.onclick = () => {
+              signal.removeEventListener('abort', stop)
+              resolve(select.value)
+            }
+          }).finally(() => wait.replaceChildren())
+        })
+      }
+      const next = await assemble(response).catch(async error => {
         signal.throwIfAborted()
-        stage.textContent = 'Choose a replacement'
-        detail.textContent = `Unsupported block: ${block}. Replace all uses in this build without regenerating.`
-        const select = document.createElement('select')
-        select.ariaLabel = 'Replacement block'
-        select.add(new Option('Choose a block…', ''))
-        for (const name of [...choices].sort()) select.add(new Option(name, name))
-        const apply = document.createElement('button')
-        apply.type = 'button'
-        apply.textContent = 'Replace and continue'
-        apply.disabled = true
-        select.onchange = () => { apply.disabled = !select.value }
-        wait.replaceChildren(select, apply)
-        aside.scrollTop = aside.scrollHeight
-        select.focus()
-        return new Promise<string>((resolve, reject) => {
-          const stop = () => reject(signal.reason)
-          signal.addEventListener('abort', stop, { once: true })
-          apply.onclick = () => {
-            signal.removeEventListener('abort', stop)
-            resolve(select.value)
-          }
-        }).finally(() => wait.replaceChildren())
+        if (local || !mechanical.test(text) || !/circuit|signal|mechanism|piston|control|timing|output/i.test(String(error))) throw error
+        stage.textContent = 'Repairing circuit · 1 of 1'
+        detail.textContent = String(error)
+        const retry = await generate(turns, `${text}\nReplan once. Validation failed: ${String(error)}. Preserve all requested behavior.`, references, signal, plan, update)
+        return assemble(retry)
       })
       signal.throwIfAborted()
       // Prepare a self-contained download before the click. WebKit can leave blob:
@@ -322,6 +342,8 @@ export function bindGenerator(
       live.commit()
       // Commit the conversation only once the viewer has accepted the file.
       setDownload(next.file, url)
+      if (mechanical.test(text) || plan?.requirements) next.plan.requirements = [plan?.requirements, text].filter(Boolean).join('\n').slice(-4000)
+      choices.clear()
       plan = next.plan
       turns.push({ text, references, reply: next.reply })
       const user = document.createElement('p'),

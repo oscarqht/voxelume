@@ -1,0 +1,51 @@
+
+> voxelume@1.0.0 test:browser
+> node tests/browser.mjs && node tests/explore.mjs && node tests/generator.mjs
+
+[33m[1m⚠[22m[39m Warning: Next.js inferred your workspace root, but it may not be correct.
+ We detected multiple lockfiles and selected the directory of /Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-interactive-redstone-generation/package-lock.json as the root directory.
+ To silence this warning, set `turbopack.root` in your Next.js config, or consider removing one of the lockfiles if it's not needed.
+   See https://nextjs.org/docs/app/api-reference/config/next-config-js/turbopack#root-directory for more information.
+ Detected additional lockfiles: 
+   * /Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-interactive-redstone-generation/dist/check.8POa5f/package-lock.json
+
+[32m[1m✓[22m[39m Running next.config.mjs took 9ms
+Production build: player, orientation, dimensions and Orbit restoration OK
+Offline: orbit, camera presets, zoom controls and sunset PNG export OK
+Walked off imported blocks onto the floor with shadows disabled
+Lighting controls, invalid file recovery, v2 import, sample reload, mobile layout and zero offline HTTP requests OK
+[33m[1m⚠[22m[39m Warning: Next.js inferred your workspace root, but it may not be correct.
+ We detected multiple lockfiles and selected the directory of /Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-interactive-redstone-generation/package-lock.json as the root directory.
+ To silence this warning, set `turbopack.root` in your Next.js config, or consider removing one of the lockfiles if it's not needed.
+   See https://nextjs.org/docs/app/api-reference/config/next-config-js/turbopack#root-directory for more information.
+ Detected additional lockfiles: 
+   * /Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-interactive-redstone-generation/dist/check.8POa5f/package-lock.json
+
+[32m[1m✓[22m[39m Running next.config.mjs took 10ms
+Keyboard walk, jump, flight, mouse look, respawn, VR fallback and orbit restore OK
+Mobile joystick + simultaneous look, ascend/descend and release OK
+Quest 3 emulator: WebXR entry, walk, fly toggle, lift, snap turn and session exit OK
+[33m[1m⚠[22m[39m Warning: Next.js inferred your workspace root, but it may not be correct.
+ We detected multiple lockfiles and selected the directory of /Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-interactive-redstone-generation/package-lock.json as the root directory.
+ To silence this warning, set `turbopack.root` in your Next.js config, or consider removing one of the lockfiles if it's not needed.
+   See https://nextjs.org/docs/app/api-reference/config/next-config-js/turbopack#root-directory for more information.
+ Detected additional lockfiles: 
+   * /Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-interactive-redstone-generation/dist/check.8POa5f/package-lock.json
+
+[32m[1m✓[22m[39m Running next.config.mjs took 9ms
+Original MP4 and WebM byte equality, video-only generation, mixed refinement, removal and invalid video OK
+Empty input blocked, text-only and image-only generation with Astra alias recovery OK
+Early: 437 blocks · Preview
+Intermediate: 1,363 blocks · Preview
+Provider completing initial response
+Decoded streamed export equals direct compilation of initial + patch
+Header direct save and fallback match panel download byte for byte
+Mock vision, two references, text refinement, download and round trip OK: [ 23, 17, 19 ] 1844 blocks
+Generation stream failed: Provider stream ended before completion. Retry the build.
+Invalid, cancelled and truncated refinements left history unchanged
+Cancelled and truncated visible refinements restored committed count and export
+Local material replacement without regeneration OK
+Live draft updates, elapsed time, refinement, stream cancellation and JSON fallback OK
+Generation stream failed: Provider interrupted the build. Retry or check provider status.
+Next.js same-origin requests, no-CORS provider, private endpoint controls and errors OK
+Server credentials, legacy cleanup, invalid plan, retry, cancellation, mobile layout OK

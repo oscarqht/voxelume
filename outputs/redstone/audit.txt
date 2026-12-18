@@ -1,0 +1,5 @@
+SHA-256 8eba861c836a7b9268d82dcc1cb2215c4620f7f2d3de13fdf1b6b2c91ca5f0eb
+PASS: Sponge v3 / Java DataVersion 3955; 14×12×14; vanilla palette, no command blocks or block entities.
+PASS: floor and ceiling buttons share a lit copper bulb, comparator faces its input, both dust branches supported, minimum power 1.
+PASS: 12 matched two-tick repeaters, sticky bases and heads face 12 oak blocks with headroom. Four stair levels and cellar corridor clear.
+Static NBT audit only. No in-game execution or WorldEdit paste was performed.

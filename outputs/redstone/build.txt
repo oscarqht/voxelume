@@ -1,0 +1,26 @@
+[1m[38;2;173;127;168m▲ Next.js 16.5.2[39m[22m (webpack)
+[32m[1m✓[22m[39m Running next.config.mjs took 10ms
+
+[37m[1m [22m[39m Creating an optimized production build ...
+[32m[1m✓[22m[39m Compiled successfully in 2.7s
+[37m[1m [22m[39m Running TypeScript ...
+[37m[1m [22m[39m Finished TypeScript in 364ms ...
+[37m[1m [22m[39m Collecting page data using 6 workers ...
+[37m[1m [22m[39m Generating static pages using 6 workers (0/5) ...
+[37m[1m [22m[39m Generating static pages using 6 workers (1/5) 
+[37m[1m [22m[39m Generating static pages using 6 workers (2/5) 
+[37m[1m [22m[39m Generating static pages using 6 workers (3/5) 
+[32m[1m✓[22m[39m Generating static pages using 6 workers (5/5) in 127ms
+[37m[1m [22m[39m Finalizing page optimization ...
+[37m[1m [22m[39m Collecting build traces ...
+
+[4mRoute (app)[24m
+┌ ○ /
+├ ○ /_not-found
+├ ƒ /api/builds
+└ ƒ /api/generate
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+

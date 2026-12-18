@@ -1,3 +1,4 @@
+import { circuit } from './circuit.ts'
 import { lines, type Activity } from './plan-stream.ts'
 import { Int16, Int32, write } from 'nbtify'
 
@@ -43,9 +44,20 @@ for (const material of ['oak', 'spruce', 'birch', 'dark_oak', 'cherry', 'acacia'
     blocks.push(`${material}_stairs[facing=${facing}]`)
 }
 // Accept additional Java states only for known materials and properties.
+const facing = ['north','south','east','west'], bool = ['false','true'], link = ['none','side','up']
+blocks.push('lever','stone_button','stone_pressure_plate','redstone_wire','redstone_block','redstone_torch','repeater','comparator','waxed_copper_bulb','redstone_lamp','piston','sticky_piston','piston_head')
 const materials = new Set(blocks.map(block => block.split('[')[0]))
 const wet = { waterlogged: ['true', 'false'] }
 const rules: [RegExp, Record<string, string[]>][] = [
+  [/^(lever|stone_button)$/, { facing, face:['wall','floor','ceiling'], powered:bool }],
+  [/^stone_pressure_plate$/, { powered:bool }],
+  [/^redstone_wire$/, { east:link,west:link,north:link,south:link,power:Array.from({length:16},(_,i)=>String(i)) }],
+  [/^repeater$/, {facing, delay:['1','2','3','4'],locked:['false'],powered:bool}],
+  [/^comparator$/, {facing,mode:['compare'],powered:bool}],
+  [/^(sticky_)?piston$/, {facing:[...facing,'up','down'],extended:bool}],
+  [/^piston_head$/, {facing:[...facing,'up','down'],short:['false'],type:['sticky','normal']}],
+  [/^waxed_copper_bulb$/, {lit:bool,powered:bool}],
+  [/^redstone_(torch|lamp)$/, {lit:bool}],
   [/^(water|lava)$/, { level: Array.from({ length: 16 }, (_, i) => String(i)) }],
   [/_stairs$/, { ...wet, facing: ['north', 'east', 'south', 'west'], half: ['top', 'bottom'],
     shape: ['straight', 'inner_left', 'inner_right', 'outer_left', 'outer_right'] }],
@@ -84,10 +96,12 @@ Return ONLY a JSON object with summary (short description), size ([width,height,
 Each operation is [kind,block,x1,y1,z1,x2,y2,z2] with inclusive integer coordinates from min to max inside the zero-based size. Use "fill" for a solid cuboid or single block, "shell" for its six outer faces. Later operations overwrite earlier ones. Use air to carve. Leave at least one non-air block.
 Limits: 1–192 blocks per axis, width × height × depth at most 2,000,000 cells, 1,200 operations total. For refinements send ONLY new operations to overlay the previous plan. Preserve unaffected parts and keep size unchanged or expand it.
 Use real water and lava sources, not glass, wool or magma substitutes. For rivers, waterfalls, lava falls, fountains and natural pools use water or lava, leave the flow path clear and include terrain and room for flow. For decorative suspended fluids ONLY, use floating_water or floating_lava per operation (exported as real sources with invisible side and bottom barriers). Reserve one cell of clearance below and around them. Use explicit air cuts for intentional outlets. Mix these independently within a build.
-Use ONLY these exact block strings: floating_water floating_lava ${blocks.join(' ')}`
+For functional requests lay out real Java circuits. Horizontal supported dust runs lose 1 per block; include wire side connections. Use lever or stone_button[face=floor,facing=north,powered=false] or stone_pressure_plate on solid supports. Use repeater[facing=west,delay=2,locked=false,powered=false] for east output, comparator facing INPUT to read waxed_copper_bulb[lit=false,powered=false] for toggle memory. Include redstone_lamp[lit=false] or sticky_piston[facing=east,extended=false]. Leave travel space, max 12 blocks, clear 2-high walking routes, conceal with solid walls. Avoid feedback, quasi-connectivity, observers, locking and unsupported components. Preserve existing mechanisms on refinement.
+Use ONLY these exact block strings (Java properties allowed): floating_water floating_lava ${blocks.join(' ')}`
 
 type Op = ['fill' | 'shell', string, number, number, number, number, number, number]
 export interface Plan {
+  requirements?: string
   size: number[]
   ops: Op[]
 }
@@ -110,7 +124,9 @@ export async function compile(raw: unknown, previous?: Plan,
   )
     throw invalid
   const [w, h, d] = size
-  const plan = { size, ops: [...(previous?.ops ?? []), ...ops] }
+  const plan: Plan = { size, ops: [...(previous?.ops ?? []), ...ops] }
+  const requirements = (raw as Plan).requirements ?? previous?.requirements
+  if (typeof requirements === 'string') plan.requirements = requirements.slice(-4000)
   if (Math.max(...size) > 192 || w * h * d > 2_000_000 || plan.ops.length > 1200) throw large
   const data = new Int8Array(w * h * d)
   const palette = new Map([['air', 0]])
@@ -138,6 +154,8 @@ export async function compile(raw: unknown, previous?: Plan,
     const floating = /^floating_(water|lava)$/.exec(block)
     let state = floating?.[1] ?? blockState(block) ?? replacements.get(block)
     if (!state) {
+      if (/piston|redstone|repeater|comparator|button|lever|pressure_plate|observer|command_block|copper_bulb/i.test(block))
+        throw Error(`Unsupported circuit state: ${block}. No decorative replacement was made.`)
       if (!/^[a-z0-9_:,= \[\]-]+$/i.test(block) || !block.trim()) throw invalid
       if (!replace) throw Error(`Unsupported block “${block}” in operation ${index + 1}.`)
       state = await replace(block, blocks)
@@ -176,6 +194,11 @@ export async function compile(raw: unknown, previous?: Plan,
       }
       data[n] = palette.get('barrier')!
     }
+  }
+  if ([...palette.keys()].some(s => /redstone|piston|button|pressure_plate|lever|repeater|comparator|copper_bulb/.test(s))) {
+    const network = circuit({ width: w, length: d, ids: Uint16Array.from(data), palette: [...palette.keys()] })
+    if (!network) throw Error('Circuit was overwritten. Leave the mechanism clear.')
+    network.validate()
   }
   const bytes = await write(
     {

@@ -1278,3 +1278,14 @@ aside.generating > :not(#ai) {
   .actions button { padding-inline: 6px; }
   #import span { display: none; }
 }
+
+#interview:empty { display: none; }
+#interview fieldset { margin: 10px 0; padding: 10px; border: 1px solid #87959c66; border-radius: 12px; }
+#interview legend { font-weight: 600; }
+#interview small { display: block; margin-bottom: 6px; line-height: 1.5; }
+#ai #interview button { margin: 2px; padding: 6px 9px; height: auto; width: auto; font-size: 12px; }
+#ai #interview button[aria-pressed=true] { background: #176956; color: white; }
+#interview input { width: 100%; padding: 8px; border: 1px solid #87959c66; border-radius: 8px; margin-top: 6px; }
+#circuit { position: fixed; z-index: 9; left: 16px; bottom: 80px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; background: #162629ee; color: white; border-radius: 16px; font-size: 12px; max-width: min(580px, 90vw); max-height: 25vh; overflow: auto; }
+#circuit button { padding: 8px; border-radius: 9px; background: #32494b; color: white; text-transform: capitalize; }
+#circuit button:hover { background: #186854; }

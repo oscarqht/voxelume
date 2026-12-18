@@ -82,8 +82,8 @@ export function spawnPoint(s: Schematic): Position {
 
 // Feet and velocity are in schematic coordinates (one block per metre).
 export function player(world: World, floorY = 0) {
-  const { width: w, height: h, length: d, ids, spawn } = world,
-    boxes = shapes(world.palette)
+  const { width: w, height: h, length: d, ids, spawn } = world
+  let boxes = shapes(world.palette)
   const pos = { ...spawn }
   let velocity = 0,
     grounded = true
@@ -94,6 +94,7 @@ export function player(world: World, floorY = 0) {
   }
   // Highest intersecting surface, including the two separate halves of stairs.
   function obstacle(px: number, py: number, pz: number, body = height) {
+    if (boxes.length !== world.palette.length) boxes = shapes(world.palette)
     let top = py < floorY ? floorY : -Infinity
     for (let y = Math.max(0, Math.floor(py)); y < Math.min(h, py + body); y++)
       for (let z = Math.max(0, Math.floor(pz - radius)); z < Math.min(d, pz + radius); z++)

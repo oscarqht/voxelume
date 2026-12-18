@@ -139,9 +139,26 @@ export function bindGenerator(
       if (control !== cancel && control.id !== 'ai-close') control.disabled = value
   }
   el('attach').onclick = () => picker.click()
-  picker.onchange = async () => {
+  picker.onchange = () => {
     const files = [...picker.files!]
     picker.value = ''
+    void addReferences(files)
+  }
+  prompt.onpaste = async event => {
+    const data = event.clipboardData
+    if (!data || prompt.disabled) return
+    // Files and items usually describe the same images. Read only one list.
+    const files = data.files.length
+      ? [...data.files]
+      : [...data.items].flatMap(item => item.getAsFile() ?? [])
+    const images = files.filter(file => file.type.startsWith('image/'))
+    if (!images.length) return
+    event.preventDefault()
+    await addReferences(images)
+    // Locking the controls during decoding can blur the textarea.
+    if (document.activeElement === document.body) prompt.focus()
+  }
+  async function addReferences(files: File[]) {
     feedback.textContent = ''
     if (turns.reduce((n, t) => n + t.references.length, references.length) + files.length > 10) {
       feedback.textContent = 'Limit: 10 references per chat.'

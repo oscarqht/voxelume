@@ -1,5 +1,7 @@
 import type { Schematic } from './schematic.ts'
 
+export class CircuitError extends Error {}
+
 const control = /^(lever|stone_button|stone_pressure_plate)$/
 const actuator = /^(sticky_piston|piston|redstone_lamp)$/
 const diode = /^(comparator|repeater)$/
@@ -16,7 +18,7 @@ export function circuit(grid: Pick<Schematic, 'ids' | 'palette' | 'width' | 'len
   const flags = palette.map((s) => part.test(s.split('[')[0]))
   for (let i = 0; i < ids.length; i++)
     if (flags[ids[i]]) {
-      if (nodes.length >= 512) throw Error('Preview supports at most 512 circuit components.')
+      if (nodes.length >= 512) throw new CircuitError('Preview supports at most 512 circuit components.')
       nodes.push(i)
     }
   if (!nodes.length) return
@@ -52,7 +54,7 @@ export function circuit(grid: Pick<Schematic, 'ids' | 'palette' | 'width' | 'len
   const id = (s: string) => {
     let n = palette.indexOf(s)
     if (n < 0) {
-      if (palette.length >= 65536) throw Error('Circuit palette full.')
+      if (palette.length >= 65536) throw new CircuitError('Circuit palette full.')
       n = palette.push(s) - 1
     }
     return n
@@ -72,7 +74,7 @@ export function circuit(grid: Pick<Schematic, 'ids' | 'palette' | 'width' | 'len
   const delays = new Map<number, number>()
   const release = new Map<number, number>()
   function press(i: number) {
-    if (!controls.includes(i)) throw Error('Unknown control')
+    if (!controls.includes(i)) throw new CircuitError('Unknown control')
     if (name(i) === 'lever') set(i, 'powered', !on(i))
     else {
       set(i, 'powered', true)
@@ -83,14 +85,20 @@ export function circuit(grid: Pick<Schematic, 'ids' | 'palette' | 'width' | 'len
     const step = direction(i),
       head = i + step,
       target = head + step
-    if (!valid(i, head)) throw Error('Piston faces outside build.')
+    const xyz = (j: number) => `(${j % w}, ${Math.floor(j / layer)}, ${Math.floor(j / w) % d})`
+    const piston = `Piston at ${xyz(i)} facing ${field(state(i), 'facing') ?? 'north'}`
+    if (!valid(i, head)) throw new CircuitError(`${piston} faces outside the build. Leave room for the head.`)
     const movable = (j: number) =>
       ids[j] && !part.test(name(j)) && !/obsidian|barrier|piston_head|water|lava|bedrock/.test(name(j))
     if (extend) {
       let j = head
       while (ids[j]) {
-        if (!movable(j) || !valid(j, j + step) || Math.abs((j - head) / step) >= 12)
-          throw Error('Piston blocked or over 12-block push limit.')
+        if (!movable(j))
+          throw new CircuitError(`${piston} is blocked by ${name(j)} at ${xyz(j)}. Reroute the lane or move the obstruction.`)
+        if (Math.abs((j - head) / step) >= 12)
+          throw new CircuitError(`${piston} reaches a 13th block (${name(j)} at ${xyz(j)}). Split the load across independent pistons; the push limit is 12.`)
+        if (!valid(j, j + step))
+          throw new CircuitError(`${piston} is blocked at the build edge after ${name(j)} at ${xyz(j)}. Leave an empty destination inside the build.`)
         j += step
       }
       for (; j !== head; j -= step) ids[j] = ids[j - step]
@@ -98,7 +106,7 @@ export function circuit(grid: Pick<Schematic, 'ids' | 'palette' | 'width' | 'len
         `piston_head[facing=${field(state(i), 'facing') ?? 'north'},short=false,type=${name(i) === 'sticky_piston' ? 'sticky' : 'normal'}]`,
       )
     } else {
-      if (name(head) !== 'piston_head') throw Error('Extended piston missing head.')
+      if (name(head) !== 'piston_head') throw new CircuitError('Extended piston missing head.')
       ids[head] = 0
       if (name(i) === 'sticky_piston' && valid(head, target) && movable(target)) {
         ids[head] = ids[target]
@@ -192,8 +200,8 @@ export function circuit(grid: Pick<Schematic, 'ids' | 'palette' | 'width' | 'len
     delays.clear()
   }
   function validate() {
-    if (controls.length > 16) throw Error('At most 16 independent controls can be validated.')
-    if (!outputs.length || !controls.length) throw Error('Circuit needs a control and a piston or lamp.')
+    if (controls.length > 16) throw new CircuitError('At most 16 independent controls can be validated.')
+    if (!outputs.length || !controls.length) throw new CircuitError('Circuit needs a control and a piston or lamp.')
     for (const i of nodes) {
       if (
         control.test(name(i)) ||
@@ -202,12 +210,12 @@ export function circuit(grid: Pick<Schematic, 'ids' | 'palette' | 'width' | 'len
       ) {
         const j = support(i)
         if (!valid(i, j) || !ids[j] || /wire|button|torch|repeater|stairs|slab/.test(name(j)))
-          throw Error('Unsupported circuit placement: ' + name(i))
+          throw new CircuitError('Unsupported circuit placement: ' + name(i))
       }
       if (control.test(name(i)) && !near(i).some((j) => !ids[j] && (!ids[j + layer] || !ids[j - layer])))
-        throw Error('Inaccessible control: leave two blocks of clearance.')
+        throw new CircuitError('Inaccessible control: leave two blocks of clearance.')
       if (on(i, 'extended') && name(i + direction(i)) !== 'piston_head')
-        throw Error('Missing piston head.')
+        throw new CircuitError('Missing piston head.')
     }
     // Opposed, initially extended sticky banks form a two-wide deck.
     const deck = outputs.filter(
@@ -223,12 +231,12 @@ export function circuit(grid: Pick<Schematic, 'ids' | 'palette' | 'width' | 'len
     for (const i of deck)
       for (const j of [i + 2, i + 3]) {
         if (!ids[j] || ids[j + layer] || ids[j + 2 * layer])
-          throw Error('Blocked deck: leave the payload and two clear blocks above each lane.')
+          throw new CircuitError('Blocked deck: leave the payload and two clear blocks above each lane.')
       }
     const reached = new Set<number>()
     const settle = () => {
       for (let t = 0; t < 40; t++) if (!tick()) return
-      throw Error('Unstable timing or feedback loop.')
+      throw new CircuitError('Unstable timing or feedback loop.')
     }
     settle()
     const baseline = outputs.map(state)
@@ -244,9 +252,9 @@ export function circuit(grid: Pick<Schematic, 'ids' | 'palette' | 'width' | 'len
       for (let t = 0; t < 30; t++) {
         const pending = tick()
         if (deck.some((i) => on(i, 'extended') !== on(i + 5, 'extended')))
-          throw Error('Incompatible timing for opposed pistons.')
+          throw new CircuitError('Incompatible timing for opposed pistons.')
         if (deck.some((i) => !on(i, 'extended') && (ids[i + 2] || ids[i + 3])))
-          throw Error('Piston failed to clear the deck.')
+          throw new CircuitError('Piston failed to clear the deck.')
         outputs.forEach((i, k) => {
           if (state(i) !== baseline[k]) {
             changed = true
@@ -268,18 +276,18 @@ export function circuit(grid: Pick<Schematic, 'ids' | 'palette' | 'width' | 'len
             ids[j - 1],
         )
       )
-        throw Error('Inaccessible piston opening.')
-      if (!changed) throw Error('Disconnected control or insufficient signal strength.')
+        throw new CircuitError('Inaccessible piston opening.')
+      if (!changed) throw new CircuitError('Disconnected control or insufficient signal strength.')
       if (outputs.some((i, k) => state(i) !== baseline[k])) {
         press(input)
         settle()
       }
       if (travel.some((j, k) => before[k] !== ids[j]))
-        throw Error('Piston failed to return its payload.')
+        throw new CircuitError('Piston failed to return its payload.')
       if (outputs.some((i, k) => state(i) !== baseline[k]))
-        throw Error('Circuit failed to reset; check timing.')
+        throw new CircuitError('Circuit failed to reset; check timing.')
     }
-    if (reached.size !== outputs.length) throw Error('Disconnected output.')
+    if (reached.size !== outputs.length) throw new CircuitError('Disconnected output.')
     reset()
   }
   return { controls, outputs, press, tick, reset, validate, name, state }

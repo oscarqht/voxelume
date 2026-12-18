@@ -1,4 +1,4 @@
-import { circuit } from './circuit.ts'
+import { circuit, CircuitError } from './circuit.ts'
 import { lines, type Activity } from './plan-stream.ts'
 import { Int16, Int32, write } from 'nbtify'
 
@@ -108,6 +108,19 @@ export interface Plan {
 
 export async function compile(raw: unknown, previous?: Plan,
   replace?: (block: string, choices: readonly string[]) => Promise<string>,
+  requirePiston = false,
+) {
+  return assemblePlan(raw, previous, replace, requirePiston, false)
+}
+
+// Only recovery can produce an unfinished file. Never use this path for library saves.
+export function recoverDraft(raw: Plan, previous?: Plan) {
+  return assemblePlan(raw, previous, undefined, false, true)
+}
+
+async function assemblePlan(raw: unknown, previous: Plan | undefined,
+  replace: ((block: string, choices: readonly string[]) => Promise<string>) | undefined,
+  requirePiston: boolean, draft: boolean,
 ) {
   const invalid = Error(
     'Invalid structure plan. Retry with a simpler design.',
@@ -124,7 +137,8 @@ export async function compile(raw: unknown, previous?: Plan,
   )
     throw invalid
   const [w, h, d] = size
-  const plan: Plan = { size, ops: [...(previous?.ops ?? []), ...ops] }
+  const base = previous?.ops ?? []
+  const plan: Plan = { size, ops: [...base, ...(draft ? ops.slice(0, 1200 - base.length) : ops)] }
   const requirements = (raw as Plan).requirements ?? previous?.requirements
   if (typeof requirements === 'string') plan.requirements = requirements.slice(-4000)
   if (Math.max(...size) > 192 || w * h * d > 2_000_000 || plan.ops.length > 1200) throw large
@@ -133,8 +147,13 @@ export async function compile(raw: unknown, previous?: Plan,
   const intent = new Uint8Array(data.length) // 1: suspended, 2: explicit opening
   let budget = 16_000_000
   const replacements = new Map<string, string>()
+  const retained: Plan['ops'] = []
   for (const [index, op] of plan.ops.entries()) {
-    if (!Array.isArray(op) || op.length !== 8) throw invalid
+    const optional = draft && index >= base.length
+    if (!Array.isArray(op) || op.length !== 8) {
+      if (optional) continue
+      throw invalid
+    }
     const [kind, block, x, y, z, X, Y, Z] = op
     if (
       (kind !== 'fill' && kind !== 'shell') ||
@@ -149,13 +168,16 @@ export async function compile(raw: unknown, previous?: Plan,
       X >= w ||
       Y >= h ||
       Z >= d
-    )
+    ) {
+      if (optional) continue
       throw invalid
+    }
     const floating = /^floating_(water|lava)$/.exec(block)
     let state = floating?.[1] ?? blockState(block) ?? replacements.get(block)
     if (!state) {
+      if (optional) continue
       if (/piston|redstone|repeater|comparator|button|lever|pressure_plate|observer|command_block|copper_bulb/i.test(block))
-        throw Error(`Unsupported circuit state: ${block}. No decorative replacement was made.`)
+        throw new CircuitError(`Unsupported circuit state: ${block}. No decorative replacement was made.`)
       if (!/^[a-z0-9_:,= \[\]-]+$/i.test(block) || !block.trim()) throw invalid
       if (!replace) throw Error(`Unsupported block “${block}” in operation ${index + 1}.`)
       state = await replace(block, blocks)
@@ -164,10 +186,13 @@ export async function compile(raw: unknown, previous?: Plan,
     }
     // Keep the exported palette and future refinement context identical.
     if (!floating && block !== state) plan.ops[index] = [kind, state, x, y, z, X, Y, Z]
+    const volume = (X - x + 1) * (Y - y + 1) * (Z - z + 1)
+    if (optional && ((!palette.has(state) && palette.size >= 128) || volume > budget)) continue
+    if (draft) retained.push(plan.ops[index])
     if (!palette.has(state)) palette.set(state, palette.size)
     const id = palette.get(state)!
     // Palette stays within Sponge's single-byte VarInt range.
-    budget -= (X - x + 1) * (Y - y + 1) * (Z - z + 1)
+    budget -= volume
     if (budget < 0 || id >= 128) throw large
     for (let j = y; j <= Y; j++)
       for (let k = z; k <= Z; k++)
@@ -195,9 +220,14 @@ export async function compile(raw: unknown, previous?: Plan,
       data[n] = palette.get('barrier')!
     }
   }
-  if ([...palette.keys()].some(s => /redstone|piston|button|pressure_plate|lever|repeater|comparator|copper_bulb/.test(s))) {
+  if (draft) {
+    if (retained.length <= base.length) throw invalid
+    plan.ops = retained
+  } else if (requirePiston || [...palette.keys()].some(s => /redstone|piston|button|pressure_plate|lever|repeater|comparator|copper_bulb/.test(s))) {
     const network = circuit({ width: w, length: d, ids: Uint16Array.from(data), palette: [...palette.keys()] })
-    if (!network) throw Error('Circuit was overwritten. Leave the mechanism clear.')
+    if (!network) throw new CircuitError('Circuit was overwritten. Leave the mechanism clear.')
+    if (requirePiston && !network.outputs.some(i => network.name(i).endsWith('piston')))
+      throw new CircuitError('Repair removed the piston mechanism. Restore functional pistons.')
     network.validate()
   }
   const bytes = await write(
@@ -222,7 +252,7 @@ export async function compile(raw: unknown, previous?: Plan,
   )
   return {
     plan,
-    file: new File([new Uint8Array(bytes)], 'Voxelume.schem', { type: 'application/octet-stream' }),
+    file: new File([new Uint8Array(bytes)], draft ? 'Voxelume-unfinished.schem' : 'Voxelume.schem', { type: 'application/octet-stream' }),
     reply:
       typeof summary === 'string' && summary.trim()
         ? summary.slice(0, 300)

@@ -72,6 +72,8 @@ const woods = /^(oak|dark_oak|pale_oak|birch|acacia|spruce|cherry|jungle|mangrov
 
 export function faceTexture(state: string, face: number) {
   const name = state.split('[')[0]
+  if (/redstone_lamp|copper_bulb/.test(name)) return state.includes('lit=true') ? 'glowstone' : 'brown_terracotta'
+  if (name === 'redstone_wire') return state.includes('power=0') ? 'nether_bricks' : 'red_concrete'
   if (name === 'grass_block') return face === 2 ? 'grass_block_top' : face === 3 ? 'dirt' : 'grass_block_side'
   if (/_log$|_stem$|_pillar$|^hay_block$|^basalt$/.test(name)) {
     const axis = state.match(/axis=([xyz])/)?.[1] ?? 'y'
@@ -116,7 +118,7 @@ type Vec = [number, number, number]
 type Part = { lo: Vec; hi: Vec; paint: Paint }
 export function block(state: string) {
   const name = state.split('[')[0]
-  const group = /glass/.test(name)
+  const group = /lit=true|power=[1-9]|powered=true/.test(state) && /lamp|bulb|wire|repeater|comparator|lever|button/.test(name) ? 3 : /glass/.test(name)
     ? 1
     : name === 'water'
       ? 2
@@ -172,7 +174,15 @@ export function block(state: string) {
   } else if (name.includes('torch')) {
     add(0.44, 0, 0.44, 0.56, 0.5, 0.56, iron)
     thin(0.085, 0.5, 0.69)
-  } else if (name.includes('button')) add(0.32, 0.36, 0, 0.68, 0.64, 0.14)
+  } else if (name === 'lever') {
+    plate(0.12)
+    thin(0.09, 0.12, state.includes('powered=true') ? 0.36 : 0.72)
+  } else if (/^(repeater|comparator)$/.test(name)) {
+    plate(0.125)
+    thin(0.09, 0.125, 0.38)
+  } else if (name.includes('button') && state.includes('face=floor')) thin(0.2, 0, 0.14)
+  else if (name.includes('button') && state.includes('face=ceiling')) thin(0.2, 0.86, 1)
+  else if (name.includes('button')) add(0.32, 0.36, 0, 0.68, 0.64, 0.14)
   else if (/tulip|poppy|daisy|allium|dandelion|orchid|cornflower|peony|rose_bush|sunflower/.test(name)) {
     add(0.45, 0, 0.45, 0.55, 0.7, 0.55, stem)
     add(0.2, 0.24, 0.44, 0.69, 0.38, 0.56, stem)

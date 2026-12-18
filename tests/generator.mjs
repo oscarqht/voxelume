@@ -349,7 +349,22 @@ try {
     return Array.from(new Uint8Array(await (await file.getFile()).arrayBuffer()))
   })
   assert.deepEqual(Buffer.from(headerSaved), bytes)
-  await page.evaluate(() => { window.showSaveFilePicker = undefined })
+  // Simulate a writer that accepts 100% of the bytes but never finishes closing.
+  await page.clock.install()
+  await page.evaluate(() => {
+    window.accepted = 0
+    window.showSaveFilePicker = async () => ({
+      createWritable: async () => new WritableStream({
+        write(chunk) { window.accepted += chunk.byteLength },
+        close() { window.closing = true; return new Promise(() => {}) },
+      }),
+    })
+  })
+  await header.click()
+  await page.waitForFunction(() => window.closing)
+  assert.equal(await page.evaluate(() => window.accepted), bytes.length)
+  await page.clock.fastForward(30001)
+  await page.getByText(/Could not save directly/).waitFor()
   const fallback = page.waitForEvent('download')
   await header.click()
   const completed = await fallback

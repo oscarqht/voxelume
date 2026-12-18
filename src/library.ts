@@ -1,3 +1,4 @@
+import { bindSave } from './save-schematic.ts'
 import type { Plan } from './generation.ts'
 
 interface Version {
@@ -98,9 +99,16 @@ export function bindLibrary(toggle: HTMLButtonElement, restore: (v: Version, fil
       const download = node('a', 'Download')
       download.href = part(v.id, 'file')
       download.download = v.name + '.schem'
+      const load = async () => {
+        const response = await request(download.href)
+        const blob = await response.blob()
+        if (!blob.size || blob.type !== 'application/octet-stream') throw Error('Invalid build response')
+        return new File([blob], download.download, { type: blob.type })
+      }
+      bindSave(download, load, text => { message.textContent = text })
       const open = () => run(async () => {
         message.textContent = 'Opening version…'
-        const file = new File([await (await request(download.href)).blob()], download.download)
+        const file = await load()
         await restore(v, file, await (await request(part(v.id, 'plan'))).json())
         dialog.close()
       })

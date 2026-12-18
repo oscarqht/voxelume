@@ -1211,6 +1211,19 @@ aside.generating > :not(#ai) {
   font: inherit;
   color-scheme: dark;
 }
+#recovery:not([hidden]) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  align-items: center;
+}
+#recovery p, #draft-continue {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+#draft-download { color: var(--mint); text-align: center; }
+#ai section #draft-continue { border-color: var(--mint); }
+#ai section #draft-discard { grid-column: 1 / -1; color: var(--dim); }
 #feedback {
   color: #ffb191;
 }

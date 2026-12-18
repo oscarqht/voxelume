@@ -355,8 +355,10 @@ type Finish = (error?: string) => void
 let pending: Finish | undefined
 // One worker job in flight and one latest prefix; never queue a replay.
 function livePreview(previous: Plan | undefined, signal: AbortSignal) {
-  let loader: Worker | undefined, timer: number | undefined, latest: Plan | undefined
+  let loader: Worker | undefined, timer: number | undefined, latest: Plan | File | undefined
   let busy = false, stopped = false, visible = false
+  const circuit = document.getElementById('circuit')
+  const statsHidden = $('.stats').hidden
   const disabled = save.disabled
   const dimensions = $('#size').textContent
   const view = $('#view').textContent
@@ -368,16 +370,18 @@ function livePreview(previous: Plan | undefined, signal: AbortSignal) {
       busy = true
       loader ??= createLoader()
       loader.onerror = stop
+      const unfinished = latest instanceof File
       loader.onmessage = ({ data }) => {
         if (stopped) return
         busy = false
         if (!data.error && !explore.presenting) {
-          if (!visible) {
+          if (!visible || !previous) {
             spin(false)
             save.disabled = true
             $('#modes').hidden = true
             if (!previous) $('#view').textContent = 'Perspective'
-            $('#name').textContent = 'Live preview'
+            if (circuit) circuit.hidden = true
+            $('#name').textContent = unfinished ? 'Unfinished draft' : 'Live preview'
             $('#size').textContent = `${data.width} × ${data.height} × ${data.length}`
             visible = true
           }
@@ -386,7 +390,7 @@ function livePreview(previous: Plan | undefined, signal: AbortSignal) {
         }
         schedule()
       }
-      loader.postMessage({ plan: latest, previous })
+      loader.postMessage(unfinished ? latest : { plan: latest, previous })
       latest = undefined
     }, 100)
   }
@@ -401,6 +405,8 @@ function livePreview(previous: Plan | undefined, signal: AbortSignal) {
     if (visible) {
       visible = false
       app.rollback()
+      if (circuit) circuit.hidden = false
+      $('.stats').hidden = statsHidden
       save.disabled = disabled
       $('#modes').hidden = disabled
       $('#count').textContent = count
@@ -411,7 +417,24 @@ function livePreview(previous: Plan | undefined, signal: AbortSignal) {
   }
   signal.addEventListener('abort', restore, { once: true })
   return {
-    update(plan: Plan) { latest = plan; schedule() },
+    clear() {
+      if (previous || visible || explore.presenting) return
+      // A slow starter schematic must not repopulate the stage while we wait.
+      request++
+      worker?.terminate()
+      status('')
+      spin(false)
+      app.clearStage()
+      visible = true
+      save.disabled = true
+      if (circuit) circuit.hidden = true
+      $('#modes').hidden = true
+      $('.stats').hidden = false
+      $('#count').textContent = '0 blocks'
+      $('#size').textContent = ''
+      $('#name').textContent = 'New build'
+    },
+    update(plan: Plan | File) { latest = plan; schedule() },
     stop,
     restore,
     commit() {

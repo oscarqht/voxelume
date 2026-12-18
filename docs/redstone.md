@@ -6,7 +6,13 @@ In AI Generate, type **Build a furnished cottage with a retractable floor and ba
 
 The interview uses English text cues, not a separate model call. It asks about missing choices such as activation, extent, concealment and whether a button should latch. Type a custom answer instead of clicking an option, or select **Let AI decide** to use the recommendation. Editing the draft prompt clears pending answers. Resolved instructions are included in the chat and saved plan for refinements (last 4,000 characters of requirements). A fully specified request can go straight to generation.
 
-Recognized compact requests use local designs. Examples: **Piston door with a lever**, **Secret entrance with a lever**, **Redstone lamp with a lever**. The open demonstration door closes when powered; the stone passage starts closed. The cottage supports 2×4, 2×5 and 2×6 moving decks. References, refinements and custom requests use the existing provider pipeline with Java block-state instructions. For eligible mechanism validation failures, the panel requests one new plan. A failed build is not a new saved revision. The interview and preset matching are heuristics, not a general parser: check custom constraints against the preview.
+Recognized compact requests use local designs. Examples: **Piston door with a lever**, **Secret entrance with a lever**, **Redstone lamp with a lever**. The open demonstration door closes when powered; the stone passage starts closed. The cottage supports 2×4, 2×5 and 2×6 moving decks. References, refinements and custom requests use the existing provider pipeline with Java block-state instructions. For AI-generated circuit validation failures, the panel automatically requests up to two repairs, including for refinements. Each sends the rejected operations and diagnostic along with the original request and references. These extra provider calls can add time and cost. Cancel to stop. Local presets and provider errors do not trigger repair requests. A failed build is not a new saved revision. The interview and preset matching are heuristics, not a general parser: check custom constraints against the preview.
+
+## Recover unfinished work
+
+If generation stops after returning usable block operations, Voxelume keeps an **unfinished draft** in this tab. New builds preview automatically; use **Preview draft** on a failed refinement to compare it with the last working build. **Continue from draft** sends the retained layout and error back for corrections. **Retry** instead starts from the last accepted version. Only validated results enter history and the shared library.
+
+Use **Download draft .schem** before refreshing, restarting or switching builds. This file preserves geometry, not the conversation. Malformed or unsupported operations may be skipped and circuits may not work. There is no new draft if the provider returned no usable operations. Cancelling still rolls back the current attempt.
 
 ## Operate the viewer
 

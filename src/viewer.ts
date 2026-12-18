@@ -495,13 +495,18 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       position: camera.position.clone(), target: controls.target.clone(), orbitScale, view, guide }
   }
   let saved: ReturnType<typeof snapshot> | undefined
+  function clearStage() {
+    if (saved) return
+    explore.setMode('orbit')
+    saved = snapshot()
+    model.clear()
+    invalidate()
+  }
   function draft(world: World & { batches: Batch[] }, placement: PlacementGuide, refining: boolean) {
+    const first = !draftWorld
     draftWorld = world
-    const first = !saved
     if (first) {
-      explore.setMode('orbit')
-      saved = snapshot()
-      model.clear()
+      clearStage()
       guide = placement
       center.setScalar(0)
       size.set(world.width, world.height, world.length)
@@ -534,17 +539,18 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   function load(world: World & { batches: Batch[] }, placement: PlacementGuide) {
     explore.setMode('orbit')
     guide = placement
-    const preservedView = !!saved
+    const preservedView = !!draftWorld
     pack = new Map()
     const bounds = replaceMeshes(world.batches)
-    if (!saved) {
+    if (!preservedView) {
       bounds.getCenter(center)
       bounds.getSize(size)
       orbitScale = 59 / size.length()
       setScale()
       lighting()
       fit(0)
-    } else {
+    }
+    if (saved) {
       dispose(saved.children)
       saved = undefined
     }
@@ -579,6 +585,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     get tiles() { return tiles },
     textures(overrides: Pack) { applyTextures(tiles, overrides) },
     load,
+    clearStage,
     draft,
     rollback,
     thumbnail(batches?: Batch[]) {

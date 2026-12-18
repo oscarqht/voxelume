@@ -1,8 +1,10 @@
+import { CircuitError } from './circuit.ts'
+import { repairCircuit } from './circuit-repair.ts'
 import { interview, mechanical, preset } from './interview.ts'
 import { bindSave } from './save-schematic.ts'
 import { providerIdleTimeout, providerTimeout, type Activity } from './plan-stream.ts'
 import { bindLibrary, key, store } from './library.ts'
-import { generate, compile, type Plan, type Turn } from './generation.ts'
+import { generate, compile, recoverDraft, type Plan, type Turn } from './generation.ts'
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 
@@ -72,7 +74,8 @@ export function bindGenerator(
   showPanel: (show: boolean) => void,
   status: (text: string, temporary: boolean) => void,
   livePreview: (previous: Plan | undefined, signal: AbortSignal) => {
-    update: (plan: Plan) => void; stop: () => void; restore: () => void; commit: () => void
+    clear: () => void
+    update: (plan: Plan | File) => void; stop: () => void; restore: () => void; commit: () => void
   },
   thumbnail: (file?: File) => Promise<string>,
   preview: (file: File, signal: AbortSignal) => Promise<void>,
@@ -94,6 +97,7 @@ export function bindGenerator(
     plan: Plan | undefined,
     active: AbortController | undefined
   function open(on: boolean) {
+    if (!on && !savedDraft) hideDraft()
     panel.hidden = !on
     aside.classList.toggle('generating', on)
     aside.ariaLabel = on ? 'AI Generate' : 'Render settings'
@@ -182,12 +186,36 @@ export function bindGenerator(
     })
     download.onclick = () => link.click()
   }
+  const recovery = el('recovery')
+  const viewDraft = el<HTMLButtonElement>('draft-view')
+  const draftLink = el<HTMLAnchorElement>('draft-download')
+  let savedDraft: { plan: Plan; file: File; request: string; error: string } | undefined
+  let draftView: ReturnType<typeof livePreview> | undefined
+  function hideDraft() {
+    draftView?.restore()
+    draftView = undefined
+    viewDraft.textContent = 'Preview draft'
+  }
+  function clearDraft() {
+    hideDraft()
+    savedDraft = undefined
+    recovery.hidden = true
+    draftLink.removeAttribute('href')
+  }
+  viewDraft.onclick = () => {
+    if (draftView) return hideDraft()
+    if (!savedDraft) return
+    draftView = livePreview(plan, new AbortController().signal)
+    draftView.update(savedDraft.file)
+    viewDraft.textContent = 'Close preview'
+  }
   const note = el('save-note')
   const library = el<HTMLButtonElement>('saved-builds')
   let group = key(), parent: string | null = null
   let title = ''
   if (!toggle.hidden && location.protocol !== 'file:') bindLibrary(library, async (row, file, restored) => {
     if (active) throw Error('Busy')
+    hideDraft()
     active = new AbortController()
     try {
       const url = await dataURL(file)
@@ -207,6 +235,7 @@ export function bindGenerator(
   })
   const placeholder = prompt.placeholder
   el('restart').onclick = () => {
+    clearDraft()
     setDownload()
     group = key()
     parent = null
@@ -225,9 +254,17 @@ export function bindGenerator(
   }
   const abort = () => active?.abort()
   cancel.onclick = abort
-  send.onclick = async () => {
-    const text = choices.resolve(prompt.value.trim(), plan?.requirements)
+  send.onclick = () => run()
+  el('draft-discard').onclick = clearDraft
+  el('draft-continue').onclick = () => run(savedDraft)
+  async function run(resume?: typeof savedDraft) {
+    const base = resume?.plan ?? plan
+    const text = choices.resolve(prompt.value.trim() || resume?.request || '', base?.requirements)
     if (text === undefined) {
+      if (!base && !draftView && (prompt.value.trim() || references.length)) {
+        draftView = livePreview(undefined, new AbortController().signal)
+        draftView.clear()
+      }
       feedback.textContent = 'Answer each question, then continue.'
       return
     }
@@ -279,10 +316,20 @@ export function bindGenerator(
     tick()
     const timer = window.setInterval(tick, 1000)
     aside.scrollTop = aside.scrollHeight
-    const live = livePreview(plan, signal)
+    hideDraft()
+    const live = livePreview(base, signal)
+    if (!base) live.clear()
+    let streamed: Plan | undefined
+    const candidates: Plan[] = []
     try {
-      const local = !plan && !references.length && preset(text)
-      const response = local || await generate(turns, text, references, signal, plan, update, live.update)
+      const local = !base && !references.length && preset(text)
+      const request = resume
+        ? `Continue this unfinished plan. Preserve existing work; supply only corrective and missing operations. Last error: ${resume.error}\n${text}`
+        : text
+      const response = local || await generate(turns, request, references, signal, base, update, partial => {
+        streamed = partial
+        live.update(partial)
+      })
       live.stop()
       signal.throwIfAborted()
       waiting = false
@@ -291,10 +338,11 @@ export function bindGenerator(
       detail.textContent = 'Checking dimensions and placing blocks…'
       await new Promise(resolve => setTimeout(resolve, 0))
       signal.throwIfAborted()
-      const assemble = async (response: Awaited<ReturnType<typeof generate>>) => {
-        if (mechanical.test(text) && !plan?.ops.some(op => /piston|redstone_lamp/.test(op[1])) && !response?.ops?.some((op: unknown[]) => /piston|redstone_lamp/.test(String(op[1]))))
-          throw Error('No working mechanism was supplied. Try a piston door, a switch lamp or a retractable floor.')
-        return compile(response, plan, async (block, choices) => {
+      const assemble = async (response: Plan, requirePiston = false) => {
+        candidates.push(response)
+        if (mechanical.test(text) && !base?.ops.some(op => /piston|redstone_lamp/.test(op[1])) && !response?.ops?.some((op: unknown[]) => /piston|redstone_lamp/.test(String(op[1]))))
+          throw new CircuitError('No working mechanism was supplied. Try a piston door, a switch lamp or a retractable floor.')
+        return compile(response, base, async (block, choices) => {
           signal.throwIfAborted()
           stage.textContent = 'Choose a replacement'
           detail.textContent = `Unsupported block: ${block}. Replace all uses in this build without regenerating.`
@@ -318,16 +366,24 @@ export function bindGenerator(
               resolve(select.value)
             }
           }).finally(() => wait.replaceChildren())
-        })
+        }, requirePiston || !!resume?.plan.ops.some(op => /^(sticky_)?piston(\[|$)/.test(op[1])))
       }
-      const next = await assemble(response).catch(async error => {
-        signal.throwIfAborted()
-        if (local || !mechanical.test(text) || !/circuit|signal|mechanism|piston|control|timing|output/i.test(String(error))) throw error
-        stage.textContent = 'Repairing circuit · 1 of 1'
-        detail.textContent = String(error)
-        const retry = await generate(turns, `${text}\nReplan once. Validation failed: ${String(error)}. Preserve all requested behavior.`, references, signal, plan, update)
-        return assemble(retry)
-      })
+      const next = local ? await assemble(response) : await repairCircuit(
+        response, base, signal, assemble, async (instruction, status, reason) => {
+          stage.textContent = status
+          detail.textContent = reason
+          waiting = true
+          lastUpdate = performance.now()
+          const repaired = await generate(turns, `${request}\n${instruction}`, references, signal, base, info => {
+            update(info)
+            stage.textContent = status
+          })
+          waiting = false
+          wait.textContent = ''
+          stage.textContent = 'Checking repaired circuit'
+          return repaired
+        },
+      )
       signal.throwIfAborted()
       // Prepare a self-contained download before the click. WebKit can leave blob:
       // downloads pending after receiving every byte. Keep the schematic local.
@@ -340,9 +396,10 @@ export function bindGenerator(
       await preview(next.file, signal)
       signal.throwIfAborted()
       live.commit()
+      clearDraft()
       // Commit the conversation only once the viewer has accepted the file.
       setDownload(next.file, url)
-      if (mechanical.test(text) || plan?.requirements) next.plan.requirements = [plan?.requirements, text].filter(Boolean).join('\n').slice(-4000)
+      if (mechanical.test(text) || base?.requirements) next.plan.requirements = [base?.requirements, text === resume?.request ? '' : text].filter(Boolean).join('\n').slice(-4000)
       choices.clear()
       plan = next.plan
       turns.push({ text, references, reply: next.reply })
@@ -378,6 +435,22 @@ export function bindGenerator(
         : e instanceof Error
           ? e.message
           : 'Generation failed.'
+      if (!signal.aborted) {
+        // Prefer the user's original draft over a failed, possibly simplified repair.
+        if (streamed) candidates.push(streamed)
+        for (const candidate of candidates) {
+          const draft = await recoverDraft(candidate, base).catch(() => undefined)
+          if (!draft) continue
+          const url = await dataURL(draft.file).catch(() => '')
+          if (!url || signal.aborted) break
+          draft.plan.requirements = [base?.requirements, text].filter(Boolean).join('\n').slice(-4000)
+          savedDraft = { ...draft, request: text, error: feedback.textContent ?? '' }
+          draftLink.href = url
+          draftLink.download = draft.file.name
+          recovery.hidden = false
+          break
+        }
+      }
       send.textContent = 'Retry'
     } finally {
       active = undefined
@@ -386,7 +459,8 @@ export function bindGenerator(
       card.hidden = true
       send.hidden = false
       cancel.hidden = true
+      if (savedDraft && !signal.aborted && !plan) viewDraft.click()
     }
   }
-  return abort
+  return () => { hideDraft(); abort() }
 }

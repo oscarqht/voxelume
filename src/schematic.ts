@@ -83,12 +83,13 @@ export async function decode(file: Blob): Promise<Schematic> {
     const name = state.replace(/^minecraft:/, '')
     index.set(
       key,
-      /^(air|cave_air|void_air|structure_void|light|barrier)(\[|$)/.test(name)
+      /^(air|cave_air|void_air|structure_void|light)(\[|$)/.test(name)
         ? 0
         : palette.push(name) - 1,
     )
   }
   const ids = new Uint16Array(volume)
+  const visible = palette.map(name => !/^barrier(\[|$)/.test(name))
   let count = 0,
     pos = 0
   for (let i = 0; i < volume; i++) {
@@ -104,7 +105,7 @@ export async function decode(file: Blob): Promise<Schematic> {
     const mapped = index.get(id)
     if (mapped === undefined) throw Error('A block references an unknown palette entry.')
     ids[i] = mapped
-    if (mapped) count++
+    if (mapped && visible[mapped]) count++
   }
   if (pos !== raw.length) throw Error('Block data does not match schematic dimensions.')
   if (!count) throw Error('This schematic has no visible blocks.')

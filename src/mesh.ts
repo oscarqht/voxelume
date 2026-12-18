@@ -1,3 +1,4 @@
+import { fluid } from './fluids.ts'
 import { block, faceTexture } from './blocks.ts'
 import type { Schematic } from './schematic.ts'
 
@@ -20,13 +21,14 @@ const corners = [
   [1, 1],
   [0, 1],
 ]
-export const stride = 13
+export const stride = 14
 // Spread light through empty and translucent cells, stopping at solid walls.
 // Scanning both ways for each axis keeps the field bounded even for large builds.
-function irradiance(ids: Uint16Array, types: ReturnType<typeof block>[], w: number, d: number) {
+function irradiance(ids: Uint16Array, types: ReturnType<typeof block>[], w: number, d: number,
+  emitters: boolean[], strength: number) {
   const light = new Uint8Array(ids.length)
-  if (!types.some((t) => t.group === 3)) return light
-  for (let i = 0; i < ids.length; i++) if (ids[i] && types[ids[i]].group === 3) light[i] = 7
+  if (!emitters.some(Boolean)) return light
+  for (let i = 0; i < ids.length; i++) if (emitters[ids[i]]) light[i] = strength
   for (const dir of [1, -1]) {
     for (let i = dir > 0 ? 0 : ids.length - 1; i >= 0 && i < ids.length; i += dir) {
       if (ids[i] && types[ids[i]].solid) continue
@@ -41,6 +43,10 @@ function irradiance(ids: Uint16Array, types: ReturnType<typeof block>[], w: numb
   return light
 }
 export function mesh({ width: w, height: h, length: d, palette, ids }: Schematic) {
+  const fluids = palette.map(fluid)
+  // Invisible barriers stay in the physics grid but must not cull adjacent faces.
+  const barriers = palette.map(name => /^barrier(\[|$)/.test(name))
+  if (barriers.some(Boolean)) ids = ids.map(id => barriers[id] ? 0 : id)
   const types = palette.map(block)
   const batches: Batch[] = []
   const tiles: string[] = []
@@ -60,7 +66,10 @@ export function mesh({ width: w, height: h, length: d, palette, ids }: Schematic
     }))
   })
   const columns = Math.ceil(Math.sqrt(tiles.length))
-  const light = irradiance(ids, types, w, d)
+  const light = irradiance(ids, types, w, d, types.map(t => t.group === 3), 7)
+  const lava = fluids.map(f => f?.kind === 'lava')
+  const heat = lava.some((yes, id) => yes && used.has(id))
+    ? irradiance(ids, types, w, d, lava, 10) : undefined
   const buffers = [0, 1, 2, 3].map(() => [] as number[])
   function flush(group: number) {
     if (buffers[group].length) batches.push({ tiles, group, vertices: new Float32Array(buffers[group]) })
@@ -78,7 +87,16 @@ export function mesh({ width: w, height: h, length: d, palette, ids }: Schematic
     const x = i % w,
       y = Math.floor(i / (w * d)),
       z = Math.floor(i / w) % d
-    const b = types[ids[i]]
+    const b = types[ids[i]], liquid = fluids[ids[i]]
+    const height = !liquid || liquid.level >= 8 || fluids[ids[i + w * d]]?.kind === liquid.kind
+      ? 1 : (8 - liquid.level) / 9
+    // Project a wave along the local level gradient, or downward on falls.
+    const depth = (id: number) => {
+      const f = fluids[id]
+      return f && f.kind === liquid?.kind ? 8 - f.level % 8 : 0
+    }
+    const dx = liquid ? Math.sign(depth(at(x - 1, y, z)) - depth(at(x + 1, y, z))) : 0
+    const dz = liquid ? Math.sign(depth(at(x, y, z - 1)) - depth(at(x, y, z + 1))) : 0
     const brightness =
       1.07 + ((Math.imul(i ^ (i >>> 11), 0x9e3779b1) >>> 0) / 2 ** 32 - 0.5) * (b.leaves ? 0.55 : 0.22)
     for (const [part, { lo, hi, paint }] of b.parts.entries())
@@ -87,20 +105,28 @@ export function mesh({ width: w, height: h, length: d, palette, ids }: Schematic
           axis = face >> 1
         const next = [x + normal[0], y + normal[1], z + normal[2]]
         const id = at(next[0], next[1], next[2])
+        const neighbor = fluids[id]
+        const lip = liquid && neighbor?.kind === liquid.kind && axis !== 1
+          ? (neighbor.level >= 8 || fluids[at(next[0], y + 1, next[2])]?.kind === liquid.kind
+            ? 1 : (8 - neighbor.level) / 9) : 0
         const edge = face % 2 === 0 ? hi[axis] : lo[axis]
         if (
           id &&
           edge === (face % 2 === 0 ? 1 : 0) &&
+          (!lip || lip >= height) &&
+          !(neighbor && !liquid && axis !== 1) &&
           (types[id].solid || (types[id].full && types[id].group === b.group && (!types[id].leaves || b.leaves)))
         )
           continue
         if (++total > 750000) throw Error('More than 750,000 visible faces. Try a smaller selection.')
         const group = paint.group, tile = surfaces[ids[i]][part][face]
         const out = buffers[group]
-        const spill =
-          group === 3 || next[0] < 0 || next[0] >= w || next[2] < 0 || next[2] >= d
-            ? 0
-            : ((light[i + normal[0] + normal[1] * w * d + normal[2] * w] ?? 0) / 7) ** 3
+        // Negative spill selects the hotter lava tint without enlarging vertex buffers.
+        const sample = i + normal[0] + normal[1] * w * d + normal[2] * w
+        const warmth = ((heat?.[sample] ?? 0) / 10) ** 3
+        const ordinary = ((light[sample] ?? 0) / 7) ** 3
+        const spill = group === 3 || next[0] < 0 || next[0] >= w || next[2] < 0 || next[2] >= d
+          ? 0 : warmth > 0 && warmth >= ordinary ? -warmth : ordinary
         // Cyclic axes give a consistent outward winding; flip on negative faces.
         const u = (axis + 1) % 3,
           v = (axis + 2) % 3
@@ -131,7 +157,7 @@ export function mesh({ width: w, height: h, length: d, palette, ids }: Schematic
             [s, t] = [1 - t, s]
           out.push(
             x + point[0] - w / 2,
-            y + point[1] - h / 2,
+            y + (point[1] ? point[1] * height : lip) - h / 2,
             z + point[2] - d / 2,
             normal[0],
             normal[1],
@@ -143,6 +169,8 @@ export function mesh({ width: w, height: h, length: d, palette, ids }: Schematic
             1 - (Math.floor(tile / columns) + 0.75 - t * 0.5) / columns,
             ao,
             spill,
+            !liquid ? 0 : liquid.kind === 'lava' && liquid.level >= 8 ? -1 : 4096 + (liquid.level >= 8 ? -y - py :
+              (dx || dz ? dx : 0.45) * (x + px) + (dz || dx ? dz : 0.7) * (z + pz)),
           )
         }
         if (out.length >= stride * 4 * 16384) flush(group)

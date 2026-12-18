@@ -1,0 +1,21 @@
+Sponge 3 size 21 10 13 palette {
+  '0': 'minecraft:air',
+  '1': 'minecraft:deepslate_tiles',
+  '2': 'minecraft:smooth_stone',
+  '3': 'minecraft:stone_bricks',
+  '4': 'minecraft:sea_lantern',
+  '5': 'minecraft:dark_prismarine',
+  '6': 'minecraft:quartz_block',
+  '7': 'minecraft:water',
+  '8': 'minecraft:polished_blackstone_bricks',
+  '9': 'minecraft:lava',
+  '10': 'minecraft:barrier'
+}
+XYZ placements: {"minecraft:lava":[[10,2,6],[10,2,7],[10,2,8],[14,6,3],[15,6,3],[16,6,3],[14,7,9],[15,7,9],[16,7,9],[14,7,10],[15,7,10],[16,7,10],[14,8,9],[15,8,9],[16,8,9],[14,8,10],[15,8,10],[16,8,10]],"minecraft:water":[[4,6,3],[5,6,3],[6,6,3],[4,7,9],[5,7,9],[6,7,9],[4,7,10],[5,7,10],[6,7,10],[4,8,9],[5,8,9],[6,8,9],[4,8,10],[5,8,10],[6,8,10]],"minecraft:barrier":[[4,6,9],[5,6,9],[6,6,9],[14,6,9],[15,6,9],[16,6,9],[4,6,10],[5,6,10],[6,6,10],[14,6,10],[15,6,10],[16,6,10],[4,7,8],[5,7,8],[6,7,8],[14,7,8],[15,7,8],[16,7,8],[3,7,9],[7,7,9],[13,7,9],[17,7,9],[3,7,10],[7,7,10],[13,7,10],[17,7,10],[4,7,11],[5,7,11],[6,7,11],[14,7,11],[15,7,11],[16,7,11],[4,8,8],[5,8,8],[6,8,8],[14,8,8],[15,8,8],[16,8,8],[3,8,9],[7,8,9],[13,8,9],[17,8,9],[3,8,10],[7,8,10],[13,8,10],[17,8,10],[4,8,11],[5,8,11],[6,8,11],[14,8,11],[15,8,11],[16,8,11]]}
+Open paths verified: x=5 and 15, y=2..6, z=4. Terrain below sources intact.
+Preview only, tick 1 { lava: 18, water: 18, barrier: 52 }
+Preview only, tick 6 { water: 35, lava: 29, barrier: 52 }
+Preview only, tick 12 { water: 108, cobblestone: 5, lava: 32, barrier: 52 }
+Preview only, tick 24 { water: 108, cobblestone: 7, lava: 43, barrier: 52 }
+Preview only, tick 36 { water: 108, cobblestone: 8, lava: 50, barrier: 52 }
+Preview only, tick 60 { water: 105, lava: 71, stone: 3, cobblestone: 9, barrier: 52 }

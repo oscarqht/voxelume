@@ -13,7 +13,7 @@ const blocks =
   blackstone polished_blackstone_bricks deepslate_tiles deepslate_bricks dark_prismarine prismarine sea_lantern
   glowstone glass tinted_glass iron_block gold_block copper_block waxed_oxidized_copper terracotta dirt grass_block
   lantern iron_bars glass_pane moss_block mossy_stone_bricks cracked_stone_bricks polished_granite diorite
-  sand gravel water snow_block packed_ice bookshelf crafting_table obsidian`.split(/\s+/)
+  sand gravel water lava snow_block packed_ice bookshelf crafting_table obsidian`.split(/\s+/)
 for (const wood of [
   'oak',
   'spruce',
@@ -46,6 +46,7 @@ for (const material of ['oak', 'spruce', 'birch', 'dark_oak', 'cherry', 'acacia'
 const materials = new Set(blocks.map(block => block.split('[')[0]))
 const wet = { waterlogged: ['true', 'false'] }
 const rules: [RegExp, Record<string, string[]>][] = [
+  [/^(water|lava)$/, { level: Array.from({ length: 16 }, (_, i) => String(i)) }],
   [/_stairs$/, { ...wet, facing: ['north', 'east', 'south', 'west'], half: ['top', 'bottom'],
     shape: ['straight', 'inner_left', 'inner_right', 'outer_left', 'outer_right'] }],
   [/_slab$/, { ...wet, type: ['bottom', 'top', 'double'] }],
@@ -82,7 +83,8 @@ Default to a full 3D form with a recognizable silhouette, colors and details fro
 Return ONLY a JSON object with summary (short description), size ([width,height,depth]) and ops (nonempty array of ordered operations). Y is up; front faces +Z.
 Each operation is [kind,block,x1,y1,z1,x2,y2,z2] with inclusive integer coordinates from min to max inside the zero-based size. Use "fill" for a solid cuboid or single block, "shell" for its six outer faces. Later operations overwrite earlier ones. Use air to carve. Leave at least one non-air block.
 Limits: 1–192 blocks per axis, width × height × depth at most 2,000,000 cells, 1,200 operations total. For refinements send ONLY new operations to overlay the previous plan. Preserve unaffected parts and keep size unchanged or expand it.
-Use ONLY these exact block strings: ${blocks.join(' ')}`
+Use real water and lava sources, not glass, wool or magma substitutes. For rivers, waterfalls, lava falls, fountains and natural pools use water or lava, leave the flow path clear and include terrain and room for flow. For decorative suspended fluids ONLY, use floating_water or floating_lava per operation (exported as real sources with invisible side and bottom barriers). Reserve one cell of clearance below and around them. Use explicit air cuts for intentional outlets. Mix these independently within a build.
+Use ONLY these exact block strings: floating_water floating_lava ${blocks.join(' ')}`
 
 type Op = ['fill' | 'shell', string, number, number, number, number, number, number]
 export interface Plan {
@@ -112,6 +114,7 @@ export async function compile(raw: unknown, previous?: Plan,
   if (Math.max(...size) > 192 || w * h * d > 2_000_000 || plan.ops.length > 1200) throw large
   const data = new Int8Array(w * h * d)
   const palette = new Map([['air', 0]])
+  const intent = new Uint8Array(data.length) // 1: suspended, 2: explicit opening
   let budget = 16_000_000
   const replacements = new Map<string, string>()
   for (const [index, op] of plan.ops.entries()) {
@@ -132,7 +135,8 @@ export async function compile(raw: unknown, previous?: Plan,
       Z >= d
     )
       throw invalid
-    let state = blockState(block) ?? replacements.get(block)
+    const floating = /^floating_(water|lava)$/.exec(block)
+    let state = floating?.[1] ?? blockState(block) ?? replacements.get(block)
     if (!state) {
       if (!/^[a-z0-9_:,= \[\]-]+$/i.test(block) || !block.trim()) throw invalid
       if (!replace) throw Error(`Unsupported block “${block}” in operation ${index + 1}.`)
@@ -141,7 +145,7 @@ export async function compile(raw: unknown, previous?: Plan,
       replacements.set(block, state)
     }
     // Keep the exported palette and future refinement context identical.
-    if (block !== state) plan.ops[index] = [kind, state, x, y, z, X, Y, Z]
+    if (!floating && block !== state) plan.ops[index] = [kind, state, x, y, z, X, Y, Z]
     if (!palette.has(state)) palette.set(state, palette.size)
     const id = palette.get(state)!
     // Palette stays within Sponge's single-byte VarInt range.
@@ -150,11 +154,29 @@ export async function compile(raw: unknown, previous?: Plan,
     for (let j = y; j <= Y; j++)
       for (let k = z; k <= Z; k++)
         for (let i = x; i <= X; i++) {
-          if (kind === 'fill' || j === y || j === Y || k === z || k === Z || i === x || i === X)
-            data[i + w * (k + d * j)] = id
+          if (kind === 'fill' || j === y || j === Y || k === z || k === Z || i === x || i === X) {
+            const cell = i + w * (k + d * j)
+            data[cell] = id
+            intent[cell] = floating ? 1 : id === 0 ? 2 : 0
+          }
         }
   }
   if (!data.some(Boolean)) throw invalid
+  // Recompute after overlays, never persist derived barriers in the editable plan.
+  for (let i = 0; i < intent.length; i++) {
+    if (intent[i] !== 1) continue
+    const x = i % w, z = Math.floor(i / w) % d
+    if (!x || x === w - 1 || !z || z === d - 1 || i < w * d)
+      throw Error('Leave one block below and around suspended fluids for containment.')
+    for (const n of [i - w * d, i - 1, i + 1, i - w, i + w]) {
+      if (data[n] || intent[n] === 2) continue
+      if (!palette.has('barrier')) {
+        if (palette.size >= 128) throw large
+        palette.set('barrier', palette.size)
+      }
+      data[n] = palette.get('barrier')!
+    }
+  }
   const bytes = await write(
     {
       Schematic: {

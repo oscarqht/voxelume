@@ -1,5 +1,6 @@
 import { transmission } from './refraction.ts'
 import * as T from 'three'
+import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 import { fluid } from './fluids.ts'
 import type { World } from './movement.ts'
@@ -69,13 +70,21 @@ function cloudGeometry(cells: Uint8Array, n: number) {
 }
 
 // Each cell is 12 blocks across. The same occupancy map projects onto the terrain.
-function cloudField() {
-  const n = 64, cells = new Uint8Array(n * n)
+export function cloudMask(n: number) {
+  const cells = new Uint8Array(n * n), noise = new ImprovedNoise()
+  const center = (n - 1) / 2
   for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
-    const noise = Math.sin(x * .83 + z * .47) + Math.cos(z * 1.43 - x * .21) + Math.sin(x * 3 + z * 5) * .72
-    if (noise < .62) continue
-    cells[z * n + x] = 255
+    // Fixed noise slices keep broad clusters and finer outlines stable across views.
+    const clusters = noise.noise(x * .19, z * .23, 7.37)
+    const detail = noise.noise(x * .46, z * .41, 19.6)
+    const radius = Math.hypot(x - center, z - center) / (n / 2)
+    if (clusters + .5 * detail > .1 + .44 * radius * radius) cells[z * n + x] = 255
   }
+  return cells
+}
+
+function cloudField() {
+  const n = 64, cells = cloudMask(n)
   const clouds = new T.Mesh(cloudGeometry(cells, n), new T.MeshLambertMaterial())
   clouds.name = 'Clouds'
   const map = new T.DataTexture(cells, n, n, T.RedFormat)

@@ -300,41 +300,40 @@ h2 {
   overflow-wrap: anywhere;
 }
 #pack-error { color: #ffaaa4; }
-.presets {
+.cycle, .weather label { display: flex; align-items: center; gap: 10px; }
+.weather { flex: 1; }
+.weather label { height: 28px; font-size: 11px; gap: 4px; }
+.weather input { flex-shrink: 0; }
+#dial {
+  position: relative;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
+  place-content: center;
+  text-align: center;
+  flex: 0 0 96px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, #1c2029 57%, transparent 59%),
+    conic-gradient(#8edaff, #ffbf75 23%, #976ca5 30%, #304379 45% 55%, #976ca5 70%, #ffbf75 77%, #8edaff);
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
 }
-.presets button {
-  flex-direction: column;
-  font-size: 11.5px;
-  height: auto;
-  padding: 0;
-  gap: 8px;
-  color: #c9cfd8;
-  font-weight: 550;
+#dial:active { cursor: grabbing; }
+#dial:focus-visible { outline: 2px solid var(--mint); outline-offset: 4px; }
+#dial::after {
+  content: '';
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 10px;
+  height: 10px;
+  border: 2px solid #15181e;
+  background: white;
+  border-radius: 50%;
+  transform: translate(-50%, -50%) rotate(var(--hand)) translateY(-44px);
 }
-.presets canvas {
-  width: 100%;
-  min-width: 0;
-  height: 49px;
-  border-radius: 7px;
-  object-fit: cover;
-  transition: filter 0.15s;
-}
-.presets button:hover {
-  background: none;
-}
-.presets button:hover canvas {
-  filter: brightness(1.16);
-}
-.presets [aria-pressed='true'] {
-  color: var(--mint);
-}
-.presets [aria-pressed='true'] canvas {
-  outline: 2px solid var(--mint);
-  outline-offset: 2px;
-}
+#time { font-size: 19px; font-variant-numeric: tabular-nums; }
+#period { font-size: 10px; color: var(--dim); }
+.swatches [value='sky'] { background: linear-gradient(#649fe8, #ffcf9d); }
 .range {
   display: block;
   margin-top: 21px;
@@ -393,7 +392,7 @@ input[type='range']::-moz-range-thumb {
 }
 .swatches {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(7, 1fr);
   gap: 8px;
 }
 .swatches input {
@@ -629,9 +628,6 @@ dt {
   }
   .range + .range {
     margin-top: 10px;
-  }
-  .presets canvas {
-    height: 42px;
   }
   #reset {
     margin-bottom: 14px;

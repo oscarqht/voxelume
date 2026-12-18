@@ -4,6 +4,7 @@ import { pigment } from './blocks.ts'
 export function pixels(name: string) {
   const base = parseInt(pigment(name), 16)
   const data = new Uint8ClampedArray(16 * 16 * 4)
+  const natural = !/glass|water|lava|magma|shroomlight|lantern|torch|froglight|glowstone|campfire|_front_on/.test(name)
   let seed = 91
   for (const c of name) seed = Math.imul(seed, 31) + c.charCodeAt(0)
   function grain(x: number, y: number) {
@@ -28,7 +29,7 @@ export function pixels(name: string) {
     } else if (/bricks|tiles/.test(name)) {
       const h = /stone_brick|deepslate/.test(name) ? 8 : 4
       const row = Math.floor(y / h), u = (x + row * 4) % 8
-      if (!u || !((y + 1) % h)) color = name === 'bricks' ? 0xc0af98 : 0x48454a
+      if (!u || !((y + 1) % h)) shade = name === 'bricks' ? 46 : -52
       else shade = grain((x + row * 4) >> 3, row) * 5 + fleck * 2 + (y % h === 0 ? 17 : 0)
     } else if (name.includes('cobblestone')) {
       const u = (x + (y >> 2) * 2) % 4, v = y % 4
@@ -65,7 +66,20 @@ export function pixels(name: string) {
     else if (/diorite|granite|andesite|gravel|grass/.test(name)) shade = fleck * 7 + patch * 4
     else if (/concrete|snow|terracotta|quartz/.test(name)) shade = fleck * 2
     const offset = (y * 16 + x) * 4
-    for (let c = 0; c < 3; c++) data[offset + c] = ((color >> (16 - 8 * c)) & 255) + shade
+    // Keep the pixel grid crisp, but let scene lighting carry most of the contrast.
+    const r = color >> 16, g = (color >> 8) & 255, b = color & 255
+    if (natural) {
+      const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b
+      const tone = 0.18 * luma + 0.42 * shade
+      // Mix in a little warm ivory to lift dark pigments without bleaching whites.
+      data[offset] = 0.73 * r + tone + 22
+      data[offset + 1] = 0.73 * g + tone + 21
+      data[offset + 2] = 0.73 * b + tone + 19
+    } else {
+      data[offset] = r + shade
+      data[offset + 1] = g + shade
+      data[offset + 2] = b + shade
+    }
     data[offset + 3] = alpha
   }
   return data

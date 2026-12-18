@@ -1,0 +1,209 @@
+Atmospheric rendering verification — local Chrome, Apple Silicon
+One 640x384 planar pass on dominant water height. Other levels, XR and 32+ mesh batches use analytic sky. Water animation target: 20 Hz, 10 Hz when simulation is skipped. Short screen-draw sample, not a GPU benchmark.
+Pixel comparisons use 900x630 crop, sum of absolute RGB differences >24; animated water also changes between frames. Reference analysis: spatial palette samples from six local attachments, no manual side-by-side inspection.
+
+
+--- types ---
+ tsc --noEmit: exit 0
+
+
+--- unit ---
+ 
+> voxelume@1.0.0 test
+> node --test tests/*.test.mjs
+
+✔ solar cycle wraps, reverses at night and preserves altitude when rotated (0.67ms)
+✔ water depth follows contiguous cells without changing source blocks (2.492791ms)
+✔ floating sources share barriers, respect terrain and outlets, and coexist with falls (12.874916ms)
+✔ barriers prevent flow and support a player without rendering or hiding source faces (4.804709ms)
+✔ falls precede lateral flow; lava advances every sixth tick; original survives (3.099292ms)
+✔ source, flowing and descending lava react differently (7.187375ms)
+✔ dry models and oversized previews skip simulation (29.773334ms)
+✔ Sponge v3 hollow room and targeted door patch round-trip (23.964917ms)
+✔ reject malformed, oversized, invalid states and out-of-bounds edits (0.720667ms)
+✔ base and full completion URL validation (0.194625ms)
+✔ pasted models URL is normalized to chat without losing query parameters (0.046833ms)
+✔ Alpha gateway shortcuts and full URL resolve to the same chat route (0.08825ms)
+✔ single blocks, flat designs and long spans retain their dimensions (10.850417ms)
+✔ common Java block variants survive export and refinement (1.960625ms)
+✔ unknown blocks require an explicit valid choice once per material (1.443209ms)
+✔ Walk collides with glass; free flight goes through and can land again (1.496042ms)
+✔ Half steps, stairs and head clearance (0.441541ms)
+✔ Gravity, jumping, respawn and floor selection under plants (0.649917ms)
+✔ Head-relative movement normalizes diagonal speed (0.075833ms)
+✔ WebXR thumbstick deadzone, handedness, trigger and grip mapping (0.100792ms)
+✔ Walk uses the visible base above empty padding, while flight can pass below it (0.122583ms)
+✔ Water-only builds do not trap the visitor in a respawn loop (0.105417ms)
+✔ fragmented stream keeps UTF-8 content and ignores non-output fields (2.352958ms)
+✔ draft activity counts complete operations only and strips block states (0.543583ms)
+✔ incomplete, failed and oversized responses cannot produce a plan (0.664416ms)
+✔ provider framing can exceed 4 MiB without losing a small plan (32.066083ms)
+✔ stop includes the last delta and does not wait for transport shutdown (0.144875ms)
+✔ DONE cannot turn a filtered response into a successful plan (0.240667ms)
+✔ the plan budget still applies to UTF-8 bytes, not character count (8.726916ms)
+✔ byte-split SSE emits only complete operations in order before DONE (8.543583ms)
+✔ Sponge 1: sparse palette and multibyte VarInts (3.464792ms)
+✔ Sponge 2: sparse palette and multibyte VarInts (7.520417ms)
+✔ Sponge 3: sparse palette and multibyte VarInts (1.035834ms)
+✔ Reject broken and oversized schematics (1.496ms)
+✔ Sakura Cottage has solids, glass, water, lights, occlusion and spill (61.794916ms)
+✔ WorldEdit v1: player is at clipboard origin, independent of source coordinates (0.69625ms)
+✔ WorldEdit v2: player is at clipboard origin, independent of source coordinates (0.183375ms)
+✔ WorldEdit v3: player is at clipboard origin, independent of source coordinates (0.151125ms)
+✔ Missing offsets use the WorldEdit corner default; corrupt ones do not invent an origin (0.391209ms)
+✔ An occupied head block warns without moving the reference player (0.164709ms)
+✔ Facing only changes the way fixed world offsets are described (0.141084ms)
+✔ production requires external storage across releases (709.953083ms)
+✔ grass, horizontal logs, facing and partial block mappings (1.269ms)
+✔ slabs crop side UVs rather than squeezing a whole tile (0.990666ms)
+✔ original tiles are distinct, deterministic and preserve cutouts and translucent glass (3.977875ms)
+✔ reject oversized and malformed packs before decoding images (0.545834ms)
+ℹ tests 46
+ℹ suites 0
+ℹ pass 46
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 803.142875
+
+
+--- build ---
+ 
+> voxelume@1.0.0 build
+> next build --webpack && npm run build:offline
+
+▲ Next.js 16.5.2 (webpack)
+✓ Running next.config.mjs took 10ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 2.5s
+  Running TypeScript ...
+  Finished TypeScript in 289ms ...
+  Collecting page data using 6 workers ...
+  Generating static pages using 6 workers (0/5) ...
+  Generating static pages using 6 workers (1/5) 
+  Generating static pages using 6 workers (2/5) 
+  Generating static pages using 6 workers (3/5) 
+✓ Generating static pages using 6 workers (5/5) in 120ms
+  Finalizing page optimization ...
+  Collecting build traces ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+├ ƒ /api/builds
+└ ƒ /api/generate
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+
+> voxelume@1.0.0 build:offline
+> vite build && node scripts/offline.mjs
+
+vite v8.4.3 building client environment for production...
+transforming...
+✓ 2242 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/assets/inter-vietnamese-wght-normal-DhWuCktV.woff2     10.30 kB
+dist/assets/inter-greek-ext-wght-normal-B3KD7d9_.woff2      11.33 kB
+dist/index.html                                             16.41 kB │ gzip:   4.60 kB
+dist/assets/inter-cyrillic-wght-normal-2agz58b6.woff2       18.78 kB
+dist/assets/inter-greek-wght-normal-Cya7PFu9.woff2          18.90 kB
+dist/assets/inter-cyrillic-ext-wght-normal-msQlbvh4.woff2   25.98 kB
+dist/assets/inter-latin-wght-normal-B-_oQOMI.woff2          48.36 kB
+dist/assets/inter-latin-ext-wght-normal-D1UEuuI2.woff2      85.16 kB
+dist/assets/index-B8y23Ftg.css                              20.31 kB │ gzip:   5.91 kB
+dist/assets/index-B2jCBAii.js                              713.08 kB │ gzip: 193.81 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 222ms
+
+
+--- browser-final ---
+ 
+> voxelume@1.0.0 test:browser
+> node tests/browser.mjs && node tests/explore.mjs && node tests/generator.mjs
+
+✓ Running next.config.mjs took 8ms
+Production build: player, orientation, dimensions and Orbit restoration OK
+Offline: orbit, camera presets, zoom controls and sunset PNG export OK
+Walked off imported blocks onto the floor with shadows disabled
+Lighting controls, invalid file recovery, v2 import, sample reload, mobile layout and zero offline HTTP requests OK
+✓ Running next.config.mjs took 9ms
+Keyboard walk, jump, flight, mouse look, respawn, VR fallback and orbit restore OK
+Mobile joystick + simultaneous look, ascend/descend and release OK
+Quest 3 emulator: WebXR entry, walk, fly toggle, lift, snap turn and session exit OK
+✓ Running next.config.mjs took 9ms
+Original MP4 and WebM byte equality, video-only generation, mixed refinement, removal and invalid video OK
+Empty input blocked, text-only and image-only generation with Astra alias recovery OK
+Early: 437 blocks · Preview
+Intermediate: 1,363 blocks · Preview
+Provider completing initial response
+Decoded streamed export equals direct compilation of initial + patch
+Header direct save and fallback match panel download byte for byte
+Mock vision, two references, text refinement, download and round trip OK: [ 23, 17, 19 ] 1844 blocks
+Generation stream failed: Provider stream ended before completion. Retry the build.
+Invalid, cancelled and truncated refinements left history unchanged
+Cancelled and truncated visible refinements restored committed count and export
+Local material replacement without regeneration OK
+Live draft updates, elapsed time, refinement, stream cancellation and JSON fallback OK
+Generation stream failed: Provider interrupted the build. Retry or check provider status.
+Next.js same-origin requests, no-CORS provider, private endpoint controls and errors OK
+Server credentials, legacy cleanup, invalid plan, retry, cancellation, mobile layout OK
+
+
+--- fluid-final ---
+ ✓ Running next.config.mjs took 8ms
+floating 120 ms, changed pixels vs first: 0
+waterfall 2462 ms, changed pixels vs first: 24013
+basin 12097 ms, changed pixels vs first: 86072
+reaction 14256 ms, changed pixels vs first: 351575
+PASS: production Chrome import, canvas changes, camera switch, no browser errors
+
+
+--- low ---
+ { x: 1073, y: 201, width: 96, height: 96 } [ 284, 284 ]
+sunrise 06:27 8,630 blocks
+daylight 12:00 8,630 blocks
+golden 17:32 8,630 blocks
+twilight 18:42 8,630 blocks
+night 23:00 8,630 blocks
+moon 18:31 8,630 blocks
+glint 17:30 8,630 blocks
+water 17:30 8,630 blocks
+ripple 17:30 8,630 blocks
+simple 17:30 8,630 blocks
+fly 18.5  /  1.0  /  29.5
+underwater 12:00 8,630 blocks
+below 12:00 13,333 blocks
+through 12:00 13,333 blocks
+unshaded 12:00 13,333 blocks
+off 12:00 13,333 blocks
+above 12:00 13,333 blocks
+errors []
+
+
+--- diff ---
+ water simple 17421 changed scene pixels of 567000
+through unshaded 18691 changed scene pixels of 567000
+through off 282349 changed scene pixels of 567000
+daylight night 559552 changed scene pixels of 567000
+sunrise golden 508406 changed scene pixels of 567000
+daylight 96afd1 a9a8af 81817e 848375 b6c8d5 b5d2ed
+night 191c41 41323b 42312e 2a2836 12244b 08214e
+underwater 1a608a 155e8a 135783 165784 1f5c88 39718d
+through b4bcc5 c8d1de bfc9d7 bec7d4 c1ced9 bcc8d2
+
+
+--- perf ---
+ Chrome offline 1360x820, 8630 blocks, reflections true [ 50, 'screen draws over', 2602, 'ms' ]
+Chrome offline 1360x820, 8630 blocks, reflections false [ 48, 'screen draws over', 2603, 'ms' ]
+

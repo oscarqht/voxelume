@@ -5,6 +5,7 @@ import type { Schematic } from './schematic.ts'
 export interface Batch {
   tiles: string[]
   group: number
+  waterDepth?: Uint8Array
   vertices: Float32Array
 }
 const faces = [
@@ -49,6 +50,7 @@ export function mesh({ width: w, height: h, length: d, palette, ids }: Schematic
   if (barriers.some(Boolean)) ids = ids.map(id => barriers[id] ? 0 : id)
   const types = palette.map(block)
   const batches: Batch[] = []
+  const depths: number[] = []
   const tiles: string[] = []
   const indices = new Map<string, number>()
   const used = new Set(ids)
@@ -72,7 +74,10 @@ export function mesh({ width: w, height: h, length: d, palette, ids }: Schematic
     ? irradiance(ids, types, w, d, lava, 10) : undefined
   const buffers = [0, 1, 2, 3].map(() => [] as number[])
   function flush(group: number) {
-    if (buffers[group].length) batches.push({ tiles, group, vertices: new Float32Array(buffers[group]) })
+    if (buffers[group].length) batches.push({
+      tiles, group, vertices: new Float32Array(buffers[group]),
+      waterDepth: group === 2 ? new Uint8Array(depths.splice(0)) : undefined,
+    })
     buffers[group] = []
   }
   const at = (x: number, y: number, z: number) =>
@@ -132,6 +137,11 @@ export function mesh({ width: w, height: h, length: d, palette, ids }: Schematic
           v = (axis + 2) % 3
         const point = [0, 0, 0]
         point[axis] = edge
+        if (group === 2) {
+          let column = 1
+          while (column < 16 && fluids[ids[i - column * w * d]]?.kind === 'water') column++
+          depths.push(column, column, column, column)
+        }
         for (const [a, c] of corners) {
           const right = face % 2 ? 1 - a : a
           point[u] = right ? hi[u] : lo[u]

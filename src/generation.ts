@@ -45,8 +45,18 @@ for (const material of ['oak', 'spruce', 'birch', 'dark_oak', 'cherry', 'acacia'
 }
 // Accept additional Java states only for known materials and properties.
 const facing = ['north','south','east','west'], bool = ['false','true'], link = ['none','side','up']
-blocks.push('lever','stone_button','stone_pressure_plate','redstone_wire','redstone_block','redstone_torch','repeater','comparator','waxed_copper_bulb','redstone_lamp','piston','sticky_piston','piston_head')
-const materials = new Set(blocks.map(block => block.split('[')[0]))
+// Keep legacy plans readable without offering their components to the generator.
+const circuitBlocks = new Set(['lever', 'stone_button', 'stone_pressure_plate', 'redstone_wire',
+  'redstone_block', 'redstone_torch', 'repeater', 'comparator', 'waxed_copper_bulb',
+  'redstone_lamp', 'piston', 'sticky_piston', 'piston_head'])
+const materials = new Set([...blocks.map(block => block.split('[')[0]), ...circuitBlocks])
+export const mechanismNotice = 'Redstone and piston builds are temporarily unavailable. Try a static design instead.'
+
+function staticOperation(op: Op) {
+  if (!Array.isArray(op) || typeof op[1] !== 'string') return true // Validated by compile.
+  const name = op[1].trim().toLowerCase().replace(/^minecraft:/, '').split('[')[0].trim()
+  return !circuitBlocks.has(name) && !/piston|redstone|button|pressure_plate|observer|command_block|copper_bulb/.test(name)
+}
 const wet = { waterlogged: ['true', 'false'] }
 const rules: [RegExp, Record<string, string[]>][] = [
   [/^(lever|stone_button)$/, { facing, face:['wall','floor','ceiling'], powered:bool }],
@@ -96,7 +106,7 @@ Return ONLY a JSON object with summary (short description), size ([width,height,
 Each operation is [kind,block,x1,y1,z1,x2,y2,z2] with inclusive integer coordinates from min to max inside the zero-based size. Use "fill" for a solid cuboid or single block, "shell" for its six outer faces. Later operations overwrite earlier ones. Use air to carve. Leave at least one non-air block.
 Limits: 1–192 blocks per axis, width × height × depth at most 2,000,000 cells, 1,200 operations total. For refinements send ONLY new operations to overlay the previous plan. Preserve unaffected parts and keep size unchanged or expand it.
 Use real water and lava sources, not glass, wool or magma substitutes. For rivers, waterfalls, lava falls, fountains and natural pools use water or lava, leave the flow path clear and include terrain and room for flow. For decorative suspended fluids ONLY, use floating_water or floating_lava per operation (exported as real sources with invisible side and bottom barriers). Reserve one cell of clearance below and around them. Use explicit air cuts for intentional outlets. Mix these independently within a build.
-For functional requests lay out real Java circuits. Horizontal supported dust runs lose 1 per block; include wire side connections. Use lever or stone_button[face=floor,facing=north,powered=false] or stone_pressure_plate on solid supports. Use repeater[facing=west,delay=2,locked=false,powered=false] for east output, comparator facing INPUT to read waxed_copper_bulb[lit=false,powered=false] for toggle memory. Include redstone_lamp[lit=false] or sticky_piston[facing=east,extended=false]. Leave travel space, max 12 blocks, clear 2-high walking routes, conceal with solid walls. Avoid feedback, quasi-connectivity, observers, locking and unsupported components. Preserve existing mechanisms on refinement.
+Generate static structures only. Do not add redstone, pistons or powered mechanisms. If requested, omit them and explain the limitation in the summary.
 Use ONLY these exact block strings (Java properties allowed): floating_water floating_lava ${blocks.join(' ')}`
 
 type Op = ['fill' | 'shell', string, number, number, number, number, number, number]
@@ -310,7 +320,7 @@ export async function generate(
       if (event.connected) update({ characters: 0 })
       if (event.progress) update(event.progress)
       if (draft && Array.isArray(event.ops) && ops.length + event.ops.length <= 1200) {
-        ops.push(...event.ops)
+        ops.push(...event.ops.filter(staticOperation))
         draft({ size: event.size, ops })
       }
       if (event.content) content = event.content
@@ -319,8 +329,9 @@ export async function generate(
   } else {
     content = (await response.json()).content
   }
+  let result: Plan
   try {
-    return JSON.parse(
+    result = JSON.parse(
       content
         .trim()
         .replace(/^```(?:json)?\s*/i, '')
@@ -329,4 +340,11 @@ export async function generate(
   } catch {
     throw Error('Expected a JSON plan. Try a smaller build.')
   }
+  if (Array.isArray(result?.ops) && !result.ops.every(staticOperation)) {
+    // Keep useful work recoverable even if the provider ignored the block list.
+    const ops = result.ops.filter(staticOperation)
+    if (ops.length) draft?.({ ...result, ops })
+    throw Error(mechanismNotice)
+  }
+  return result
 }

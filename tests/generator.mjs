@@ -148,6 +148,13 @@ try {
   await page.waitForSelector('#save:enabled')
   await page.click('#ai-toggle')
   assert.equal(await page.evaluate(() => localStorage.getItem('voxelume.provider')), null)
+  for (const request of ['Piston door with a lever', 'Add a redstone lamp']) {
+    await page.fill('#prompt', request)
+    await page.click('#send')
+    assert.match(await page.innerText('#feedback'), /temporarily unavailable/)
+    assert.equal(await page.locator('#interview fieldset, #circuit').count(), 0)
+    assert.equal(posts.length, 0)
+  }
   await page.fill('#prompt', '   ')
   await page.click('#send')
   assert.match(await page.innerText('#feedback'), /Describe a structure/)

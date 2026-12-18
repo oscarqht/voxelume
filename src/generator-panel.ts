@@ -1,10 +1,7 @@
-import { CircuitError } from './circuit.ts'
-import { repairCircuit } from './circuit-repair.ts'
-import { interview, mechanical, preset } from './interview.ts'
 import { bindSave } from './save-schematic.ts'
 import { providerIdleTimeout, providerTimeout, type Activity } from './plan-stream.ts'
 import { bindLibrary, key, store } from './library.ts'
-import { generate, compile, recoverDraft, type Plan, type Turn } from './generation.ts'
+import { generate, mechanismNotice, compile, recoverDraft, type Plan, type Turn } from './generation.ts'
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 
@@ -91,7 +88,6 @@ export function bindGenerator(
     link = el<HTMLAnchorElement>('schem'),
     download = el<HTMLButtonElement>('download-schem'),
     history = el('history')
-  const choices = interview(prompt)
   const turns: Turn[] = []
   let references: string[] = [],
     plan: Plan | undefined,
@@ -259,7 +255,6 @@ export function bindGenerator(
     title = note.textContent = ''
     note.classList.remove('warning')
     plan = undefined
-    choices.clear()
     turns.length = 0
     references = []
     attachments()
@@ -276,13 +271,13 @@ export function bindGenerator(
   el('draft-continue').onclick = () => run(savedDraft)
   async function run(resume?: typeof savedDraft) {
     const base = resume?.plan ?? plan
-    const text = choices.resolve(prompt.value.trim() || resume?.request || '', base?.requirements)
-    if (text === undefined) {
-      if (!base && !draftView && (prompt.value.trim() || references.length)) {
-        draftView = livePreview(undefined, new AbortController().signal)
-        draftView.clear()
-      }
-      feedback.textContent = 'Answer each question, then continue.'
+    const text = prompt.value.trim() || resume?.request || ''
+    const request = text.replace(/\b(?:no|without|remove) (?:any )?(?:redstone|pistons?)(?: or pistons?)?\b/gi, '')
+    if (
+      /\b(?:redstone|pistons?|retractable floors?|pressure plates?)\b|红石|活塞/i.test(request) ||
+      (/\b(?:buttons?|levers?)\b/i.test(request) && /\b(?:doors?|lamps?|floors?|lights?|entrances?)\b/i.test(request))
+    ) {
+      feedback.textContent = mechanismNotice
       return
     }
     if (!references.length && !text) {
@@ -339,11 +334,10 @@ export function bindGenerator(
     let streamed: Plan | undefined
     const candidates: Plan[] = []
     try {
-      const local = !base && !references.length && preset(text)
       const request = resume
         ? `Continue this unfinished plan. Preserve existing work; supply only corrective and missing operations. Last error: ${resume.error}\n${text}`
         : text
-      const response = local || await generate(turns, request, references, signal, base, update, partial => {
+      const response = await generate(turns, request, references, signal, base, update, partial => {
         streamed = partial
         live.update(partial)
       })
@@ -355,52 +349,32 @@ export function bindGenerator(
       detail.textContent = 'Checking dimensions and placing blocks…'
       await new Promise(resolve => setTimeout(resolve, 0))
       signal.throwIfAborted()
-      const assemble = async (response: Plan, requirePiston = false) => {
-        candidates.push(response)
-        if (mechanical.test(text) && !base?.ops.some(op => /piston|redstone_lamp/.test(op[1])) && !response?.ops?.some((op: unknown[]) => /piston|redstone_lamp/.test(String(op[1]))))
-          throw new CircuitError('No working mechanism was supplied. Try a piston door, a switch lamp or a retractable floor.')
-        return compile(response, base, async (block, choices) => {
-          signal.throwIfAborted()
-          stage.textContent = 'Choose a replacement'
-          detail.textContent = `Unsupported block: ${block}. Replace all uses in this build without regenerating.`
-          const select = document.createElement('select')
-          select.ariaLabel = 'Replacement block'
-          select.add(new Option('Choose a block…', ''))
-          for (const name of [...choices].sort()) select.add(new Option(name, name))
-          const apply = document.createElement('button')
-          apply.type = 'button'
-          apply.textContent = 'Replace and continue'
-          apply.disabled = true
-          select.onchange = () => { apply.disabled = !select.value }
-          wait.replaceChildren(select, apply)
-          aside.scrollTop = aside.scrollHeight
-          select.focus()
-          return new Promise<string>((resolve, reject) => {
-            const stop = () => reject(signal.reason)
-            signal.addEventListener('abort', stop, { once: true })
-            apply.onclick = () => {
-              signal.removeEventListener('abort', stop)
-              resolve(select.value)
-            }
-          }).finally(() => wait.replaceChildren())
-        }, requirePiston || !!resume?.plan.ops.some(op => /^(sticky_)?piston(\[|$)/.test(op[1])))
-      }
-      const next = local ? await assemble(response) : await repairCircuit(
-        response, base, signal, assemble, async (instruction, status, reason) => {
-          stage.textContent = status
-          detail.textContent = reason
-          waiting = true
-          lastUpdate = performance.now()
-          const repaired = await generate(turns, `${request}\n${instruction}`, references, signal, base, info => {
-            update(info)
-            stage.textContent = status
-          })
-          waiting = false
-          wait.textContent = ''
-          stage.textContent = 'Checking repaired circuit'
-          return repaired
-        },
-      )
+      candidates.push(response)
+      const next = await compile(response, base, async (block, choices) => {
+        signal.throwIfAborted()
+        stage.textContent = 'Choose a replacement'
+        detail.textContent = `Unsupported block: ${block}. Replace all uses in this build without regenerating.`
+        const select = document.createElement('select')
+        select.ariaLabel = 'Replacement block'
+        select.add(new Option('Choose a block…', ''))
+        for (const name of [...choices].sort()) select.add(new Option(name, name))
+        const apply = document.createElement('button')
+        apply.type = 'button'
+        apply.textContent = 'Replace and continue'
+        apply.disabled = true
+        select.onchange = () => { apply.disabled = !select.value }
+        wait.replaceChildren(select, apply)
+        aside.scrollTop = aside.scrollHeight
+        select.focus()
+        return new Promise<string>((resolve, reject) => {
+          const stop = () => reject(signal.reason)
+          signal.addEventListener('abort', stop, { once: true })
+          apply.onclick = () => {
+            signal.removeEventListener('abort', stop)
+            resolve(select.value)
+          }
+        }).finally(() => wait.replaceChildren())
+      })
       signal.throwIfAborted()
       // Prepare a self-contained download before the click. WebKit can leave blob:
       // downloads pending after receiving every byte. Keep the schematic local.
@@ -416,8 +390,7 @@ export function bindGenerator(
       clearDraft()
       // Commit the conversation only once the viewer has accepted the file.
       setDownload(next.file, url)
-      if (mechanical.test(text) || base?.requirements) next.plan.requirements = [base?.requirements, text === resume?.request ? '' : text].filter(Boolean).join('\n').slice(-4000)
-      choices.clear()
+      if (base?.requirements) next.plan.requirements = [base?.requirements, text === resume?.request ? '' : text].filter(Boolean).join('\n').slice(-4000)
       plan = next.plan
       turns.push({ text, references, reply: next.reply })
       const user = document.createElement('p'),
@@ -453,7 +426,7 @@ export function bindGenerator(
           ? e.message
           : 'Generation failed.'
       if (!signal.aborted) {
-        // Prefer the user's original draft over a failed, possibly simplified repair.
+        // Prefer the complete response over the last streamed preview.
         if (streamed) candidates.push(streamed)
         for (const candidate of candidates) {
           const draft = await recoverDraft(candidate, base).catch(() => undefined)

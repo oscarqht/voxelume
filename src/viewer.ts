@@ -1,4 +1,3 @@
-import { circuitPanel } from './circuit-panel.ts'
 import { refraction } from './refraction.ts'
 import { atmosphere, solar } from './atmosphere.ts'
 import { lavaShader } from './lava.ts'
@@ -551,7 +550,6 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     controls.update()
     invalidate()
   }
-  let disposeCircuit: (() => void) | undefined
   function load(world: World & { batches: Batch[] }, placement: PlacementGuide) {
     explore.setMode('orbit')
     guide = placement
@@ -575,15 +573,12 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     gridWorld = grid
     simulation = simulate(grid)
     nextTick = performance.now() + 250
-    disposeCircuit?.()
     const live = simulation?.world ?? grid
     leaves?.dispose()
     leaves = fallingLeaves(live)
     leafTime = 0
     foliage.visible = true
     if (leaves) foliage.add(leaves.mesh)
-    disposeCircuit = circuitPanel(live, updated => replaceMeshes(mesh(updated), true), () => !!saved,
-      () => explore.mode === 'walk' ? explore.pos : undefined)
     explore.load(live, center, size)
     return preservedView
   }

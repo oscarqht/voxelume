@@ -109,6 +109,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   controls.maxDistance = 1500
   let tiles: string[] = [], pack: Pack = new Map()
   const occlusion = { value: 1 }
+  const builtInGrain = { value: true }
   const optics = refraction(renderer, scene, clock)
   const materials = [0, 1, 2, 3].map((group) => {
     const m = new T.MeshStandardMaterial({
@@ -139,6 +140,35 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
            } else outgoingLight += diffuseColor.rgb * vec3(1.75,.58,.13)*glow;
            #include <opaque_fragment>`,
         )
+      if (group === 0) {
+        shader.uniforms.builtInGrain = builtInGrain
+        // Project in model space, independent of atlas UVs and batch boundaries.
+        shader.vertexShader = 'varying vec2 grainUV;\n' + shader.vertexShader.replace(
+          '#include <begin_vertex>', `#include <begin_vertex>
+          grainUV = abs(normal.y) > .5 ? position.xz : vec2(position.x + position.z, position.y);`)
+        shader.fragmentShader = `
+          uniform bool builtInGrain;
+          varying vec2 grainUV;
+          float grainHash(vec2 cell) {
+            vec3 p = fract(cell.xyx * vec3(.1031, .1030, .0973));
+            p += dot(p, p.yzx + 33.33);
+            return fract((p.x + p.y) * p.z) - .5;
+          }
+          float grainNoise(vec2 uv) {
+            vec2 cell = floor(uv), f = smoothstep(0., 1., fract(uv));
+            return mix(mix(grainHash(cell), grainHash(cell + vec2(1,0)), f.x),
+                       mix(grainHash(cell + vec2(0,1)), grainHash(cell + vec2(1)), f.x), f.y);
+          }
+        ` + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+          vec2 footprint = fwidth(grainUV);
+          float scale = max(footprint.x, footprint.y);
+          if (builtInGrain && scale < .25) {
+            float tone = .046 * grainNoise(grainUV * 3.7) * (1. - smoothstep(.08, .25, scale));
+            if (scale < .032)
+              tone += .16 * grainNoise(grainUV * 31.3) * (1. - smoothstep(.01, .032, scale));
+            diffuseColor.rgb *= 1. + tone;
+          }`)
+      }
       if (group === 2)
         shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
           float wave = (phase - 4096.0) * 7.0 - waveTime * 4.5;
@@ -410,6 +440,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     for (const m of children) (m as T.Mesh).geometry.dispose()
   }
   function applyTextures(keys: string[], overrides: Pack) {
+    builtInGrain.value = overrides.size === 0
     packedLava.value = overrides.has('lava_still')
     const map = keys.length ? surfaces(keys, overrides) : null
     materials[0].map?.dispose()

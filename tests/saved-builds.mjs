@@ -110,9 +110,25 @@ async function testLibrary() {
     assert.equal(await page.locator('#library article').count(), 2)
     assert.doesNotMatch(await page.innerText('#library'), /Intermediate/)
     await shot('history')
-    await page.locator('#library article').nth(1).getByText('Open').click()
+    // An older version must export its own bytes, not the latest revision's.
+    const older = page.locator('#library article').nth(1)
+    const expected = await readFile(`${storage}/${initial[1].id}/build.schem`)
+    await page.evaluate(() => { window.showSaveFilePicker = undefined })
+    async function checkDownload(control) {
+      const [item] = await Promise.all([page.waitForEvent('download'), control.click()])
+      assert.equal(await item.failure(), null)
+      assert.equal(item.suggestedFilename(), initial[1].name + '.schem')
+      assert.deepEqual(await readFile(await item.path()), expected)
+    }
+    await checkDownload(older.getByText('Download', { exact: true }))
+    await older.getByText('Open').click()
     await page.waitForSelector('#library', { state: 'hidden' })
     await shot('reopened')
+    await checkDownload(page.locator('#schem'))
+    await page.click('#ai-close')
+    await checkDownload(page.locator('#download-schem'))
+    await page.click('#ai-toggle')
+    console.log('History, reopened panel and viewer downloads match the selected saved version')
     ops = [['fill','stone_bricks',8,1,13,12,2,16]]
     await generate('Instead add a stone porch')
     const branch = await list()

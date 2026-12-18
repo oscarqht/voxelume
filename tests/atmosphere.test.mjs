@@ -1,8 +1,22 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import { atmosphere, solar } from '../src/atmosphere.ts'
+import { atmosphere, cloudMask, solar } from '../src/atmosphere.ts'
 import { mesh, stride } from '../src/mesh.ts'
+
+test('cloud coverage decreases from the model center toward the edges', () => {
+  const n = 64, cells = cloudMask(n), center = (n - 1) / 2
+  const bands = Array.from({ length: 5 }, () => ({ filled: 0, total: 0 }))
+  for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
+    const distance = Math.hypot(x - center, z - center)
+    const band = bands[Math.min(4, Math.floor(distance / 8))]
+    band.total++
+    if (cells[z * n + x]) band.filled++
+  }
+  const cover = bands.map(band => band.filled / band.total)
+  assert.ok(cover[0] > .2 && cover[4] < .05)
+  for (let i = 1; i < cover.length; i++) assert.ok(cover[i] < cover[i - 1])
+})
 
 test('cloud underside stays at Java world Y across orbit scales and elevations', () => {
   const scene = new T.Scene(), model = new T.Group()

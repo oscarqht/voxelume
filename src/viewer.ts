@@ -1,3 +1,5 @@
+import { refraction } from './refraction.ts'
+import { atmosphere, solar } from './atmosphere.ts'
 import { lavaShader } from './lava.ts'
 import { markers } from './markers.ts'
 import type { PlacementGuide } from './placement.ts'
@@ -13,6 +15,47 @@ import { surfaces, type Pack } from './textures.ts'
 import { simulate } from './fluids.ts'
 import { mesh, stride, type Batch } from './mesh.ts'
 
+// The directional camera spans 72 units across and 235 in depth, regardless
+// of orbit/walk scale. Keep hardware depth comparisons and the existing map.
+const softShadows = `
+#include <shadowmap_pars_fragment>
+#if defined(USE_SHADOWMAP) && defined(SHADOWMAP_TYPE_PCF)
+  float softShadow(sampler2DShadow mapDepth, vec2 mapSize, float intensity,
+                   float bias, float radius, vec4 coord) {
+    vec3 p = coord.xyz / coord.w;
+    p.z += bias;
+    if (any(lessThan(p, vec3(0.0))) || any(greaterThan(p, vec3(1.0)))) return 1.0;
+    float angle = PI2 * interleavedGradientNoise(gl_FragCoord.xy);
+    #ifdef SHADOW_FLOOR
+      float gap = length(max(abs(floorPoint) - halfFootprint, vec2(0.0)));
+      float strength = 1.0 - smoothstep(1.0, 40.0, gap);
+      if (strength <= 0.0) return 1.0;
+      float spread = radius / mapSize.x + gap * .105 / 72.0;
+      const int taps = 24;
+    #else
+      // Probe toward the light at increasing depths. A nearby blocker stops
+      // occluding quickly; a distant one warrants a wider filter.
+      float gap = 0.0;
+      for (int i = 0; i < 8; i++) {
+        float d = (float(i) + .5) * 2.0;
+        vec2 uv = p.xy + vogelDiskSample(i, 8, angle) * .006;
+        gap += 2.0 * (1.0 - texture(mapDepth, vec3(uv, p.z - d / 235.0)));
+      }
+      float strength = 1.0 - .24 * smoothstep(1.0, 16.0, gap);
+      float spread = radius / mapSize.x + gap * .035 / 72.0;
+      const int taps = 12;
+    #endif
+    float shade = 0.0;
+    for (int i = 0; i < taps; i++) {
+      vec2 offset = vogelDiskSample(i, taps, angle) * spread;
+      shade += 1.0 - texture(mapDepth, vec3(p.xy + offset, p.z));
+    }
+    return 1.0 - intensity * strength * shade / float(taps);
+  }
+  #define getShadow softShadow
+#endif
+`
+
 const directions = [
   [0.57, 0.5, 1],
   [0, 0, 1],
@@ -20,12 +63,6 @@ const directions = [
   [0, 1, 0.0001],
   [1, 1, 1],
 ]
-const lights = [
-  { sun: 0xffe8c5, sky: 0xd0e6ff, bounce: 0xf0d9d1, power: 3.1, fill: 1.65, height: 1.12 },
-  { sun: 0xffb269, sky: 0xc2cdff, bounce: 0xffb29a, power: 4.6, fill: 1.34, height: 0.48 },
-  { sun: 0x92baff, sky: 0x829dff, bounce: 0xa58abb, power: 1.55, fill: 0.86, height: 0.92 },
-]
-
 function geometry(vertices: Float32Array) {
   const g = new T.BufferGeometry(),
     buf = new T.InterleavedBuffer(vertices, stride)
@@ -62,6 +99,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     model = new T.Group(),
     sun = new T.DirectionalLight(),
     hemi = new T.HemisphereLight()
+  const sky = atmosphere(scene, model, renderer)
   const camera = new T.PerspectiveCamera(31, 1, 0.025, 5000)
   const controls = new OrbitControls(camera, canvas)
   controls.enableDamping = true
@@ -71,6 +109,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   controls.maxDistance = 1500
   let tiles: string[] = [], pack: Pack = new Map()
   const occlusion = { value: 1 }
+  const optics = refraction(renderer, scene, clock)
   const materials = [0, 1, 2, 3].map((group) => {
     const m = new T.MeshStandardMaterial({
       vertexColors: true,
@@ -78,6 +117,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       roughness: [0.78, 0.17, 0.22, 0.65][group],
       transparent: group === 1 || group === 2,
       opacity: [1, 0.85, 0.8, 1][group],
+      side: group === 2 ? T.DoubleSide : T.FrontSide,
       depthWrite: group !== 1,
     })
     m.onBeforeCompile = (shader) => {
@@ -121,11 +161,9 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
           '#include <emissivemap_fragment>',
           'totalEmissiveRadiance = diffuseColor.rgb * vec3(3.7,2.45,1.25);',
         )
-      if (group === 2)
-        shader.fragmentShader = shader.fragmentShader.replace(
-          '#include <opaque_fragment>',
-          'outgoingLight += vec3(.17,.36,.50)*pow(1.0-abs(dot(normal,normalize(vViewPosition))),2.0);\n#include <opaque_fragment>',
-        )
+      if (group === 2) Object.assign(shader.uniforms, optics.uniforms)
+      sky.shade(shader, group)
+      shader.fragmentShader = shader.fragmentShader.replace('#include <shadowmap_pars_fragment>', softShadows)
     }
     m.customProgramCacheKey = () => `voxel-${group}`
     return m
@@ -137,19 +175,34 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     new T.PlaneGeometry(),
     new T.ShadowMaterial({ opacity: 0.36, depthWrite: false }),
   )
+  const halfFootprint = new T.Vector2()
+  const floorSpan = { value: 1 }
+  floor.material.onBeforeCompile = (shader) => {
+    shader.uniforms.halfFootprint = { value: halfFootprint }
+    shader.uniforms.floorSpan = floorSpan
+    shader.vertexShader = 'varying vec2 floorPoint; uniform float floorSpan;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        floorPoint = position.xy * floorSpan;`)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <shadowmap_pars_fragment>', `
+      #define SHADOW_FLOOR
+      varying vec2 floorPoint;
+      uniform vec2 halfFootprint;
+      ${softShadows}`)
+  }
   floor.rotation.x = -Math.PI / 2
   floor.receiveShadow = true
   floor.renderOrder = -1
   scene.add(model, sun, hemi, rim, floor)
   sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
-  sun.shadow.radius = 5
+  sun.shadow.radius = 1.5
   sun.shadow.bias = -0.00016
   const target = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: 2 })
   const composer = new EffectComposer(renderer, target)
   const bloom = new UnrealBloomPass(new T.Vector2(1, 1), 0, 0, 0)
   const pass = new RenderPass(scene, camera)
   composer.addPass(pass)
+  composer.addPass(optics.underwater)
   composer.addPass(bloom)
   composer.addPass(new OutputPass())
   let dirty = true,
@@ -166,13 +219,23 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     canvas.dispatchEvent(new Event('modechange'))
   })
   scene.add(explore.rig)
+  let gridWorld: World | undefined, draftWorld: World | undefined
+  function renderScene() {
+    sky.frame(pass.camera, saved ? draftWorld : simulation?.world ?? gridWorld, materials[2], false)
+    const wet = sky.submerged.value
+    const active = wet || (model.children.length < 32 && model.children.some(m => (m as T.Mesh).material === materials[2]))
+    optics.prepare(pass.camera, materials[2], model.scale.x, wet, active)
+    // The submerged pass reuses its depth capture instead of rendering twice.
+    pass.enabled = !optics.underwater.enabled
+    composer.render()
+  }
   renderer.setAnimationLoop((time, frame) => {
     const dt = T.MathUtils.clamp((time - last) / 1000, 0, 0.08)
     last = time
-    if (simulation && !saved && time >= nextWave) {
+    if (!saved && time >= nextWave && (simulation || model.children.some(m => (m as T.Mesh).material === materials[2]))) {
       clock.value = time / 1000
-      nextWave = time + 50
-      if (time >= nextTick) {
+      nextWave = time + (simulation ? 50 : 100)
+      if (simulation && time >= nextTick) {
         nextTick = time + 250
         if (simulation.step()) replaceMeshes(mesh(simulation.world), true)
       }
@@ -182,15 +245,17 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     else if (explore.update(dt, frame)) invalidate()
     if (explore.presenting) {
       // WebXR supplies its own per-eye framebuffers, projection and timing.
+      sky.frame(explore.camera, simulation?.world ?? gridWorld, materials[2], true)
+      optics.uniforms.useTransmission.value = false
       renderer.render(scene, explore.camera)
     } else if (dirty) {
-      composer.render()
+      renderScene()
       if (controls.enabled && guide && !overlay.hidden)
         drawMarkers(renderer, camera, model, guide, heading)
       dirty = false
     }
   })
-  let preset = 0,
+  let minutes = 720,
     azimuth = 332,
     view = 0,
     side = 0,
@@ -206,9 +271,10 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     model.position.copy(center).multiplyScalar(-scale)
     const unit = scale / orbitScale,
       r = 36 * unit
-    // Allow for the entire projected height even at the lowest sun (Sunset).
-    const reach = size.y / Math.min(...lights.map((light) => light.height))
-    floor.scale.setScalar((Math.max(size.x, size.z) + 2 * reach) * scale + 4 * unit)
+    // Keep the receiver beyond the fade even for thin models at grazing angles.
+    halfFootprint.set(size.x, size.z).multiplyScalar(orbitScale * .5)
+    floorSpan.value = 2 * (Math.max(halfFootprint.x, halfFootprint.y) + 41)
+    floor.scale.setScalar(floorSpan.value * unit)
     floor.position.y = -size.y * scale * 0.5 - 0.01 * unit
     Object.assign(sun.shadow.camera, {
       left: -r,
@@ -222,25 +288,19 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     sun.shadow.camera.updateProjectionMatrix()
   }
   function lighting() {
-    const l = lights[preset],
-      angle = (azimuth * Math.PI) / 180
-    sun.position
-      .set(Math.sin(angle), l.height, Math.cos(angle))
-      .normalize()
-      .multiplyScalar((80 * model.scale.x) / orbitScale)
-    sun.color.set(l.sun)
-    sun.intensity = l.power
-    hemi.color.set(l.sky)
-    hemi.groundColor.set(l.bounce)
-    hemi.intensity = l.fill
-    rim.intensity = [0.9, 1.03, 0.45][preset]
-    // Bloom runs before tone mapping: keep sunlit white blocks below its threshold.
-    Object.assign(
-      bloom,
-      preset === 0
-        ? { strength: 0.16, radius: 0.24, threshold: 1.35 }
-        : { strength: 0.42, radius: 0.48, threshold: 0.92 },
-    )
+    const cycle = solar(minutes, azimuth)
+    const { day, gold, key } = cycle
+    sky.light(cycle)
+    sun.position.copy(key).multiplyScalar((80 * model.scale.x) / orbitScale)
+    sun.color.set(0x96baff).lerp(new T.Color(0xfff2d8), day).lerp(new T.Color(0xff994d), gold)
+    sun.intensity = (1.12 + 2.32 * day + gold) * T.MathUtils.smoothstep(key.y, 0, .105)
+    floor.material.opacity = .36 * T.MathUtils.smoothstep(key.y, 0, .105)
+    hemi.color.set(0x718de3).lerp(new T.Color(0xd0e6ff), day)
+    hemi.groundColor.set(0x826995).lerp(new T.Color(0xf5c8a3), day)
+    hemi.intensity = .62 + day * 1.05
+    rim.color.copy(hemi.color)
+    rim.intensity = .23 + day * .48
+    Object.assign(bloom, { strength: .34 - .2 * day, radius: .36, threshold: 1.1 + .3 * day })
     renderer.shadowMap.needsUpdate = true
     invalidate()
   }
@@ -370,8 +430,16 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     dispose(model.children)
     model.clear()
     const bounds = new T.Box3()
-    for (const { vertices, group } of batches) {
+    const levels = new Map<number, number>()
+    for (const { vertices, group, waterDepth } of batches) {
       const g = geometry(vertices)
+      if (group === 2) {
+        g.setAttribute('waterDepth', new T.BufferAttribute(waterDepth ?? new Uint8Array(vertices.length / stride), 1))
+        for (let i = 0; i < vertices.length; i += stride * 4) {
+          const y = vertices[i + 1]
+          if (vertices[i + 4] > 0) levels.set(y, (levels.get(y) ?? 0) + 1)
+        }
+      }
       g.computeBoundingBox()
       bounds.union(g.boundingBox!)
       const m = new T.Mesh(g, materials[group])
@@ -379,6 +447,8 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       m.receiveShadow = true
       model.add(m)
     }
+    const pool = model.children.find(m => (m as T.Mesh).material === materials[2])
+    if (pool) pool.userData.level = [...levels].sort((a, b) => b[1] - a[1])[0]?.[0]
     invalidate()
     return bounds
   }
@@ -390,6 +460,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   }
   let saved: ReturnType<typeof snapshot> | undefined
   function draft(world: World & { batches: Batch[] }, placement: PlacementGuide, refining: boolean) {
+    draftWorld = world
     const first = !saved
     if (first) {
       explore.setMode('orbit')
@@ -417,6 +488,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     controls.target.copy(saved.target)
     ;({ orbitScale, view, guide } = saved)
     saved = undefined
+    draftWorld = undefined
     setScale()
     lighting()
     controls.update()
@@ -440,6 +512,8 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       saved = undefined
     }
     const { batches: _, ...grid } = world
+    draftWorld = undefined
+    gridWorld = grid
     simulation = simulate(grid)
     nextTick = performance.now() + 250
     explore.load(simulation?.world ?? grid, center, size)
@@ -448,7 +522,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   function save(name: string) {
     if (explore.presenting) return
     offset(true)
-    composer.render()
+    renderScene()
     canvas.toBlob((blob) => {
       if (!blob) return
       const link = document.createElement('a')
@@ -475,7 +549,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       // Render the centered scene only, never the DOM or placement overlay.
       offset(true)
       try {
-        composer.render()
+        renderScene()
         const image = document.createElement('canvas')
         const scale = 640 / Math.max(canvas.width, canvas.height)
         image.width = Math.round(canvas.width * scale)
@@ -489,7 +563,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
           model.clear()
           applyTextures(original, pack)
           for (const child of current) model.add(child)
-          composer.render()
+          renderScene()
         }
       }
     },
@@ -503,11 +577,16 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       invalidate()
     },
     background(color: string) {
-      scene.background = new T.Color(color)
+      sky.dome.visible = color === 'sky'
+      scene.background = sky.dome.visible ? null : new T.Color(color)
       invalidate()
     },
-    environment(i: number) {
-      preset = i
+    elevation(y: number) {
+      sky.options.elevation = y
+      invalidate()
+    },
+    environment(time: number) {
+      minutes = time
       lighting()
     },
     angle(degrees: number) {
@@ -524,6 +603,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         sun.castShadow = on
         renderer.shadowMap.needsUpdate = true
       }
+      if (id === 'clouds' || id === 'cloudShade' || id === 'haze' || id === 'reflections') sky.options[id] = on
       if (id === 'ao') occlusion.value = Number(on)
       if (id === 'bloom') bloom.enabled = on
       invalidate()

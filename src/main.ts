@@ -42,7 +42,6 @@ import { MOUSE, TOUCH, Vector3 } from 'three'
 import { facings, placementGuide, relativeBounds, type PlacementGuide } from './placement.ts'
 import { readPack } from './pack.ts'
 import { viewer } from './viewer.ts'
-import { lightingPreview } from './textures.ts'
 
 createIcons({
   icons: {
@@ -208,15 +207,37 @@ function menu(trigger?: HTMLButtonElement) {
   }
 }
 document.addEventListener('click', (e) => menu(menus.find((el) => el.contains(e.target as Node))))
-const presets = buttons('.presets button')
-presets.forEach((el, i) => {
-  el.prepend(lightingPreview(i))
-  el.onclick = () => {
-    presets.forEach((b, j) => (b.ariaPressed = String(j === i)))
-    app.environment(i)
-    $(`.swatches input[data-preset="${i}"]`).click()
+const dial = $('#dial')
+let minutes = 720
+function setTime(value: number) {
+  minutes = (Math.round(value) + 1440) % 1440
+  const time = [Math.floor(minutes / 60), minutes % 60].map(n => String(n).padStart(2, '0')).join(':')
+  $('#time').textContent = time
+  $('#period').textContent = minutes < 315 || minutes >= 1155 ? 'Night' : minutes < 420 ? 'Sunrise'
+    : minutes < 975 ? 'Daylight' : minutes < 1080 ? 'Golden hour' : 'Twilight'
+  dial.style.setProperty('--hand', `${minutes / 4 + 180}deg`)
+  dial.ariaValueNow = String(minutes)
+  dial.ariaValueText = time
+  app.environment(minutes)
+}
+function dragTime(e: PointerEvent) {
+  const r = dial.getBoundingClientRect()
+  const x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2
+  if (Math.hypot(x, y) > 8) setTime(Math.atan2(-x, y) * 720 / Math.PI)
+}
+dial.onpointerdown = e => {
+  dial.setPointerCapture(e.pointerId)
+  dragTime(e)
+}
+dial.onpointermove = e => { if (dial.hasPointerCapture(e.pointerId)) dragTime(e) }
+dial.onkeydown = e => {
+  const delta = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageUp: 60, PageDown: -60 }
+  if (e.key in delta) {
+    e.preventDefault()
+    setTime(minutes + delta[e.key as keyof typeof delta] * (e.shiftKey ? 15 : 1))
   }
-})
+}
+setTime(minutes)
 const settings = [...document.querySelectorAll<HTMLInputElement>('aside > section input')]
 for (const input of settings) {
   if (input.type === 'radio') input.style.backgroundColor = input.value
@@ -232,6 +253,10 @@ for (const input of settings) {
       '--value',
       (100 * (v - Number(input.min))) / (Number(input.max) - Number(input.min)) + '%',
     )
+    if (input.id === 'elevation') {
+      $('output[for=elevation]').textContent = 'Y ' + v
+      return app.elevation(v)
+    }
     $(`output[for=${input.id}]`).textContent = angle ? v + '°' : (v / 100).toFixed(2)
     if (angle) app.angle(v + 180)
     else app.exposure(v / 100)
@@ -240,7 +265,7 @@ for (const input of settings) {
   update()
 }
 $('#reset').onclick = () => {
-  presets[0].click()
+  setTime(720)
   for (const input of settings) {
     input.value = input.defaultValue
     input.checked = input.defaultChecked

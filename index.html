@@ -145,11 +145,20 @@
           </button>
         </div>
         <section>
-          <h2>Lighting</h2>
-          <div class="presets">
-            <button aria-pressed="true">Daylight</button><button aria-pressed="false">Sunset</button
-            ><button aria-pressed="false">Night</button>
+          <h2>Environment</h2>
+          <div class="cycle">
+            <div id="dial" tabindex="0" role="slider" aria-label="Scene time" aria-valuemin="0" aria-valuemax="1439">
+              <strong id="time"></strong><small id="period"></small>
+            </div>
+            <div class="weather">
+              <label>Clouds<input type="checkbox" role="switch" id="clouds" checked /></label>
+              <label>Cloud shadows<input type="checkbox" role="switch" id="cloudShade" checked /></label>
+              <label>Atmosphere<input type="checkbox" role="switch" id="haze" checked /></label>
+              <label>Reflections<input type="checkbox" role="switch" aria-label="Enhanced water reflections" id="reflections" checked /></label>
+            </div>
           </div>
+          <label class="range"><span>Model base · clouds Y192.33<output for="elevation"></output></span>
+            <input id="elevation" type="range" min="-64" max="320" value="64" /></label>
           <label class="range"
             ><span><i data-lucide="sun"></i>Sun angle<output for="angle"></output></span
             ><input id="angle" type="range" min="0" max="360" value="152"
@@ -171,10 +180,11 @@
         <section class="background">
           <h2 id="background-title">Background</h2>
           <div class="swatches" role="radiogroup" aria-labelledby="background-title">
-            <input type="radio" name="background" data-preset="0" value="#f2f2ee" aria-label="Off-white" title="Off-white" checked />
-            <input type="radio" name="background" data-preset="1" value="#c9bfb4" aria-label="Warm gray" title="Warm gray" />
+            <input type="radio" name="background" value="sky" title="Dynamic sky" aria-label="Dynamic sky" checked />
+            <input type="radio" name="background" value="#f2f2ee" aria-label="Off-white" title="Off-white" />
+            <input type="radio" name="background" value="#c9bfb4" aria-label="Warm gray" title="Warm gray" />
             <input type="radio" name="background" value="#aab8c6" aria-label="Cool gray" title="Cool gray" />
-            <input type="radio" name="background" data-preset="2" value="#39414c" aria-label="Charcoal" title="Charcoal" />
+            <input type="radio" name="background" value="#39414c" aria-label="Charcoal" title="Charcoal" />
             <input type="radio" name="background" value="#c1d9cd" aria-label="Sage" title="Sage" />
             <input type="radio" name="background" value="#d5c9e6" aria-label="Lavender" title="Lavender" />
           </div>

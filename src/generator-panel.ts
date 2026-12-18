@@ -1,3 +1,4 @@
+import { bindSave } from './save-schematic.ts'
 import { providerIdleTimeout, providerTimeout, type Activity } from './plan-stream.ts'
 import { bindLibrary, key, store } from './library.ts'
 import { generate, compile, type Plan, type Turn } from './generation.ts'
@@ -12,46 +13,6 @@ function dataURL(file: File) {
     reader.onerror = () => reject(reader.error)
     reader.readAsDataURL(file)
   })
-}
-
-function bindSave(link: HTMLAnchorElement, file: File) {
-  const status = el('schem-status')
-  status.hidden = true
-  const browser = window as Window & {
-    showSaveFilePicker?: (options: { suggestedName: string }) => Promise<FileSystemFileHandle>
-  }
-  let saving = false
-  let fallback = false
-  async function save(event: MouseEvent) {
-    if (fallback || !browser.showSaveFilePicker || window.top !== window) {
-      status.hidden = true
-      fallback = false
-      return
-    }
-    // Bypass Dia's download queue. The picker must open during the user gesture.
-    event.preventDefault()
-    if (saving) return
-    saving = true
-    status.hidden = true
-    let handle: FileSystemFileHandle | undefined
-    try {
-      handle = await browser.showSaveFilePicker({ suggestedName: file.name })
-      // pipeTo closes the destination before resolving and aborts it on read errors.
-      await file.stream().pipeTo(await handle.createWritable())
-      if (link.onclick !== save) return
-      status.textContent = `Saved ${handle.name}`
-      status.hidden = false
-    } catch (error) {
-      if (link.onclick !== save) return
-      if (!handle && error instanceof DOMException && error.name === 'AbortError') return
-      fallback = true
-      status.textContent = 'Could not save directly. Click Download .schem again for a browser download.'
-      status.hidden = false
-    } finally {
-      saving = false
-    }
-  }
-  link.onclick = save
 }
 
 async function readImage(file: File) {
@@ -210,25 +171,14 @@ export function bindGenerator(
     download.onclick = null
     if (!file) return
     link.href = url
-    bindSave(link, file)
-    download.onclick = async () => {
-      const picker = (window as Window & {
-        showSaveFilePicker?: (options: { suggestedName: string }) => Promise<FileSystemFileHandle>
-      }).showSaveFilePicker
-      if (!picker || window.top !== window) return link.click()
-      download.disabled = true
-      try {
-        const handle = await picker.call(window, { suggestedName: file.name })
-        const writer = await handle.createWritable()
-        await file.stream().pipeTo(writer)
-        status(`Saved ${handle.name}`, true)
-      } catch (error) {
-        if (error instanceof DOMException && error.name === 'AbortError') return
-        status('Could not save directly. Try Download .schem in AI Generate.', true)
-      } finally {
-        download.disabled = false
-      }
-    }
+    link.download = file.name
+    bindSave(link, file, text => {
+      const message = el('schem-status')
+      message.hidden = !text || panel.hidden || aside.hidden
+      if (panel.hidden || aside.hidden) status(text, true)
+      else message.textContent = text
+    })
+    download.onclick = () => link.click()
   }
   const note = el('save-note')
   const library = el<HTMLButtonElement>('saved-builds')

@@ -59,7 +59,7 @@ function placement(s: Tags, version: number): Pick<Schematic, 'pasteOffset' | 'd
   return { pasteOffset: [values[0], values[1], values[2]], defaultOffset: false }
 }
 
-export async function decode(file: Blob): Promise<Schematic> {
+export async function decode(file: Blob, forPlan = false): Promise<Schematic> {
   const bytes = await unpack(file)
   const { data } = await read(bytes, {
     rootName: true,
@@ -116,6 +116,12 @@ export async function decode(file: Blob): Promise<Schematic> {
   if (pos !== raw.length) throw Error('Block data does not match schematic dimensions.')
   if (!count) throw Error('This schematic has no visible blocks.')
   const grid: Schematic = { width, height, length, count, palette, ids, ...placement(s, version) }
+  if (forPlan) {
+    const extra = [s.Entities, blocks.BlockEntities, blocks.TileEntities, s.Biomes, s.BiomeData]
+    if (!grid.pasteOffset || (grid.pasteOffset.some(Boolean) && grid.pasteOffset.join() !== [-Math.floor(width / 2), 0, -length].join()) || extra.some(v => v && (!Array.isArray(v) || v.length)) ||
+        Object.keys(blocks.Palette).some(k => /^(minecraft:)?(cave_air|void_air|structure_void|light)(\[|$)/.test(k)))
+      throw Error('This schematic contains data that cannot be preserved in an AI plan.')
+  }
   const creatures = readCreatures(s.Entities, grid)
   if (creatures.length) grid.creatures = creatures
   const inventories = readInventories(blocks.BlockEntities ?? blocks.TileEntities, grid)

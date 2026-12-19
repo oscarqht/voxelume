@@ -120,6 +120,7 @@ const shot = (name) => page.screenshot({ path: `outputs/ai-${name}.png` })
 try {
   let catalogCalls = 0
   await page.route('**/models', (route) => {
+    if (route.request().url() === site.url + "/api/models") return route.continue()
     catalogCalls++
     return route.abort()
   })
@@ -127,7 +128,15 @@ try {
   page.on('request', (req) => {
     if (req.method() === 'POST') posts.push(req)
   })
-  await page.goto(site.url)
+  async function newModel() {
+    const id = crypto.randomUUID()
+    const created = await page.request.post(site.url + '/api/models', {data:{action:'create',id,name:'Test Model'}})
+    assert.equal(created.status(), 200)
+    await page.goto(site.url + '/?model=' + id)
+    await page.waitForSelector('.ml-tools button')
+  }
+  await newModel()
+  await page.click('#ai-close')
   await page.waitForSelector('#save:enabled')
   const image = async () => ({
     name: 'cottage.png',
@@ -145,15 +154,14 @@ try {
     localStorage.setItem('voxelume.provider', JSON.stringify({ endpoint: 'https://old.example', key: 'old' }))
   })
   await page.reload()
-  await page.waitForSelector('#save:enabled')
-  await page.click('#ai-toggle')
+  await page.waitForSelector('.ml-tools button')
   assert.equal(await page.evaluate(() => localStorage.getItem('voxelume.provider')), null)
   await page.fill('#prompt', 'Piston door with a lever')
   await page.click('#send')
   await page.waitForSelector('#circuit button')
   await page.click('#circuit button')
   await page.waitForFunction(() => /[1-9]\/\d+ active/.test(document.querySelector('#circuit').innerText))
-  await page.click('#restart')
+  await newModel()
   await page.fill('#prompt', '   ')
   await page.click('#send')
   assert.match(await page.innerText('#feedback'), /Describe a structure/)
@@ -208,7 +216,7 @@ try {
   assert.ok(mixed[2].video_url.url === 'data:video/webm;base64,' + webm.toString('base64'))
   console.log('Original MP4 and WebM byte equality, video-only generation, mixed refinement, removal and invalid video OK')
   await pause(900)
-  await page.click('#restart')
+  await newModel()
   requests.length = 0
   response = initial
   if (process.env.TEST_LONG_WAIT) {
@@ -228,7 +236,7 @@ try {
   await page.click('#send')
   await page.waitForSelector('#schem')
   assert.deepEqual(requests.at(-1).body.messages.at(-1).content, [{ type: 'text', text: 'A little cottage' }])
-  await page.click('#restart')
+  await newModel()
   assert.equal(await page.isVisible('#download-schem'), false)
   missing = 'plain'
   await page.setInputFiles('#references', first)
@@ -239,7 +247,7 @@ try {
   assert.equal(requests[2].body.model, 'openai::gpt-6.3-astra')
   assert.equal(requests[2].body.messages.at(-1).content[1].type, 'image_url')
   assert.deepEqual(requests[2].body.messages, requests[1].body.messages)
-  await page.click('#restart')
+  await newModel()
   missing = ''
   requests.length = 0
   console.log('Empty input blocked, text-only and image-only generation with Astra alias recovery OK')
@@ -279,7 +287,7 @@ try {
     }
   })
   await page.keyboard.press('ControlOrMeta+v')
-  await page.getByText(/Chat attachments too large/).waitFor()
+  await page.getByText(/Request too large/).waitFor()
   assert.equal(await thumbnails.count(), 1)
   await page.click('#attachments button')
   assert.equal(await thumbnails.count(), 0)
@@ -440,7 +448,7 @@ try {
   )
   await pause(850)
   const previous = await page.getAttribute('#schem', 'href')
-  const versions = async () => (await page.request.get(site.url + '/api/builds')).json()
+  const versions = async () => (await page.request.get(site.url + '/api/models')).json()
   const savedBeforeErrors = await versions()
   response = {}
   await page.fill('#prompt', 'Add skylights.')
@@ -499,10 +507,10 @@ try {
   assert.equal(await page.evaluate(() => localStorage.getItem('voxelume.provider')), null)
   assert.ok(posts.length > 0)
   for (const post of posts) {
-    if (post.url() === site.url + '/api/builds') {
+    if (post.url() === site.url + '/api/models') {
       assert.equal(post.headers().authorization, undefined)
       assert.deepEqual(Object.keys(post.postDataJSON()).sort(),
-        ['group', 'id', 'image', 'iteration', 'name', 'parent', 'plan', 'stage'])
+        ['action', 'id', 'image', 'parent', 'plan', 'rev', 'turn', 'version'])
       continue
     }
     assert.equal(post.url(), site.url + '/api/generate')

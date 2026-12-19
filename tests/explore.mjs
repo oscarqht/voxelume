@@ -28,7 +28,7 @@ async function open(width, height, touch = false, vr = false) {
         `\nwindow.device=new IWER.XRDevice(IWER.metaQuest3);device.stereoEnabled=true;device.installRuntime({forceInstall:true});`,
     })
   }
-  await p.goto(vr ? site.url : desktop)
+  await p.goto(vr ? site.url + '/?viewer' : desktop)
   await p.locator('#walk').waitFor()
   return p
 }

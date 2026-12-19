@@ -1,7 +1,8 @@
+import { decode } from './schematic.ts'
 import { preset } from './interview.ts'
 import { bindSave } from './save-schematic.ts'
 import { providerIdleTimeout, providerTimeout, type Activity } from './plan-stream.ts'
-import { bindLibrary, key, store } from './library.ts'
+import { bindLibrary, key, store, confirmAction, type Model } from './library.ts'
 import { generate, compile, recoverDraft, type Plan, type Turn } from './generation.ts'
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -156,19 +157,19 @@ export function bindGenerator(
   }
   async function addReferences(files: File[]) {
     feedback.textContent = ''
-    if (turns.reduce((n, t) => n + t.references.length, references.length) + files.length > 10) {
-      feedback.textContent = 'Limit: 10 references per chat.'
+    if (references.length + files.length > 10) {
+      feedback.textContent = 'Limit: 10 references per request.'
       return
     }
     lock(true)
     try {
       // Keep room for the plan and instructions within the 24 MiB JSON limit.
-      let size = [...turns.flatMap(t => t.references), ...references].reduce((n, url) => n + url.length, 0)
+      let size = references.reduce((n, url) => n + url.length, 0)
       for (const file of files) {
         feedback.textContent = `Preparing ${file.name}…`
         const url = await readReference(file)
         size += url.length
-        if (size > 22 * 1024 * 1024) throw Error('Chat attachments too large. Use smaller files or start a new chat.')
+        if (size > 22 * 1024 * 1024) throw Error('Request too large. Use smaller files.')
         references.push(url)
       }
       feedback.textContent = ''
@@ -224,45 +225,45 @@ export function bindGenerator(
   }
   const note = el('save-note')
   const library = el<HTMLButtonElement>('saved-builds')
-  let group = key(), parent: string | null = null
-  let title = ''
-  if (!toggle.hidden && location.protocol !== 'file:') bindLibrary(library, async (row, file, restored) => {
-    if (active) throw Error('Busy')
-    hideDraft()
+  let model: Model | undefined, blocked = ''
+  let importModel: ((file: File) => void) | undefined
+  if (!toggle.hidden && location.protocol !== 'file:') importModel = bindLibrary(library, thumbnail, async (row, file) => {
     active = new AbortController()
+    lock(true)
     try {
-      const url = await dataURL(file)
-      await preview(file, active.signal)
-      el('restart').click()
-      group = row.group
-      parent = row.id
-      title = row.name
-      plan = restored
-      setDownload(file, url)
-      el('result').hidden = false
-      prompt.placeholder = 'What should change?'
-      send.textContent = 'Refine structure'
-      note.textContent = `Opened ${row.name} · v${row.id.slice(0, 8)}`
+      if (file) {
+        await preview(file, active.signal)
+        setDownload(file, await dataURL(file))
+        el('result').hidden = false
+        prompt.placeholder = 'What should change?'
+        send.textContent = 'Refine structure'
+        plan = row.plan ?? undefined
+        if (!plan && row.imported) {
+          try { plan = await importedPlan(file) }
+          catch { blocked = 'View only: unsupported blocks, extra data or plan limits. Original preserved.' }
+        }
+        if (row.version !== row.active) blocked = 'Preview only. Restore or duplicate this version to edit.'
+      }
+      for (const turn of row.turns) {
+        turns.push(turn)
+        const user = document.createElement('p'), answer = document.createElement('p')
+        user.textContent = turn.text || 'Use these references'
+        for (const url of turn.references) user.append(mediaPreview(url))
+        answer.textContent = turn.reply
+        history.append(user, answer)
+      }
+      model = row
+      feedback.textContent = blocked
       open(true)
-    } finally { active = undefined }
+      history.scrollTop = history.scrollHeight
+    } finally { active = undefined; lock(false) }
   })
-  const placeholder = prompt.placeholder
-  el('restart').onclick = () => {
-    clearDraft()
-    setDownload()
-    group = key()
-    parent = null
-    title = note.textContent = ''
-    note.classList.remove('warning')
-    plan = undefined
-    turns.length = 0
-    references = []
-    attachments()
-    history.replaceChildren()
-    el('result').hidden = true
-    prompt.placeholder = placeholder
-    prompt.value = feedback.textContent = ''
-    send.textContent = 'Generate structure'
+  async function saveVersion(plan: Plan, turn?: Turn) {
+    if (!model || blocked) throw Error(blocked || 'Open a Model first.')
+    const version = key()
+    const result = await store({action:'save',id:model.id,rev:model.rev,parent:model.active,version,plan,turn,image:await thumbnail()})
+    model.rev = result.rev
+    model.active = version
   }
   const abort = () => active?.abort()
   cancel.onclick = abort
@@ -270,6 +271,7 @@ export function bindGenerator(
   el('draft-discard').onclick = clearDraft
   el('draft-continue').onclick = () => run(savedDraft)
   async function run(resume?: typeof savedDraft) {
+    if (!model || blocked || active) { feedback.textContent = blocked || 'Open a Model first.'; return }
     const base = resume?.plan ?? plan
     const text = prompt.value.trim() || resume?.request || ''
     if (!references.length && !text) {
@@ -278,6 +280,8 @@ export function bindGenerator(
         : 'Describe a structure or attach an image or video.'
       return
     }
+    if (model.imported && !await confirmAction('Share imported build with AI?',
+      'The configured AI provider will receive dimensions, block types, states and coordinates, the current plan, recent messages and references, and your new request. The original .schem stays on this server. New versions use generated metadata and the standard paste offset.', 'Send to AI')) return
     active = new AbortController()
     const { signal } = active
     note.textContent = ''
@@ -329,7 +333,7 @@ export function bindGenerator(
       const request = resume
         ? `Continue this unfinished plan. Preserve existing work; supply only corrective and missing operations. Last error: ${resume.error}\n${text}`
         : text
-      const response = (!base && !references.length ? preset(request) : undefined) ?? await generate(turns, request, references, signal, base, update, partial => {
+      const response = (!base && !references.length ? preset(request) : undefined) ?? await generate(providerContext(turns, references), request, references, signal, base, update, partial => {
         streamed = partial
         live.update(partial)
       })
@@ -374,8 +378,6 @@ export function bindGenerator(
       signal.throwIfAborted()
       stage.textContent = 'Rendering 3D preview'
       detail.textContent = `${next.plan.size.join(' × ')} blocks · ${next.plan.ops.length} operations`
-      const iteration = key()
-      title ||= `Build ${group.slice(0, 6).toUpperCase()}`
       await preview(next.file, signal)
       signal.throwIfAborted()
       live.commit()
@@ -401,13 +403,11 @@ export function bindGenerator(
       stage.textContent = 'Saving to shared library…'
       let failed = false
       try {
-        const id = key()
-        await store({ id, group, parent, iteration, stage: 'Completed', name: title, plan: next.plan, image: await thumbnail() })
-        parent = id
-      } catch { failed = true }
+        await saveVersion(next.plan, turns.at(-1))
+      } catch { failed = true; blocked = 'Unsaved changes. Download the schematic, then reopen the Model.' }
       note.classList.toggle('warning', failed)
-      note.textContent = failed ? 'This version could not be saved. Download your local .schem to keep it.'
-        : `Saved to shared library · ${title}`
+      note.textContent = failed ? 'Version and message not saved. Download your .schem, then reopen the Model.'
+        : `Saved to shared library · ${model.name}`
       history.scrollTop = history.scrollHeight
       chat.scrollTop = chat.scrollHeight
     } catch (e) {
@@ -446,6 +446,7 @@ export function bindGenerator(
   }
   let revision = 0
   return {
+    importModel,
     cancel() { revision++; hideDraft(); abort() },
     update(creatures: NonNullable<Plan['creatures']>, exportFile: () => Promise<File>) {
       if (!plan) return
@@ -459,9 +460,32 @@ export function bindGenerator(
     },
     async save() {
       if (!plan || active) throw Error('No editable build')
-      const id = key(), current = plan
-      await store({id,group,parent,iteration:key(),stage:'Completed',name:title,plan,image:await thumbnail()})
-      if (plan === current) parent = id
+      lock(true)
+      try { await saveVersion(plan) } finally { lock(false) }
     },
   }
+}
+
+// Bound only the outgoing context. Never mutate persisted turns or their media.
+export function providerContext(turns: Turn[], current: string[]) {
+  let slots = 10 - current.length, bytes = 22 * 1024 * 1024 - current.join('').length
+  return turns.slice(-10).reverse().map(turn => ({...turn, references:turn.references.filter(url => {
+    if (!slots || url.length > bytes) return false
+    slots--; bytes -= url.length; return true
+  })})).reverse()
+}
+
+export async function importedPlan(file: File) {
+  const grid = await decode(file, true)
+  const {width:w, height:h, length:d, ids, palette} = grid
+  const plan: Plan = {size:[w,h,d], ops:[]}
+  for (let i=0;i<ids.length;) {
+    const start=i, id=ids[i++], x=start%w, y=Math.floor(start/(w*d)), z=Math.floor(start/w)%d
+    while (i%w && ids[i]===id) i++
+    if (id) plan.ops.push(['fill',palette[id],x,y,z,x+i-start-1,y,z])
+    if (plan.ops.length >= 1200) throw Error('Too many operations')
+  }
+  const rebuilt = await decode((await compile(plan)).file)
+  if (ids.some((id,i)=>palette[id]!==rebuilt.palette[rebuilt.ids[i]])) throw Error('Lossy conversion')
+  return plan
 }

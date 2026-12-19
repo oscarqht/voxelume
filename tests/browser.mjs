@@ -23,7 +23,7 @@ try {
     assert.equal(await page.locator('#count').innerText(), '12,425 blocks')
   }
   try {
-    await page.goto(site.url)
+    await page.goto(site.url + '/?viewer')
     await ready()
     const screenshot = await page.screenshot({ path: 'outputs/preview.png' })
     assert.ok(screenshot.length > 250000)

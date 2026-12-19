@@ -1,0 +1,122 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import sharp from 'sharp'
+import { GET, POST } from '../app/api/models/route.ts'
+import { importedPlan, providerContext } from '../src/generator-panel.ts'
+const uuid = () => crypto.randomUUID(),
+  url = 'http://example.test/api/models'
+const get = async (id) => GET(new Request(url + '?id=' + id)).json()
+async function post(body, code = 200) {
+  const r = await POST(
+    new Request(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  )
+  assert.equal(r.status, code, JSON.stringify(await r.clone().json()))
+  return r.json()
+}
+const file = readFileSync('outputs/Cottage.schem')
+const plan = await importedPlan(new File([file], 'Cottage.schem'))
+const image = await sharp({ create: { width: 10, height: 10, channels: 3, background: 'red' } })
+  .jpeg()
+  .toBuffer()
+const turn = {
+  text: 'Lights',
+  reply: 'Done',
+  references: ['data:image/jpeg;base64,' + image.toString('base64'), 'data:video/webm;base64,AAAA'],
+}
+test('Import, version recovery, stale writes, independent copy, shared media, confirmed clear and Project removal', async (t) => {
+  const root = (process.env.VOXELUME_BUILD_DIR = mkdtempSync(join(tmpdir(), 'models-')))
+  t.after(() => rmSync(root, { recursive: true }))
+  const id = uuid(),
+    project = uuid(),
+    original = uuid(),
+    version = uuid()
+  await post({ action: 'project', id: project, name: 'Town' })
+  await post({ action: 'renameProject', id: project, rev: 1, name: 'Village' })
+  await post({
+    action: 'import',
+    id,
+    version: original,
+    name: 'House',
+    file: file.toString('base64'),
+    image: image.toString('base64'),
+  })
+  await post({ action: 'move', id, rev: 2, project })
+  const save = {
+    action: 'save',
+    id,
+    version,
+    parent: original,
+    plan,
+    turn,
+    image: image.toString('base64'),
+    rev: 3,
+  }
+  await post(save)
+  await post({ ...save, version: uuid() }, 409)
+  assert.deepEqual((await get(id)).turns, [turn])
+  assert.equal((await get(id)).active, version)
+  await post({ action: 'restore', id, rev: 4, version: original })
+  const copy = await post({ action: 'duplicate', id, rev: 5, version, name: 'Copy' })
+  assert.deepEqual((await get(copy.id)).turns, [])
+  await post({ action: 'clear', id, rev: 5 }, 400)
+  await post({ action: 'clear', id, rev: 5, confirm: true })
+  const result = await get(id)
+  assert.equal(result.versions.length, 2)
+  assert.equal(result.active, original)
+  assert.equal(result.project, project)
+  assert.deepEqual(result.turns, [])
+  assert.deepEqual(Buffer.from(await GET(new Request(url + '?part=file&id=' + original)).arrayBuffer()), file)
+  await post({ action: 'deleteProject', id: project, rev: 2, confirm: true })
+  assert.equal((await get(id)).project, null)
+  await post({ action: 'delete', id, rev: 7 }, 400)
+  await post({ action: 'delete', id, rev: 7, confirm: true })
+  assert.equal((await get(copy.id)).versions.length, 1)
+})
+test('Legacy group keeps versions and metadata without fabricating messages', async (t) => {
+  const root = (process.env.VOXELUME_BUILD_DIR = mkdtempSync(join(tmpdir(), 'legacy-')))
+  t.after(() => rmSync(root, { recursive: true }))
+  const group = uuid()
+  let parent = null
+  for (const created of [1, 2, 3]) {
+    const id = uuid(),
+      dir = join(root, id)
+    mkdirSync(dir)
+    for (const [name, data] of Object.entries({
+      'meta.json': JSON.stringify({
+        id,
+        parent,
+        group,
+        created,
+        stage: created === 2 ? 'Intermediate' : 'Completed',
+        size: plan.size,
+        name: 'Old',
+      }),
+      'build.schem': file,
+      'plan.json': JSON.stringify(plan),
+      'preview.jpg': image,
+    }))
+      writeFileSync(join(dir, name), data)
+    parent = id
+  }
+  const m = await get(group)
+  assert.equal(m.active, parent)
+  assert.equal(m.versions[0].parent, m.versions[1].id)
+  assert.equal(m.versions.length, 2)
+  assert.deepEqual(m.turns, [])
+  assert.deepEqual(m.plan, plan)
+  assert.equal((await get(group)).versions.length, 2)
+})
+test('Provider limits do not trim storage; reject unsupported import data', async () => {
+  const history = Array(100).fill(turn)
+  assert.equal(providerContext(history, []).length, 10)
+  assert.equal(history.length, 100)
+  assert.equal(history[0].references.length, 2)
+  await assert.rejects(importedPlan(new File([readFileSync('outputs/Trail-Supplies.schem')], 'a.schem')))
+})

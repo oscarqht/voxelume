@@ -9,7 +9,7 @@
     "preview": "next start",
     "test": "node --test tests/*.test.mjs",
     "sample": "node scripts/cottage.mjs",
-    "test:browser": "node tests/browser.mjs && node tests/explore.mjs && node tests/generator.mjs",
+    "test:browser": "node tests/browser.mjs && node tests/explore.mjs && node tests/generator.mjs && node tests/models-browser.mjs",
     "start": "node scripts/check-storage.mjs && next start",
     "build:offline": "vite build && node scripts/offline.mjs"
   },

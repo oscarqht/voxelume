@@ -1,3 +1,4 @@
+import { chest } from './chests.ts'
 const dyes: Record<string, string> = {
   white: 'fffcf3',
   orange: 'f58126',
@@ -74,6 +75,17 @@ export function faceTexture(state: string, face: number) {
   const name = state.split('[')[0]
   if (/redstone_lamp|copper_bulb/.test(name)) return state.includes('lit=true') ? 'glowstone' : 'brown_terracotta'
   if (name === 'redstone_wire') return state.includes('power=0') ? 'nether_bricks' : 'red_concrete'
+  if (name === 'barrel') {
+    const facing = state.match(/facing=(\w+)/)?.[1] ?? 'north'
+    const front = ['east','west','up','down','south','north'].indexOf(facing)
+    if (face === front) return state.includes('open=true') ? 'barrel_top_open' : 'barrel_top'
+    return face === (front ^ 1) ? 'barrel_bottom' : 'barrel_side'
+  }
+  if (name === 'crafting_table') {
+    if (face === 2) return 'crafting_table_top'
+    if (face === 3) return 'oak_planks'
+    return face === 1 || face === 4 ? 'crafting_table_front' : 'crafting_table_side'
+  }
   if (name === 'grass_block') return face === 2 ? 'grass_block_top' : face === 3 ? 'dirt' : 'grass_block_side'
   if (/_log$|_stem$|_pillar$|^hay_block$|^basalt$/.test(name)) {
     const axis = state.match(/axis=([xyz])/)?.[1] ?? 'y'
@@ -97,6 +109,9 @@ export function faceTexture(state: string, face: number) {
 
 export function pigment(name: string) {
   if (name === 'plant_stalk') return '629339'
+  if (name.startsWith('blast_furnace_')) return '575960'
+  if (name.startsWith('smoker_')) return '74533e'
+  if (name.startsWith('furnace_')) return '858585'
   if (name === 'lamp_frame') return '483630'
   if (/pumpkin|jack_o_lantern/.test(name)) return 'db8224'
   if (name.startsWith('water_')) return '329fc3'
@@ -136,7 +151,23 @@ export function block(state: string) {
     add(0.5 - size, y, 0.5 - size, 0.5 + size, Y, 0.5 + size)
   const across = (a: number, b: number) =>
     f === 'west' || f === 'east' ? add(a, 0, 0, b, 1, 1) : add(0, 0, a, 1, 1, b)
-  if (name.endsWith('_slab') && !state.includes('type=double')) plate(0.5)
+  if (name === 'chest') {
+    const side = chest(state)
+    const paired = side.type === 'left' || side.type === 'right'
+    const dx = paired ? side.dx : 0, dz = paired ? side.dz : 0
+    add(dx < 0 ? 0 : 1/16, 0, dz < 0 ? 0 : 1/16,
+      dx > 0 ? 1 : 15/16, 14/16, dz > 0 ? 1 : 15/16)
+    const start = paired ? (dx + dz > 0 ? 15/16 : 0) : 7/16
+    const end = start + (paired ? 1/16 : 2/16)
+    const latch = { name: 'iron_block', group: 0 }
+    if (f === 'east' || f === 'west') {
+      const x = f === 'east' ? 15/16 : 0
+      add(x, 7/16, start, x + 1/16, 11/16, end, latch)
+    } else {
+      const z = f === 'south' ? 15/16 : 0
+      add(start, 7/16, z, end, 11/16, z + 1/16, latch)
+    }
+  } else if (name.endsWith('_slab') && !state.includes('type=double')) plate(0.5)
   else if (name.endsWith('_stairs')) {
     plate(0.5)
     add(

@@ -1,3 +1,4 @@
+import { bindInventories } from './inventory-view.ts'
 import { refraction } from './refraction.ts'
 import { atmosphere, solar } from './atmosphere.ts'
 import { lavaShader } from './lava.ts'
@@ -518,6 +519,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       position: camera.position.clone(), target: controls.target.clone(), orbitScale, view, guide }
   }
   let saved: ReturnType<typeof snapshot> | undefined
+  bindInventories(canvas, model, () => pass.camera, () => saved ? draftWorld : gridWorld)
   function clearStage() {
     if (saved) return
     explore.setMode('orbit')

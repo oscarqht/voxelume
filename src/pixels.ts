@@ -31,10 +31,31 @@ export function pixels(name: string) {
       color = 0x906141
     } else if (name.includes('leaves')) {
       if (patch < -2 && fleck < 1 || fleck === -4 && patch < 0) alpha = 0
+    } else if (/^(dispenser|dropper|observer)_front/.test(name)) {
+      if (x < 2 || x > 13 || y < 2 || y > 13) shade = -40
+      if (name.startsWith('observer') ? (y >= 5 && y <= 7 && (x === 4 || x === 11)) :
+        (x-7.5)**2 + (y-8)**2 < (name.startsWith('dropper') ? 6 : 14)) color = 0x27232a
+    } else if (/^(loom|fletching_table|smithing_table|cartography_table|crafter)_/.test(name)) {
+      if (x < 2 || x > 13 || y < 2 || y > 13) shade = -45
+      else if (name.startsWith('loom')) shade = x % 3 ? 50 : -30
+      else if (name.startsWith('cartography')) color = (x + y) % 7 ? 0xe1cc91 : 0x729884
+      else if (name.startsWith('fletching')) color = Math.hypot(x-8,y-8) < 3 ? 0x983535 : 0xeddaa8
+      else if (name.startsWith('smithing')) color = y < 6 ? 0x858689 : 0x582e27
+      else if ((x-2)%4 === 0 || (y-2)%4 === 0) color = 0x352823
     } else if (name.includes('glass')) {
       alpha = name === 'glass' ? 48 : 100
       shade = 0
-    } else if (name === 'chest') {
+    } else if (name.includes('shulker_box')) {
+      const seam = name.endsWith('_vertical') ? x : y
+      if (x === 0 || y === 0 || x === 15 || y === 15) shade = -24
+      if (/_(side|vertical)$/.test(name) && seam === 9) shade = -65
+    } else if (name === 'ender_chest') {
+      if (x <= 1 || x >= 14 || y === 5 || y === 14) color = 0x131226
+      else if ((x + y * 7) % 23 === 0) color = 0x428985
+    } else if (/door/.test(name)) {
+      if (x < 2 || x > 13 || y % 8 === 0 || y % 8 === 7) shade = -38
+      if (name.endsWith('_door_bottom') && x === 12 && y < 3) color = 0x433831
+    } else if (name === 'chest' || name === 'trapped_chest') {
       if (x <= 1 || x >= 14 || y === 5 || y === 14) color = 0x58361e
     } else if (name.startsWith('barrel_')) {
       if (name === 'barrel_side') {

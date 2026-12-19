@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { contents } from './inventories.ts'
+import { bookText, contents } from './inventories.ts'
 import type { Schematic } from './schematic.ts'
 
 function show(inv: NonNullable<ReturnType<typeof contents>>) {
@@ -16,14 +16,22 @@ function show(inv: NonNullable<ReturnType<typeof contents>>) {
   info.textContent = `${inv.name ? inv.title + ' · ' : ''}${inv.items.length} / ${inv.slots} slots used · Read only`
   const grid = document.createElement('div')
   grid.className = 'inventory-grid'
-  if (inv.slots === 3) grid.style.gridTemplateColumns = 'repeat(3, 1fr)'
+  if (inv.slots <= 9) grid.style.gridTemplateColumns = `repeat(${inv.slots === 5 ? 5 : 3}, 1fr)`
   const detail = document.createElement('p')
   detail.setAttribute('role', 'status')
   detail.textContent = inv.items.length ? 'Point to an item for details' : 'Empty'
+  detail.style.whiteSpace = 'pre-wrap'
+  detail.style.overflowWrap = 'anywhere'
+  if (inv.slots && inv.text) info.textContent += ' · ' + inv.text
+  else if (inv.text) {
+    detail.textContent = inv.text
+    info.textContent = 'Read only'
+    grid.hidden = true
+  }
   for (let i = 0; i < inv.slots; i++) {
     const item = inv.items.find(s => s.slot === i)
     const slot = document.createElement(item ? 'button' : 'span')
-    const position = inv.slots === 3 ? ['Input', 'Fuel', 'Output'][i] : `Slot ${i + 1}`
+    const position = inv.title === 'Brewing Stand' ? ['Bottle 1','Bottle 2','Bottle 3','Ingredient','Fuel'][i] : inv.slots === 3 ? ['Input', 'Fuel', 'Output'][i] : `Slot ${i + 1}`
     if (item) {
       const name = item.name || item.id.replace(/^minecraft:/, '').replaceAll('_', ' ')
       const label = document.createElement('span')
@@ -33,7 +41,7 @@ function show(inv: NonNullable<ReturnType<typeof contents>>) {
       slot.append(label, count)
       slot.title = `${position} · ${name} ×${item.count} · ${item.id}`
       slot.setAttribute('aria-label', slot.title)
-      slot.onmouseenter = slot.onfocus = slot.onclick = () => { detail.textContent = slot.title }
+      slot.onmouseenter = slot.onfocus = slot.onclick = () => { detail.textContent = item.book ? bookText(item.book) : slot.title }
     } else slot.title = `${position} · Empty`
     grid.append(slot)
   }

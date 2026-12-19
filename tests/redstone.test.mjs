@@ -89,7 +89,8 @@ test('reject missing support, obstruction, disconnected dust, unsupported timing
     [true, 'obsidian', 7, 1, /blocked/],
     [false, 'air', 2, 1, /Disconnected/],
     [false, 'repeater[delay=5]', 3, 1, /Unsupported/],
-    [false, 'observer', 1, 1, /Unsupported/],
+    [false, 'observer', 1, 1, /Disconnected/],
+    [false, 'observer[facing=sideways]', 1, 1, /Unsupported/],
   ]) {
     const plan = switchboard(door)
     plan.ops.push(['fill', block, x, y, 2, x, y, 2])

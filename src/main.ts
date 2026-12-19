@@ -521,7 +521,7 @@ async function load(file?: File, finish?: Finish) {
       setExportModel(data, name)
       if (!app.load(data, guide)) $('#view').textContent = 'Perspective'
       app.creatures.load(data, blob, items => {
-        if (finish) generator.update(items.map(({source,...c}) => c), () => editCreatures(blob,data,items))
+        if (finish) generator.update(items, () => editCreatures(blob,data,items))
       }, finish ? generator.save : undefined)
       builtIn()
       $('#name').textContent = name

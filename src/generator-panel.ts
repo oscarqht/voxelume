@@ -1,3 +1,4 @@
+import { capture, identical } from './preservation.ts'
 import type { Checkpoint } from './sections.ts'
 import { capacity } from './capacity.ts'
 import { decode } from './schematic.ts'
@@ -5,7 +6,7 @@ import { preset } from './interview.ts'
 import { bindSave } from './save-schematic.ts'
 import { providerIdleTimeout, providerTimeout, type Activity } from './plan-stream.ts'
 import { bindLibrary, key, store, confirmAction, type Model } from './library.ts'
-import { generate, compile, recoverDraft, type Plan, type Turn } from './generation.ts'
+import { blockState, generate, compile, recoverDraft, type Plan, type Turn } from './generation.ts'
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 
@@ -241,6 +242,7 @@ export function bindGenerator(
         el('result').hidden = false
         prompt.placeholder = 'What should change?'
         send.textContent = 'Refine structure'
+        blocked = ''
         plan = row.plan ?? undefined
         if (!plan && row.imported) {
           try { plan = await importedPlan(file) }
@@ -495,13 +497,19 @@ export async function importedPlan(file: File) {
   const grid = await decode(file, true)
   const {width:w, height:h, length:d, ids, palette} = grid
   const plan: Plan = {size:[w,h,d], ops:[]}
+  const protectedCells = await capture(grid,plan,blockState)
   for (let i=0;i<ids.length;) {
     const start=i, id=ids[i++], x=start%w, y=Math.floor(start/(w*d)), z=Math.floor(start/w)%d
-    while (i%w && ids[i]===id) i++
+    if (protectedCells.has(start)) continue
+    while (i%w && ids[i]===id && !protectedCells.has(i)) i++
     if (id) plan.ops.push(['fill',palette[id],x,y,z,x+i-start-1,y,z])
     if (plan.ops.length % 1024 === 0) capacity(plan.size,plan.ops.length)
   }
-  const rebuilt = await decode((await compile(plan)).file)
+  const rebuilt = await decode((await compile(plan)).file, true)
+  if (grid.pasteOffset?.join() !== rebuilt.pasteOffset?.join()) throw Error('Lossy paste offset conversion')
+  const ordered = (g:typeof grid) => [...g.planData!.records].sort((a,b)=>String(a.Pos).localeCompare(String(b.Pos)))
+  if (!await identical({blocks:ordered(grid),actors:grid.planData!.actors}, {blocks:ordered(rebuilt),actors:rebuilt.planData!.actors}))
+    throw Error('Lossy block entity conversion')
   if (ids.some((id,i)=>palette[id]!==rebuilt.palette[rebuilt.ids[i]])) throw Error('Lossy conversion')
   return plan
 }

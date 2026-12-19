@@ -1,3 +1,4 @@
+import type { Settings } from './entities.ts'
 import { viewerCells } from './capacity.ts'
 import { readCreatures, entityTag, type Creature } from './creatures.ts'
 import { write, type CompoundTag } from 'nbtify'
@@ -5,6 +6,7 @@ import { readInventories, type Inventory } from './inventories.ts'
 import { Int32, read } from 'nbtify'
 
 export interface Schematic {
+  planData?: { records: CompoundTag[]; actors: CompoundTag[]; metadata?: CompoundTag; dataVersion?: Int32; settings: Settings[] }
   creatures?: Creature[]
   width: number
   height: number
@@ -118,14 +120,20 @@ export async function decode(file: Blob, forPlan = false): Promise<Schematic> {
   if (!count) throw Error('This schematic has no visible blocks.')
   const grid: Schematic = { width, height, length, count, palette, ids, ...placement(s, version) }
   if (forPlan) {
-    const extra = [s.Entities, blocks.BlockEntities, blocks.TileEntities, s.Biomes, s.BiomeData]
-    if (!grid.pasteOffset || (grid.pasteOffset.some(Boolean) && grid.pasteOffset.join() !== [-Math.floor(width / 2), 0, -length].join()) || extra.some(v => v && (!Array.isArray(v) || v.length)) ||
+    const records = blocks.BlockEntities ?? [], actors = s.Entities ?? []
+    const extra = [blocks.TileEntities, s.Biomes, s.BiomeData]
+    if (!Array.isArray(records) || !Array.isArray(actors) || records.length > 16384 || actors.length > 4096 ||
+        (version !== 3 && (records.length || actors.length)) || !grid.pasteOffset ||
+        extra.some(v => v && (!Array.isArray(v) || v.length)) ||
         Object.keys(blocks.Palette).some(k => /^(minecraft:)?(cave_air|void_air|structure_void|light)(\[|$)/.test(k)))
       throw Error('This schematic contains data that cannot be preserved in an AI plan.')
+    grid.planData = {records,actors,settings:[],
+      metadata: version === 3 ? s.Metadata as CompoundTag | undefined : undefined,
+      dataVersion: version === 3 ? s.DataVersion as Int32 | undefined : undefined}
   }
   const creatures = readCreatures(s.Entities, grid)
   if (creatures.length) grid.creatures = creatures
-  const inventories = readInventories(blocks.BlockEntities ?? blocks.TileEntities, grid)
+  const inventories = readInventories(blocks.BlockEntities ?? blocks.TileEntities, grid, grid.planData?.settings)
   if (inventories.size) grid.inventories = inventories
   return grid
 }

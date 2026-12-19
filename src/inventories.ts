@@ -1,4 +1,5 @@
 import { stackSizes } from './java-registry.ts'
+import type { Settings } from './entities.ts'
 import { writtenBook, type Book } from './books.ts'
 import { Int8, Int32 } from 'nbtify'
 import type { Schematic } from './schematic.ts'
@@ -11,6 +12,8 @@ export function capacity(state: string) {
   if (/^(chest|trapped_chest|barrel)$/.test(name) || name.endsWith('shulker_box')) return 27
   if (/^(hopper|brewing_stand)$/.test(name)) return 5
   if (/^(dispenser|dropper|crafter)$/.test(name)) return 9
+  if (name === 'campfire' || name === 'soul_campfire') return 4
+  if (name === 'decorated_pot') return 1
   if (name === 'chiseled_bookshelf') return 6
   return /^(furnace|blast_furnace|smoker)$/.test(name) ? 3 : 0
 }
@@ -55,6 +58,7 @@ export function inventories(entries: Inventory[], [w,h,d]: number[], state: (i: 
           if (item.slot === 4 && id !== 'blaze_powder') throw invalid
         }
         if (state(i) === 'chiseled_bookshelf' && (!/^(book|enchanted_book|written_book|writable_book|knowledge_book)$/.test(id) || item.count !== 1)) throw invalid
+        if (state(i).endsWith('campfire') && item.count !== 1) throw invalid
         used.add(item.slot)
         return { slot: item.slot, id: 'minecraft:' + id, ...(item.book && {book:item.book}), count: item.count, name: item.name }
       })
@@ -98,7 +102,7 @@ function readBook(value: any): Book | undefined {
 export function bookText(book: Book) {
   return [book.title + ' — ' + book.author,...book.pages].join('\n\n')
 }
-export function readInventories(raw: unknown, grid: Schematic) {
+export function readInventories(raw: unknown, grid: Schematic, settings?: Settings[]) {
   const result = new Map<number, Inventory>()
   if (!Array.isArray(raw)) return result
   for (const entity of raw) {
@@ -110,6 +114,11 @@ export function readInventories(raw: unknown, grid: Schematic) {
     const data = entity.Data ?? entity
     let text = ''
     if (state.includes('_sign')) {
+      if (settings && Array.isArray(data.front_text?.messages) && Array.isArray(data.back_text?.messages)) settings.push({
+        pos, front:data.front_text.messages.map(label), back:data.back_text.messages.map(label),
+        backColor:data.back_text.color, backGlowing:!!Number(data.back_text.has_glowing_text),
+        color:data.front_text.color, glowing:!!Number(data.front_text.has_glowing_text), waxed:!!Number(data.is_waxed),
+      })
       for (const side of [data.front_text,data.back_text]) {
         if (Array.isArray(side?.messages)) text += side.messages.slice(0,4).map(label).join('\n') + '\n'
       }
@@ -118,7 +127,28 @@ export function readInventories(raw: unknown, grid: Schematic) {
         ? layer.color + ' ' + layer.pattern.replace(/^minecraft:/,'') : '').join('\n')
     } else if (state.startsWith('lectern')) {
       const book = readBook(data.Book)
-      if (book) text = bookText(book)
+      if (book) {
+        text = bookText(book)
+        settings?.push({pos,book,page:Number(data.Page)})
+      }
+    }
+    if (settings) {
+      const id = (v:unknown) => typeof v === 'string' ? v.replace(/^minecraft:/,'') : ''
+      const add = (values:Omit<Settings,'pos'>) => settings.push({pos,...values})
+      if (Array.isArray(data.patterns) && data.patterns.length) add({patterns:data.patterns.map((p:any) => ({pattern:id(p?.pattern),color:p?.color}))})
+      if (data.BurnTime != null) add({burnTime:Number(data.BurnTime),cookTime:Number(data.CookTime),cookTimeTotal:Number(data.CookTimeTotal)})
+      if (data.Fuel != null) add({fuel:Number(data.Fuel),brewTime:Number(data.BrewTime)})
+      if (data.TransferCooldown != null) add({cooldown:Number(data.TransferCooldown)})
+      if (data.disabled_slots instanceof Int32Array) add({disabledSlots:[...data.disabled_slots]})
+      if (data.SpawnData) add({mob:id(data.SpawnData.entity?.id),delay:Number(data.Delay)})
+      if (data.OutputSignal != null) add({outputSignal:Number(data.OutputSignal)})
+      if (data.last_vibration_frequency != null) add({lastVibration:Number(data.last_vibration_frequency)})
+      if (data.last_interacted_slot != null) add({lastSlot:Number(data.last_interacted_slot)})
+      if (data.primary_effect || data.secondary_effect) add({primary:id(data.primary_effect) || undefined,secondary:id(data.secondary_effect) || undefined})
+      if (data.RecordItem) add({disc:id(data.RecordItem.id)})
+      if (Array.isArray(data.sherds)) add({sherds:data.sherds.map(id)})
+      if (data.CookingTimes instanceof Int32Array && data.CookingTotalTimes instanceof Int32Array)
+        add({cookingTimes:[...data.CookingTimes],cookingTotals:[...data.CookingTotalTimes]})
     }
     const fields = [['BurnTime','Burn'],['CookTime','Cook'],['CookTimeTotal','Total'],['BrewTime','Brew'],
       ['Fuel','Fuel'],['TransferCooldown','Transfer cooldown'],['Delay','Delay']]
@@ -132,7 +162,8 @@ export function readInventories(raw: unknown, grid: Schematic) {
     const slots = capacity(state)
     if (!slots) continue
     const items: Stack[] = []
-    if (Array.isArray(data.Items)) for (const item of data.Items.slice(0, slots)) {
+    const contents = state.startsWith('decorated_pot') && data.item ? [{...data.item,Slot:0}] : data.Items
+    if (Array.isArray(contents)) for (const item of contents.slice(0, slots)) {
       const slot = Number(item?.Slot), count = Number(item?.count ?? item?.Count)
       if (!Number.isInteger(slot) || slot < 0 || slot >= slots || !Number.isInteger(count) || count <= 0 || typeof item.id !== 'string') continue
       const components: Tags = item.components ?? {}

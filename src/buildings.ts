@@ -141,12 +141,17 @@ export function resolvePlacement(ids: Uint16Array, palette: Map<string, number>,
     } else if (/^(soul_)?(lantern|torch)$/.test(a.name)) {
       const below = get(i - layer), above = get(i + layer)
       const floor = below.full || below.fence || below.wall || below.p.type === 'top' || (below.p.half === 'top' && below.p.open !== 'true')
-      const ceiling = above.full || above.fence || above.wall || ((above.stair || above.name.endsWith('_slab')) &&
-        above.p.type !== 'top' && above.p.half !== 'top')
+      const ceiling = above.full || above.fence || above.wall ||
+        (above.name === 'chain' && (above.p.axis ?? 'y') === 'y') ||
+        (above.name.endsWith('_trapdoor') && above.p.open !== 'true' && above.p.half !== 'top') ||
+        ((above.stair || above.name.endsWith('_slab')) && above.p.type !== 'top' && above.p.half !== 'top')
       // A bottom-layer fixture can rest on terrain outside the schematic.
       const torch = a.name.endsWith('torch')
-      if (!draft && i >= layer && !floor && (torch || !ceiling))
-        throw Error(`${a.name} needs a supporting block.`)
+      if (!draft && i >= layer && !floor && (torch || !ceiling)) {
+        const pos = `${i % w}, ${Math.floor(i / layer)}, ${Math.floor((i % layer) / w)}`
+        const support = torch ? 'directly below' : 'directly below or above'
+        throw Error(`${a.name} at (${pos}) needs a supporting block ${support}.`)
+      }
       if (torch) continue
       if (ceiling && !floor && p.hanging !== 'true') put(i, a, { hanging: 'true' })
       if (floor && !ceiling && p.hanging === 'true') put(i, a, { hanging: 'false' })

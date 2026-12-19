@@ -123,7 +123,6 @@ header > .divider {
 }
 #file svg,
 .heading button,
-#help,
 .range svg,
 .effects svg {
   color: var(--dim);
@@ -142,21 +141,10 @@ header > .divider {
   padding: 0 15px;
   height: 37px;
 }
-#help {
-  padding: 0 8px;
-}
-#help svg {
-  width: 19px;
-  height: 19px;
-}
-#save,
-#download-schem,
 #reset {
   background: #ffffff09;
   border: 1px solid #ffffff24;
 }
-#save:hover,
-#download-schem:hover,
 #reset:hover {
   background: #ffffff15;
 }
@@ -701,9 +689,7 @@ dt {
     --gap: 14px;
   }
   .brand span,
-  #save span,
   .extension,
-  #help,
   .dropdown #file > svg:first-child {
     display: none;
   }
@@ -1289,11 +1275,6 @@ body:not(.exploring) #overview,
 #attachments:empty {
   display: none;
 }
-@media (max-width: 1100px) {
-  #download-schem span {
-    display: none;
-  }
-}
 @media (max-width: 940px) {
   #ai-toggle span {
     display: none;
@@ -1341,7 +1322,7 @@ body:not(.exploring) #overview,
 #export-panel #print-warnings { color: #ffce94; }
 #export-panel [role=status] { color: var(--mint); }
 #export-file { background: var(--mint); color: #122e29; width: 100%; padding: 12px; margin-top: 10px; border-radius: 12px; }
-@media (max-width: 1410px) { #export-model span { display: none; } }
+@media (max-width: 740px) { #export-model span { display: none; } }
 @media (max-width: 480px) {
   #export-panel { padding: 14px; }
   #export-panel fieldset button { padding: 8px; }
@@ -1384,8 +1365,7 @@ body:not(.exploring) #overview,
 .models-home { position:fixed; inset:0; z-index:1000; overflow:auto; background:radial-gradient(ellipse at 70% -30%,#24453f,transparent 56%),#12161c; }
 .ml-content { width:min(1150px,92%); margin:auto; padding:28px 0 60px; }
 .ml-row,.ml-folder,.ml-version,.ml-tools { display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:space-between; }
-.ml-content > .ml-row:first-child { color:var(--mint); font-size:16px; padding-bottom:18px; border-bottom:1px solid var(--border); }
-.models-home h1 { font-size:42px; letter-spacing:-1.8px; margin:42px 0 22px; }
+.models-home h1 { color:var(--mint); font-size:clamp(20px,3vw,30px); letter-spacing:-.04em; margin:0 0 20px; }
 .models-home h2 { font-size:18px; margin:34px 0 16px; }
 .models-home button,.model-dialog button,.ml-tools button { background:#ffffff09; padding:0 14px; }
 :is(.models-home,.model-dialog,.ml-tools) button:hover { background:#ffffff19; }
@@ -1396,9 +1376,11 @@ body:not(.exploring) #overview,
 .ml-folder { padding:10px; flex-wrap:nowrap; }
 .ml-folder button:first-child { flex:1; min-width:0; justify-content:start; overflow:hidden; }
 .ml-folder button:first-child:before { content:''; background:var(--mint); width:23px; height:18px; clip-path:polygon(0 0,40% 0,55% 17%,100% 17%,100% 100%,0 100%); border-radius:3px; flex:none; }
+.ml-card:is(:hover,:focus-within),.ml-folder:is(:hover,:focus-within) { background:#303941; border-color:var(--mint); }
+.models-home :is(.ml-card,.ml-folder) > button:first-child:hover { background:transparent; }
 .ml-card button,.ml-folder button { background:transparent; }
 .ml-card > button { display:block; text-align:left; height:auto; width:100%; padding:0; overflow:hidden; }
-.ml-card :is(img,span) { display:grid; place-items:center; width:100%; height:180px; object-fit:contain; background:#151b23; color:var(--mint); }
+.ml-card :is(img,span) { display:grid; place-items:center; width:100%; height:180px; object-fit:cover; background:#151b23; color:var(--mint); }
 .ml-card strong { display:block; padding:15px 16px 0; text-overflow:ellipsis; overflow:hidden; font-size:16px; }
 .ml-card .ml-row { padding:2px 6px 10px 16px; }
 .ml-empty { text-align:center; border:1px dashed #ffffff30; padding:65px 20px; border-radius:15px; }
@@ -1414,3 +1396,16 @@ body:not(.exploring) #overview,
 .ml-tools { gap:5px; justify-content:start; margin-bottom:10px; }
 .ml-tools button { height:30px; padding:0 8px; font-size:12px; max-width:100%; overflow:hidden; }
 .ml-tools button:first-child { color:var(--mint); }
+
+/* Keep a consistent inset and text clearance for native dropdowns. */
+@media (forced-colors: none) {
+  :is(.model-dialog, #build-wait, .creature-editor) select, #facing {
+    appearance: none;
+    cursor: pointer;
+    padding-right: 36px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' stroke='%23dfe3ea' stroke-width='1.5' fill='none'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-size: 12px 8px;
+    background-position: right 13px center;
+  }
+}

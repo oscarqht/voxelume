@@ -35,17 +35,8 @@
         <button id="ai-toggle" aria-label="AI Generate" aria-controls="ai" aria-expanded="false">
           <i data-lucide="sparkles"></i><span>AI Generate</span>
         </button>
-        <button id="help" title="Controls and file support" aria-label="Help">
-          <i data-lucide="circle-help"></i>
-        </button>
-        <button id="save" aria-label="Export PNG" disabled>
-          <i data-lucide="camera"></i><span>Export PNG</span>
-        </button>
-        <button id="export-model" disabled aria-label="Export 3D Model" title="Export 3D Model">
-          <i data-lucide="file-box"></i><span>Export 3D Model</span>
-        </button>
-        <button id="download-schem" hidden aria-label="Download .schem" title="Download generated .schem">
-          <i data-lucide="download"></i><span>Download .schem</span>
+        <button id="export-model" disabled aria-label="Export" aria-haspopup="dialog" title="Export">
+          <i data-lucide="download"></i><span>Export</span>
         </button>
         <button id="import">
           <i data-lucide="upload"></i><span>Import<span class="extension"> .schem</span></span>
@@ -334,8 +325,12 @@
     </dialog>
     <dialog id="export-panel" aria-labelledby="export-title">
       <form method="dialog"><button aria-label="Close export">×</button></form>
-      <h2 id="export-title">Export 3D Model</h2>
+      <h2 id="export-title">Export</h2>
       <p id="export-name"></p>
+      <fieldset><legend>Quick downloads</legend>
+        <button id="save" disabled>Export PNG<small>Current view</small></button>
+        <button id="download-schem" hidden>Download .schem<small>Minecraft schematic</small></button>
+      </fieldset>
       <fieldset><legend>3D applications</legend>
         <button value="glb">GLB<small>Single textured file</small></button>
         <button value="gltf">glTF<small>ZIP · JSON, BIN &amp; PNG</small></button>

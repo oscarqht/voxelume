@@ -378,7 +378,7 @@ export function bindLibrary(
       }),
     )
     if (m.version !== m.active) bar.prepend(button('Preview · Back to active', () => go(id), 'primary'))
-    bar.append(node('small', m.active ? 'Shared with everyone on this server.' : 'Shared Model · The example scene is not part of your build.'))
+    bar.append(node('small', 'Shared with everyone on this server.'))
   }
   function dashboard() {
     const file = node('input')
@@ -390,19 +390,14 @@ export function bindLibrary(
       if (f) edit('import', 'Import schematic', undefined, undefined, f)
       file.value = ''
     }
-    const head = node('div', '', 'ml-row'),
-      actions = node('div', '', 'ml-row')
-    head.append(
-      node('strong', '◈  Voxelume  /  Shared library'),
-      button('Open viewer ↗', () => location.assign('?viewer')),
-    )
+    const actions = node('div', '', 'ml-row')
     actions.append(
       search,
       button('+ Project', () => edit('project', 'New Project')),
       button('Import .schem', () => file.click()),
       button('+ New Model', create, 'primary'),
     )
-    content.append(head, node('h1', 'Models'), actions, file, results, node('p', privacy, 'ml-privacy'))
+    content.append(node('h1', '◈ Voxelume / Shared library'), actions, file, results, node('p', privacy, 'ml-privacy'))
     root.append(content)
     for (const child of document.body.children) if (child instanceof HTMLElement) child.inert = true
     document.body.append(root)

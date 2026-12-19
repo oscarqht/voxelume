@@ -15,7 +15,7 @@ try {
   })
   page.on('pageerror', (err) => errors.push(err.message))
   const ready = async () => {
-    await page.locator('#save:enabled').waitFor()
+    await page.locator('#export-model:enabled').waitFor()
     await page.evaluate(
       () =>
         new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
@@ -81,6 +81,7 @@ try {
     await dial.click({ position: { x: 91, y: 48 } })
     assert.equal(await page.innerText('#time'), '18:00')
     assert.ok(await page.getByRole('radio', { name: 'Dynamic sky' }).isChecked())
+    await page.click('#export-model')
     const [file] = await Promise.all([page.waitForEvent('download'), page.click('#save')])
     assert.equal(file.suggestedFilename(), 'Sakura Cottage.png')
     await file.saveAs('outputs/sunset.png')

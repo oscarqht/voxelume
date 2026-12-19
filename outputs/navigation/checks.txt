@@ -1,0 +1,15 @@
+npm run build: PASS
+tsc --noEmit: PASS
+ℹ tests 106
+ℹ suites 0
+ℹ pass 106
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1065.929792
+[32m[1m✓[22m[39m Running next.config.mjs took 7ms
+Keyboard walk, jump, flight, mouse look, respawn, VR fallback and orbit restore OK
+Mobile joystick + simultaneous look, ascend/descend and release OK
+Quest 3 emulator: WebXR entry, walk, fly toggle, lift, snap turn and session exit OK
+node tests/navigation.mjs: PASS

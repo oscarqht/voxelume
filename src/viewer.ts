@@ -260,7 +260,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     dirty = true
   }
   controls.addEventListener('change', invalidate)
-  const explore = exploration(renderer, () => {
+  const explore = exploration(renderer, camera, () => orbitScale, () => {
     controls.enabled = explore.mode === 'orbit'
     pass.camera = controls.enabled ? camera : explore.camera
     setScale()

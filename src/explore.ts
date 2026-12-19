@@ -31,7 +31,12 @@ export function controllerInput(sources: Iterable<XRInputSource>) {
   return { right, forward, turn, lift, toggle, jump, reset, fast: false }
 }
 
-export function exploration(renderer: WebGLRenderer, onChange: () => void) {
+export function exploration(
+  renderer: WebGLRenderer,
+  orbit: PerspectiveCamera,
+  orbitScale: () => number,
+  onChange: () => void,
+) {
   const rig = new Group(),
     camera = new PerspectiveCamera(76, 1, 0.035, 5000)
   rig.add(camera)
@@ -50,7 +55,12 @@ export function exploration(renderer: WebGLRenderer, onChange: () => void) {
     tracked = false,
     headYaw = 0
   const input: Motion = { right: 0, forward: 0, lift: 0, jump: false, fast: false }
+  let entering = false
   function reset() {
+    entering = false
+    camera.clearViewOffset()
+    camera.fov = 76
+    camera.updateProjectionMatrix()
     body.reset()
     yaw = 0
     pitch = initialPitch
@@ -58,8 +68,22 @@ export function exploration(renderer: WebGLRenderer, onChange: () => void) {
   }
   function setMode(next: Mode) {
     if (mode === next) return
-    if (mode === 'orbit') reset()
-    else if (next === 'walk') body.land()
+    if (mode === 'orbit') {
+      if (renderer.xr.isPresenting) reset()
+      else {
+        // Orbit renders a scaled, centred model. Physics uses unscaled feet coordinates.
+        const feet = orbit.getWorldPosition(new Vector3()).divideScalar(orbitScale()).add(origin)
+        feet.y -= eyes
+        body.place(feet)
+        const direction = orbit.getWorldDirection(new Vector3())
+        yaw = Math.atan2(-direction.x, -direction.z)
+        pitch = Math.atan2(direction.y, Math.hypot(direction.x, direction.z))
+        camera.fov = orbit.fov
+        camera.view = orbit.view && { ...orbit.view }
+        camera.updateProjectionMatrix()
+        entering = true
+      }
+    } else if (next === 'walk') body.land()
     mode = next
     onChange()
   }
@@ -128,9 +152,30 @@ export function exploration(renderer: WebGLRenderer, onChange: () => void) {
       rig.position.set(pos.x, pos.y, pos.z).sub(origin).sub(head.applyAxisAngle(up, yaw))
       return true
     }
-    body.move(input, yaw, dt, mode === 'fly')
-    input.jump = false
+    // Render the exact Orbit frame before gravity and ease back to the POV lens.
+    const changingLens = camera.fov !== 76
+    const first = entering
+    entering = false
+    if (!first) {
+      body.move(input, yaw, dt, mode === 'fly')
+      input.jump = false
+      if (changingLens) {
+        const blend = 1 - Math.exp(-10 * dt)
+        camera.fov += (76 - camera.fov) * blend
+        if (camera.view?.enabled) {
+          camera.view.offsetX *= 1 - blend
+          camera.view.offsetY *= 1 - blend
+        }
+        if (Math.abs(camera.fov - 76) < 0.01) {
+          camera.fov = 76
+          camera.clearViewOffset()
+        }
+        camera.updateProjectionMatrix()
+      }
+    }
     const changed =
+      first ||
+      changingLens ||
       rig.position.x !== pos.x - origin.x ||
       rig.position.y !== pos.y - origin.y ||
       rig.position.z !== pos.z - origin.z ||
@@ -153,6 +198,7 @@ export function exploration(renderer: WebGLRenderer, onChange: () => void) {
   renderer.xr.addEventListener('sessionend', () => {
     if (tracked) yaw += headYaw
     tracked = false
+    camera.clearViewOffset()
     camera.fov = 76
     camera.updateProjectionMatrix()
     onChange()

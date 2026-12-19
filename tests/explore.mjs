@@ -44,6 +44,8 @@ try {
   await p.getByText(/No immersive headset/).waitFor()
   await p.click('#close-vr')
   await p.click('#walk')
+  // Jump and respawn assertions below use the grounded spawn, not the airborne Orbit pose.
+  await p.keyboard.press('r')
   await p.waitForTimeout(500)
   const start = await position(p)
   await p.screenshot({ path: 'outputs/walk.png' })
@@ -100,6 +102,7 @@ try {
   console.log('Keyboard walk, jump, flight, mouse look, respawn, VR fallback and orbit restore OK')
   const phone = await open(390, 844, true)
   await phone.tap('#walk')
+  await phone.tap('#respawn')
   await phone.waitForTimeout(350)
   await phone.screenshot({ path: 'outputs/walk-mobile.png' })
   const cdp = await phone.context().newCDPSession(phone)

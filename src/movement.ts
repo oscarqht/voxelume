@@ -4,7 +4,7 @@ import type { Schematic } from './schematic.ts'
 export type Mode = 'orbit' | 'walk' | 'fly'
 export type Position = { x: number; y: number; z: number }
 export type World = Schematic & { spawn: Position }
-export type Motion = { right: number; forward: number; lift: number; jump: boolean; fast: boolean }
+export type Motion = { right: number; forward: number; lift: number; jump: boolean; fast: boolean; boost?: boolean }
 const radius = 0.28,
   height = 1.8,
   step = 0.51,
@@ -87,10 +87,13 @@ export function player(world: World, floorY = 0) {
   const pos = { ...spawn }
   let velocity = 0,
     grounded = true
-  function reset() {
-    Object.assign(pos, spawn)
+  function place(position: Position) {
+    Object.assign(pos, position)
     velocity = 0
-    grounded = true
+    grounded = obstacle(pos.x, pos.y - epsilon, pos.z) !== -Infinity
+  }
+  function reset() {
+    place(spawn)
   }
   // Highest intersecting surface, including the two separate halves of stairs.
   function obstacle(px: number, py: number, pz: number, body = height) {
@@ -150,7 +153,7 @@ export function player(world: World, floorY = 0) {
   }
   function move(input: Motion, yaw: number, dt: number, flying: boolean, vr = false) {
     const { right, forward, lift, fast, jump } = input
-    const speed = (flying ? (vr ? 3 : 6) : vr ? 1.8 : 4.3) * (fast ? 2 : 1)
+    const speed = (flying ? (vr ? 3 : 6) : vr ? 1.8 : 4.3) * (input.boost ? 5 : fast ? 2 : 1)
     const distance = (speed * dt) / Math.max(1, Math.hypot(right, forward, flying ? lift : 0))
     const dx = (right * Math.cos(yaw) - forward * Math.sin(yaw)) * distance
     const dz = (-right * Math.sin(yaw) - forward * Math.cos(yaw)) * distance
@@ -181,5 +184,5 @@ export function player(world: World, floorY = 0) {
       }
     }
   }
-  return { pos, reset, land, move, walk }
+  return { pos, place, reset, land, move, walk }
 }

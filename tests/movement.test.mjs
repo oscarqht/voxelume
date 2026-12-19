@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { player, spawnPoint } from '../src/movement.ts'
-import { controllerInput } from '../src/explore.ts'
+import { PerspectiveCamera, Vector3 } from 'three'
+import { controllerInput, exploration } from '../src/explore.ts'
 
 const rest = { right: 0, forward: 0, lift: 0, jump: false, fast: false }
 function world() {
@@ -108,4 +109,43 @@ test('Water-only builds do not trap the visitor in a respawn loop', () => {
   p.move({ ...rest, forward: 1 }, 0, 0.5, false)
   assert.equal(p.pos.y, 0)
   assert.ok(p.pos.z < 3)
+})
+
+for (const mode of ['walk', 'fly']) {
+  test(`${mode} inherits the scaled Orbit eye and direction before physics`, () => {
+    const orbit = new PerspectiveCamera(31)
+    orbit.position.set(-12, 26, 17)
+    orbit.lookAt(3, 2, -4)
+    const xr = { addEventListener() {}, getReferenceSpace() {} }
+    const view = exploration({ xr }, orbit, () => 2, () => {})
+    view.load(world(), new Vector3(1, -1, 2), new Vector3(3, 3, 3))
+    view.setMode(mode)
+    view.update(0.08)
+    const before = orbit.position.clone().divideScalar(2)
+    const after = view.camera.getWorldPosition(new Vector3())
+    const direction = orbit.getWorldDirection(new Vector3())
+    assert.ok(after.distanceTo(before) < 1e-12)
+    assert.ok(view.camera.getWorldDirection(new Vector3()).distanceTo(direction) < 1e-12)
+    assert.deepEqual(view.pos, { x: -2.5, y: 14.5 - 1.62, z: 13 })
+    view.input.jump = true
+    view.update(0.05)
+    const dy = view.camera.getWorldPosition(new Vector3()).y - after.y
+    assert.ok(mode === 'walk' ? dy < 0 && dy > -0.1 : dy === 0)
+    view.reset()
+    assert.deepEqual(view.pos, world().spawn)
+  })
+  test(`${mode} boost normalizes diagonals and replaces sprint`, () => {
+    const p = player(world())
+    const { x, z } = p.pos
+    p.move({ ...rest, fast: true, boost: true, right: 1, forward: 1 }, 0, 0.1, mode === 'fly')
+    assert.ok(Math.abs(Math.hypot(p.pos.x - x, p.pos.z - z) - (mode === 'fly' ? 3 : 2.15)) < 1e-10)
+  })
+}
+
+test('boosted Walk cannot tunnel through glass', () => {
+  const w = world()
+  w.ids[25 + 2 + 5 * 2] = 4
+  const p = player(w)
+  p.move({ ...rest, forward: 1, boost: true }, 0, 0.6, false)
+  assert.ok(p.pos.z >= 3.28 && p.pos.z < 3.46)
 })

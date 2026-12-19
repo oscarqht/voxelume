@@ -74,6 +74,14 @@ try {
   await p.keyboard.down('q')
   await moved(p, 1, start[1] + 2, -1)
   await p.keyboard.up('q')
+  await p.keyboard.down('Shift')
+  await moved(p, 1, start[1] + 1, -1)
+  await p.keyboard.up('Shift')
+  for (const mode of ['walk', 'fly']) {
+    await p.keyboard.press('Space')
+    await p.keyboard.press('Space')
+    await p.locator(`#${mode}[aria-pressed=true]`).waitFor()
+  }
   await p.keyboard.press('r')
   await p.waitForTimeout(180)
   assert.deepEqual(await position(p), start)

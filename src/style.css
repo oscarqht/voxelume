@@ -784,8 +784,9 @@ dt {
 #views > button svg:last-child {
   transform: rotate(180deg);
 }
-.exploring #camera-row {
-  inset: var(--gap) auto auto var(--gap);
+/* Stack the mode switcher above the movement guide when they cannot share a row. */
+@media (max-width: 1520px) {
+  .exploring #camera-row { bottom: calc(max(var(--gap), env(safe-area-inset-bottom)) + 56px); }
 }
 @media (min-width: 1341px) {
   nav { left: min(50%, 100% - 820px); }
@@ -942,6 +943,9 @@ body:not(.exploring) #overview,
   height: 21px;
 }
 @media (any-pointer: coarse), (max-width: 740px) {
+  #stick, #lift {
+    bottom: calc(128px + env(safe-area-inset-bottom));
+  }
   #pov .touch {
     display: flex;
   }
@@ -1008,7 +1012,7 @@ body:not(.exploring) #overview,
 @media (max-height: 510px) {
   #stick,
   #lift {
-    bottom: 22px;
+    bottom: 118px;
   }
   #guide {
     bottom: 7px;
@@ -1395,10 +1399,6 @@ body:not(.exploring) #overview,
 .creature-editor small { color: #bdd0df; }
 #modes .creature-editor button:hover, #modes .creature-editor button[aria-pressed=true] { background: #386357; }
 #modes .creature-editor button:disabled { opacity: .45; }
-.exploring #modes .creature-editor, .exploring #modes #creatures {
-  bottom: auto;
-  top: calc(100% + 8px);
-}
 @media (max-width: 740px) {
   :root { --dock: 154px; }
   #placement, #modes #creatures {
@@ -1411,6 +1411,7 @@ body:not(.exploring) #overview,
   #modes #creatures { right: 124px; }
   #angles, #modes .creature-editor { bottom: calc(100% + 49px); }
   #modes .creature-editor { left: auto; right: 0; }
-  .exploring #modes .creature-editor { top: calc(100% + 50px); left: 0; right: auto; }
+  .exploring #modes #creatures { position: static; background: transparent; height: 29px; }
+  .exploring #modes .creature-editor { bottom: calc(100% + 8px); }
   #modes .creature-editor.placing > :is(select,div:nth-of-type(3),div:last-child) { display: none; }
 }

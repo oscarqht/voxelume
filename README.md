@@ -57,11 +57,11 @@ Select **Walk** to enter the build at eye level, or **Fly** to pass through wall
 
 | Action | Laptop | Touch | WebXR controllers |
 | --- | --- | --- | --- |
-| Move | WASD; Shift for speed | Left joystick | Left stick, relative to headset direction |
+| Move | WASD; Shift to sprint in Walk | Left joystick | Left stick, relative to headset direction |
 | Look | Drag, or Lock mouse; Esc releases | Drag the scene | Turn your head; right stick left/right turns 30° |
-| Switch Walk / Fly | F or toolbar | Toolbar | Right trigger |
+| Switch Walk / Fly | Double-tap Space, F or toolbar | Toolbar | Right trigger |
 | Jump in Walk | Space | Jump | Left trigger |
-| Rise / descend in Fly | Space or E / Q | Hold Up / Down | Right stick up / down |
+| Rise / descend in Fly | Space or E / Shift or Q | Hold Up / Down | Right stick up / down |
 | Reset position | R or circular arrow | Circular arrow | Left grip |
 
 The on-screen coordinates are X / Y / Z in the schematic, not the original world's coordinates. The first-person camera uses a wider field of view. On touch devices first-person render resolution is capped at about 1.4 megapixels.

@@ -69,7 +69,7 @@ function mediaPreview(url: string) {
 }
 
 export function bindGenerator(
-  showPanel: (show: boolean) => void,
+  onChatChange: (show: boolean) => void,
   status: (text: string, temporary: boolean) => void,
   livePreview: (previous: Plan | undefined, signal: AbortSignal) => {
     clear: () => void
@@ -80,7 +80,7 @@ export function bindGenerator(
 ) {
   const toggle = el('ai-toggle'),
     panel = el('ai'),
-    aside = panel.closest('aside')!
+    chat = el('ai-panel')
   const feedback = el('feedback'),
     send = el<HTMLButtonElement>('send'),
     cancel = el('cancel'),
@@ -96,12 +96,11 @@ export function bindGenerator(
   function open(on: boolean) {
     if (!on && !savedDraft) hideDraft()
     panel.hidden = !on
-    aside.classList.toggle('generating', on)
-    aside.ariaLabel = on ? 'AI Generate' : 'Render settings'
-    showPanel(on || !matchMedia('(max-width:740px)').matches)
-    aside.scrollTop = 0
+    toggle.ariaExpanded = String(on)
+    onChatChange(on)
+    chat.scrollTop = 0
   }
-  toggle.onclick = () => open(Boolean(panel.hidden || aside.hidden))
+  toggle.onclick = () => open(Boolean(panel.hidden))
   el('ai-close').onclick = () => open(false)
   // Discard credentials saved by earlier versions without reading them.
   try {
@@ -194,8 +193,8 @@ export function bindGenerator(
     link.download = file.name
     bindSave(link, file, text => {
       const message = el('schem-status')
-      message.hidden = !text || panel.hidden || aside.hidden
-      if (panel.hidden || aside.hidden) status(text, true)
+      message.hidden = !text || panel.hidden
+      if (panel.hidden) status(text, true)
       else message.textContent = text
     })
     download.onclick = () => link.click()
@@ -320,7 +319,7 @@ export function bindGenerator(
     card.hidden = false
     tick()
     const timer = window.setInterval(tick, 1000)
-    aside.scrollTop = aside.scrollHeight
+    chat.scrollTop = chat.scrollHeight
     hideDraft()
     const live = livePreview(base, signal)
     if (!base) live.clear()
@@ -357,7 +356,7 @@ export function bindGenerator(
         apply.disabled = true
         select.onchange = () => { apply.disabled = !select.value }
         wait.replaceChildren(select, apply)
-        aside.scrollTop = aside.scrollHeight
+        chat.scrollTop = chat.scrollHeight
         select.focus()
         return new Promise<string>((resolve, reject) => {
           const stop = () => reject(signal.reason)
@@ -410,7 +409,7 @@ export function bindGenerator(
       note.textContent = failed ? 'This version could not be saved. Download your local .schem to keep it.'
         : `Saved to shared library · ${title}`
       history.scrollTop = history.scrollHeight
-      aside.scrollTop = aside.scrollHeight
+      chat.scrollTop = chat.scrollHeight
     } catch (e) {
       live.restore()
       feedback.textContent = signal.aborted

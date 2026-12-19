@@ -144,15 +144,18 @@ packFile.onchange = async () => {
 }
 const mobile = matchMedia('(max-width:740px)')
 const panel = $('aside')
+const chat = $('#ai-panel')
 const placement = $<HTMLButtonElement>('#placement')
 const details = $('#placement-info')
 const facing = $<HTMLSelectElement>('#facing')
 for (const { name, axis } of facings) facing.add(new Option(`${name} (${axis})`))
 function resize() {
+  chat.style.setProperty('--placement-height', `${details.hidden ? 0 : details.offsetHeight + 10}px`)
   app.resize(
     panel.hidden || mobile.matches ? 0 : panel.offsetWidth + 24,
     details.hidden ? 0 : details.offsetTop + details.offsetHeight,
     details.offsetLeft + details.offsetWidth,
+    mobile.matches || !chat.offsetWidth ? 0 : chat.offsetWidth + 24,
   )
 }
 placement.onclick = () => {
@@ -184,7 +187,6 @@ function describePlacement({ ranges, dimensions, warning }: PlacementGuide) {
 }
 function showPanel(show: boolean) {
   panel.hidden = !show
-  $('#ai-toggle').ariaExpanded = String(show && !$('#ai').hidden)
   $('#expand').hidden = show
   resize()
 }
@@ -192,12 +194,14 @@ showPanel(!mobile.matches)
 mobile.onchange = () => showPanel(!mobile.matches && controls.enabled)
 new ResizeObserver(resize).observe(stage)
 $('#expand').onclick = () => {
-  if (!$('#ai').hidden) $('#ai-close').click()
+  if (mobile.matches && !$('#ai').hidden) $('#ai-close').click()
   showPanel(true)
 }
 $('#collapse').onclick = () => showPanel(false)
 stage.addEventListener('pointerdown', () => {
-  if (mobile.matches && !panel.hidden) showPanel(false)
+  if (!mobile.matches) return
+  if (!panel.hidden) showPanel(false)
+  if (!$('#ai').hidden) $('#ai-close').click()
 })
 
 const menus = buttons('.dropdown>button')
@@ -444,7 +448,10 @@ function livePreview(previous: Plan | undefined, signal: AbortSignal) {
   }
 }
 const generator = bindGenerator(
-  showPanel,
+  (open) => {
+    if (open && mobile.matches) showPanel(false)
+    else resize()
+  },
   status,
   livePreview,
   async (file) => {

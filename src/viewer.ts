@@ -373,7 +373,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     invalidate()
   }
   function frame() {
-    if (overlay.hidden) return { x: ((w - side) * 0.89) / h, y: Math.max(0.43, (h - 152) / h) }
+    if (overlay.hidden) return { x: ((w - side - guideLeft) * 0.89) / h, y: Math.max(0.43, (h - 152) / h) }
     const bottom = h < 450 ? 48 : w <= 940 ? 135 : 86
     const top = guideLeft ? 60 : Math.min(guideTop, h * 0.45)
     return {
@@ -444,7 +444,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     controls.update()
     invalidate()
   }
-  function resize(reserved: number, placementTop: number, placementRight: number) {
+  function resize(reserved: number, placementTop: number, placementRight: number, chatWidth: number) {
     if (explore.presenting || !canvas.clientWidth || !canvas.clientHeight) return
     const previous = frame()
     const prev = Math.min(previous.x, previous.y)
@@ -455,7 +455,10 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     explore.camera.aspect = w / h
     explore.camera.updateProjectionMatrix()
     side = reserved
-    guideLeft = !overlay.hidden && h < 490 && w - side - placementRight > 195 ? placementRight : 0
+    guideLeft = chatWidth
+    if (!overlay.hidden && h < 490 && w - side - placementRight > 195) {
+      guideLeft = Math.max(chatWidth, placementRight)
+    }
     const area = frame()
     offsetY = area.offset ?? (w < 740 ? 12 : 17)
     const pixels = !controls.enabled && matchMedia('(any-pointer: coarse)').matches ? 1400000 : 3200000

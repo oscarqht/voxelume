@@ -213,11 +213,13 @@
           /></label>
         </section>
         <button id="reset"><i data-lucide="rotate-ccw"></i>Reset settings</button>
+      </aside>
+      <div class="surface" role="complementary" aria-label="AI Generate" id="ai-panel">
         <div id="ai" hidden>
           <div class="heading">
             <i data-lucide="sparkles"></i>
             <h1>AI Generate</h1>
-            <button id="ai-close" aria-label="Back to render settings">
+            <button id="ai-close" aria-label="Close AI chat">
               <i data-lucide="x"></i>
             </button>
           </div>
@@ -266,7 +268,7 @@
             <button id="cancel" hidden>Cancel</button>
           </section>
         </div>
-      </aside>
+      </div>
       <div class="stats surface" hidden>
         <i data-lucide="boxes"></i><span id="count"></span><span class="divider"></span
         ><i data-lucide="scaling"></i><span id="size" title="Width × height × length"></span>

@@ -9,6 +9,7 @@
   --dim: #a6afbb;
   --border: #ffffff1a;
   --gap: 22px;
+  --dock: 52px;
   --bar: 68px;
   color-scheme: dark;
 }
@@ -238,9 +239,10 @@ aside {
 aside {
   right: var(--gap);
 }
-aside {
+aside,
+#ai-panel {
   width: 286px;
-  max-height: calc(100% - 2 * var(--gap) - 85px);
+  max-height: calc(100% - 2 * var(--gap) - var(--dock) - 86px);
   overflow: auto;
   scrollbar-width: thin;
   z-index: 3;
@@ -508,6 +510,7 @@ nav .divider {
   margin: 0 4px;
 }
 #gizmo {
+  bottom: calc(var(--gap) + var(--dock));
   right: calc(var(--gap) + 6px);
   width: 74px;
   height: 74px;
@@ -667,7 +670,7 @@ dt {
     margin-bottom: 14px;
   }
   aside {
-    max-height: calc(100% - 32px);
+    max-height: calc(100% - 2 * var(--gap) - var(--dock));
   }
   #gizmo {
     display: none;
@@ -675,7 +678,7 @@ dt {
 }
 @media (max-width: 940px) {
   .stats {
-    bottom: calc(80px + var(--gap));
+    bottom: calc(var(--gap) + var(--dock));
     font-size: 11px;
     padding: 9px 11px;
   }
@@ -725,19 +728,12 @@ dt {
   .actions {
     padding-left: 6px;
   }
-  .stats {
-    bottom: 80px;
-    left: 50%;
-    transform: translateX(-50%);
-    white-space: nowrap;
-  }
+  .stats { white-space: nowrap; }
   #gizmo {
-    top: 74px;
     right: 14px;
     transform: scale(0.8);
   }
   aside {
-    max-height: calc(100% - 28px);
     width: min(286px, 100% - 28px);
   }
   nav button {
@@ -775,11 +771,28 @@ dt {
 /* Camera modes and first-person HUD */
 #camera-row {
   position: absolute;
-  top: var(--gap);
-  left: var(--gap);
+  bottom: var(--gap);
+  right: var(--gap);
   display: flex;
   gap: 10px;
-  z-index: 2;
+  z-index: 4;
+}
+#angles {
+  top: auto;
+  bottom: calc(100% + 8px);
+}
+#views > button svg:last-child {
+  transform: rotate(180deg);
+}
+.exploring #camera-row {
+  inset: var(--gap) auto auto var(--gap);
+}
+@media (min-width: 1341px) {
+  nav { left: min(50%, 100% - 820px); }
+}
+@media (max-width: 1340px) {
+  :root { --dock: 112px; }
+  #camera-row { bottom: calc(var(--gap) + 61px); }
 }
 #camera-row #views {
   position: relative;
@@ -971,6 +984,7 @@ body:not(.exploring) #overview,
   }
 }
 @media (max-width: 400px) {
+  .stats svg,
   #modes button:not(#vr) svg {
     display: none;
   }
@@ -980,7 +994,7 @@ body:not(.exploring) #overview,
     padding: 0 5px;
   }
   #camera-row {
-    left: 6px;
+    right: 6px;
   }
   #expand {
     right: 6px;
@@ -1027,7 +1041,8 @@ body:not(.exploring) #overview,
 }
 #placement-info {
   position: absolute;
-  top: calc(var(--gap) + 48px);
+  top: var(--gap);
+  z-index: 4;
   left: var(--gap);
   width: min(352px, 100% - 2 * var(--gap));
   padding: 11px 14px;
@@ -1078,14 +1093,7 @@ body:not(.exploring) #overview,
   color: var(--axis);
 }
 @media (max-width: 890px) {
-  #placement {
-    position: absolute;
-    top: calc(100% + 7px);
-    left: 0;
-    height: 34px;
-  }
   #placement-info {
-    top: calc(var(--gap) + 86px);
     font-size: 11px;
     padding: 9px 11px;
   }
@@ -1109,10 +1117,21 @@ body:not(.exploring) #overview,
 #ai-toggle[aria-expanded='true'] {
   background: #69edbf19;
 }
-aside.generating {
-  width: min(346px, 100% - 28px);
+#ai-panel {
+  position: absolute;
+  top: calc(var(--gap) + var(--placement-height));
+  left: var(--gap);
+  width: min(346px, 100% - 2 * var(--gap));
+  max-height: calc(100% - 2 * var(--gap) - var(--dock) - var(--placement-height) - var(--stats-space, 0px));
 }
-aside.generating > :not(#ai) {
+@media (max-width: 940px) {
+  #ai-panel { --stats-space: 48px; }
+}
+@media (max-width: 450px) and (min-height: 771px) {
+  #ai-panel { --stats-space: 86px; }
+}
+#ai-panel:has(#ai[hidden]),
+.exploring #ai-panel {
   display: none;
 }
 #ai section {
@@ -1362,10 +1381,10 @@ aside.generating > :not(#ai) {
 }
 
 #modes .creature-editor {
-  position: absolute; top: calc(100% + 8px); left: 0; width: 282px;
+  position: absolute; bottom: calc(100% + 8px); left: 0; width: 282px;
   display: grid; gap: 9px; padding: 12px; border-radius: 14px;
   background: #181e26f7; color: #eef3f6; font-size: 14px;
-  max-height: calc(100dvh - 165px); overflow: auto;
+  max-height: calc(100dvh - 110px - var(--dock)); overflow: auto;
 }
 .creature-editor div { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .creature-editor select, #modes .creature-editor button {
@@ -1376,8 +1395,22 @@ aside.generating > :not(#ai) {
 .creature-editor small { color: #bdd0df; }
 #modes .creature-editor button:hover, #modes .creature-editor button[aria-pressed=true] { background: #386357; }
 #modes .creature-editor button:disabled { opacity: .45; }
+.exploring #modes .creature-editor, .exploring #modes #creatures {
+  bottom: auto;
+  top: calc(100% + 8px);
+}
 @media (max-width: 740px) {
-  #modes #creatures { position: absolute; top: calc(100% + 7px); left: 0; background: #181e26ed; }
-  #modes .creature-editor { top: calc(100% + 42px); }
+  :root { --dock: 154px; }
+  #placement, #modes #creatures {
+    position: absolute;
+    bottom: calc(100% + 7px);
+    right: 0;
+    height: 34px;
+    background: #181e26ed;
+  }
+  #modes #creatures { right: 124px; }
+  #angles, #modes .creature-editor { bottom: calc(100% + 49px); }
+  #modes .creature-editor { left: auto; right: 0; }
+  .exploring #modes .creature-editor { top: calc(100% + 50px); left: 0; right: auto; }
   #modes .creature-editor.placing > :is(select,div:nth-of-type(3),div:last-child) { display: none; }
 }

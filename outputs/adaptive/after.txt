@@ -1,0 +1,5 @@
+[ 193, 1, 1 ] 1 193 blocks
+[ 129, 128, 128 ] 1 2113536 blocks
+[ 1, 1, 1 ] 1201 1 blocks
+[ 125, 125, 125 ] 9 1953125 blocks
+Provider output limit reached.

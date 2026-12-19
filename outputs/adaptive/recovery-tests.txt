@@ -1,0 +1,14 @@
+✔ output limit switches to a shared manifest, paginates, retries and joins without replay (15.764125ms)
+✔ cancel during second section, resume only that section (0.430958ms)
+✔ wrong, repeated and out of bounds pages never complete, retry bounded (0.238583ms)
+✔ batch adaptation precedes refusal; repeated overlays and impossible dimensions guarded (26.005875ms)
+✔ large draft stream and cumulative refinements round-trip without truncating earlier edits (112.965083ms)
+✔ chunked gzip supports multibyte VarInts across chunk boundaries (108.564709ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 364.550667

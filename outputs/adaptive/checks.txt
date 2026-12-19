@@ -1,0 +1,3 @@
+tsc --noEmit PASS
+npm run build (Next.js + Vite offline) PASS
+Chrome: generator.mjs and adaptive-browser.mjs PASS

@@ -55,5 +55,5 @@ test('unfinished drafts keep usable operations but cannot bypass completed circu
   assert.equal(result.file.name, 'Voxelume-unfinished.schem')
   await assert.rejects(compile(result.plan), /blocked by obsidian/)
   await assert.rejects(recoverDraft({ size: blocked.size, ops: [null] }, switchboard(true)))
-  await assert.rejects(recoverDraft({ ...blocked, size: [193, 4, 5] }), /too large/)
+  await assert.rejects(recoverDraft({ ...blocked, size: [65535, 512, 5] }), /too large/)
 })

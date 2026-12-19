@@ -1,3 +1,5 @@
+import type { Checkpoint } from './sections.ts'
+import { capacity } from './capacity.ts'
 import { decode } from './schematic.ts'
 import { preset } from './interview.ts'
 import { bindSave } from './save-schematic.ts'
@@ -203,6 +205,7 @@ export function bindGenerator(
   const recovery = el('recovery')
   const viewDraft = el<HTMLButtonElement>('draft-view')
   const draftLink = el<HTMLAnchorElement>('draft-download')
+  let pending: { text:string; base?:Plan; refs:string[]; state:Checkpoint } | undefined
   let savedDraft: { plan: Plan; file: File; request: string; error: string } | undefined
   let draftView: ReturnType<typeof livePreview> | undefined
   function hideDraft() {
@@ -212,6 +215,7 @@ export function bindGenerator(
   }
   function clearDraft() {
     hideDraft()
+    pending = undefined
     savedDraft = undefined
     recovery.hidden = true
     draftLink.removeAttribute('href')
@@ -308,8 +312,9 @@ export function bindGenerator(
     const update = (info: Activity) => {
       if (signal.aborted) return
       lastUpdate = performance.now()
-      const label = !info.characters ? 'Provider connected' : plan ? 'Drafting changes' : 'Drafting structure'
+      const label = info.stage ?? (!info.characters ? 'Provider connected' : plan ? 'Drafting changes' : 'Drafting structure')
       if (stage.textContent !== label) stage.textContent = label
+      if (info.detail) { detail.textContent = info.detail; return }
       detail.textContent = !info.characters ? 'Waiting for the first part of the plan…' : [
         info.dimensions && `${info.dimensions} blocks`,
         info.operations ? `${info.operations} build operation${info.operations === 1 ? '' : 's'}`
@@ -330,13 +335,17 @@ export function bindGenerator(
     let streamed: Plan | undefined
     const candidates: Plan[] = []
     try {
+      if (!pending || pending.text !== text || pending.base !== base || pending.refs.length !== references.length || pending.refs.some((r,i)=>references[i] !== r))
+        pending = { text, base, refs:references.slice(), state:{pages:[]} }
       const request = resume
         ? `Continue this unfinished plan. Preserve existing work; supply only corrective and missing operations. Last error: ${resume.error}\n${text}`
         : text
       const response = (!base && !references.length ? preset(request) : undefined) ?? await generate(providerContext(turns, references), request, references, signal, base, update, partial => {
         streamed = partial
-        live.update(partial)
-      })
+        const {cells,bytes} = capacity(partial.size,partial.ops.length + (base?.ops.length ?? 0))
+        // Concurrent preview and final assembly need separate grids and geometry.
+        if (cells * 48 + partial.ops.length * 1024 < bytes) live.update(partial)
+      }, pending.state)
       live.stop()
       signal.throwIfAborted()
       waiting = false
@@ -370,7 +379,7 @@ export function bindGenerator(
             resolve(select.value)
           }
         }).finally(() => wait.replaceChildren())
-      })
+      }, false, signal)
       signal.throwIfAborted()
       // Prepare a self-contained download before the click. WebKit can leave blob:
       // downloads pending after receiving every byte. Keep the schematic local.
@@ -384,7 +393,7 @@ export function bindGenerator(
       clearDraft()
       // Commit the conversation only once the viewer has accepted the file.
       setDownload(next.file, url)
-      if (base?.requirements) next.plan.requirements = [base?.requirements, text === resume?.request ? '' : text].filter(Boolean).join('\n').slice(-4000)
+      if (base?.requirements && next.plan.requirements === base.requirements) next.plan.requirements = [base?.requirements, text === resume?.request ? '' : text].filter(Boolean).join('\n').slice(-4000)
       plan = next.plan
       turns.push({ text, references, reply: next.reply })
       const user = document.createElement('p'),
@@ -417,7 +426,14 @@ export function bindGenerator(
         : e instanceof Error
           ? e.message
           : 'Generation failed.'
-      if (!signal.aborted) {
+      const last = pending?.state.pages.at(-1)
+      // If assembly rejected a completed set, retry its final page, not the entire design.
+      if (!signal.aborted && pending?.state.outline && last && !last.more &&
+          last.section === pending.state.outline.sections.length) pending.state.pages.pop()
+      if (pending?.state.outline) {
+        const n = pending.state.pages.length
+        feedback.textContent = `${signal.aborted ? 'Cancelled.' : feedback.textContent} ${n} validated ${n === 1 ? 'page' : 'pages'} retained. Retry resumes this build.`
+      } else if (!signal.aborted) {
         // Prefer the complete response over the last streamed preview.
         if (streamed) candidates.push(streamed)
         for (const candidate of candidates) {
@@ -483,7 +499,7 @@ export async function importedPlan(file: File) {
     const start=i, id=ids[i++], x=start%w, y=Math.floor(start/(w*d)), z=Math.floor(start/w)%d
     while (i%w && ids[i]===id) i++
     if (id) plan.ops.push(['fill',palette[id],x,y,z,x+i-start-1,y,z])
-    if (plan.ops.length >= 1200) throw Error('Too many operations')
+    if (plan.ops.length % 1024 === 0) capacity(plan.size,plan.ops.length)
   }
   const rebuilt = await decode((await compile(plan)).file)
   if (ids.some((id,i)=>palette[id]!==rebuilt.palette[rebuilt.ids[i]])) throw Error('Lossy conversion')

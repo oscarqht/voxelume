@@ -88,7 +88,6 @@ const stage = $<HTMLCanvasElement>('#stage'),
   msg = $('#status'),
   picker = $<HTMLInputElement>('#picker')
 const info = $<HTMLDialogElement>('dialog')
-$('#help').onclick = () => info.showModal()
 $('#close').onclick = () => info.close()
 let timer: number
 function status(text: string, temporary = false) {
@@ -330,6 +329,7 @@ $('#fullscreen').onclick = async () => {
 }
 document.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLElement && e.target.closest('#ai')) return
+  if (e.key === '?' && !$('dialog[open]') && !$('.models-home')) info.showModal()
   if (!controls.enabled || $('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey) return
   if (e.key === 'Escape') {
     menu()
@@ -568,4 +568,9 @@ window.ondrop = (e) => {
     else load(file)
   }
 }
-load()
+if (generator.importModel) {
+  $('header .dropdown').hidden = true
+  $('header .divider').hidden = true
+  $('#name').textContent = 'New build'
+  status('')
+} else load()

@@ -7,7 +7,7 @@ import type { Pack } from './textures.ts'
 export function exportPanel(save: HTMLButtonElement, pack: () => Pack) {
   const open = document.querySelector<HTMLButtonElement>('#export-model')!
   const panel = document.querySelector<HTMLDialogElement>('#export-panel')!
-  const options = panel.querySelectorAll<HTMLButtonElement>('fieldset button')
+  const options = panel.querySelectorAll<HTMLButtonElement>('fieldset button[value]')
   const submit = panel.querySelector<HTMLButtonElement>('#export-file')!
   const status = panel.querySelector('[role=status]')!,
     size = panel.querySelector('input')!
@@ -59,6 +59,9 @@ export function exportPanel(save: HTMLButtonElement, pack: () => Pack) {
   open.onclick = () => {
     update()
     panel.showModal()
+  }
+  for (const action of panel.querySelectorAll('#save, #download-schem')) {
+    action.addEventListener('click', () => panel.close())
   }
   panel.onclose = () => {
     solid = undefined

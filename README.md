@@ -27,7 +27,7 @@ Generate or refine from text, images (PNG, JPEG, WebP up to 8 MiB each), browser
 
 ### Models and Projects
 
-Start on the shared library home. Choose **New Model** for AI or **Import .schem** for a file. Search by name, open a Project, or use the ••• menus to rename, move, duplicate, download or delete. Projects have no subfolders. Removing one returns its Models to Unorganized. **Open viewer** is for local viewing without adding a Model.
+Start on the shared library home. Choose **New Model** for AI or **Import .schem** for a file. Search by name, open a Project, or use the ••• menus to rename, move, duplicate, download or delete. Projects have no subfolders. Removing one returns its Models to Unorganized. `/?viewer` is for local viewing without adding a Model.
 
 The Model name in the AI panel switches builds. Bookmark the Model URL to reopen the active version across devices. Each completed generation saves a version and its conversation turn together. **Versions** previews older work, restores it without losing newer snapshots or messages, or duplicates a snapshot with an independent empty conversation. **Clear conversation** permanently removes that Model’s messages and references after confirmation, not its versions or Project. If a concurrent change prevents saving, download the local schematic and reopen the Model.
 

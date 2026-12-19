@@ -135,9 +135,8 @@ try {
     await page.goto(site.url + '/?model=' + id)
     await page.waitForSelector('.ml-tools button')
   }
-  await newModel()
-  await page.click('#ai-close')
-  await page.waitForSelector('#save:enabled')
+  await page.goto(site.url + '/?viewer')
+  await page.waitForSelector('#export-model:enabled')
   const image = async () => ({
     name: 'cottage.png',
     mimeType: 'image/png',
@@ -148,7 +147,7 @@ try {
   await page.click('#angles button:nth-child(2)')
   await pause(800)
   const second = await image()
-  await page.click('#ai-toggle')
+  await newModel()
   assert.equal(await page.locator('#endpoint, #api-key, #provider, #model, #effort').count(), 0)
   await page.evaluate(() => {
     localStorage.setItem('voxelume.provider', JSON.stringify({ endpoint: 'https://old.example', key: 'old' }))
@@ -399,14 +398,17 @@ try {
   const expected = await decode((await compile(patch, initial)).file)
   assert.deepEqual(sample, expected)
   console.log('Decoded streamed export equals direct compilation of initial + patch')
-  const header = page.locator('header #download-schem')
+  const downloadSchematic = async () => {
+    await page.click('#export-model')
+    await page.click('#download-schem')
+  }
   await page.click('#ai-close')
   // Substitute only the native dialog; use a real browser filesystem writer.
   await page.evaluate(() => {
     window.showSaveFilePicker = async ({ suggestedName }) =>
       (await navigator.storage.getDirectory()).getFileHandle(suggestedName, { create: true })
   })
-  await header.click()
+  await downloadSchematic()
   await page.getByText('Saved Voxelume.schem', { exact: true }).waitFor()
   const headerSaved = await page.evaluate(async () => {
     const file = await (await navigator.storage.getDirectory()).getFileHandle('Voxelume.schem')
@@ -424,19 +426,19 @@ try {
       }),
     })
   })
-  await header.click()
+  await downloadSchematic()
   await page.waitForFunction(() => window.closing)
   assert.equal(await page.evaluate(() => window.accepted), bytes.length)
   await page.clock.fastForward(30001)
   await page.getByText(/Could not save directly/).waitFor()
   const fallback = page.waitForEvent('download')
-  await header.click()
+  await downloadSchematic()
   const completed = await fallback
   assert.equal(completed.suggestedFilename(), 'Voxelume.schem')
   assert.equal(await completed.failure(), null)
   assert.deepEqual(await readFile(await completed.path()), bytes)
   await page.click('#ai-toggle')
-  console.log('Header direct save and fallback match panel download byte for byte')
+  console.log('Export dialog direct save and fallback match panel download byte for byte')
   assert.deepEqual([sample.width, sample.height, sample.length], size)
   assert.deepEqual(sample.pasteOffset, [-11, 0, -19])
   assert.equal(sample.count, Number((await page.innerText('#count')).replace(/\D/g, '')))
@@ -499,7 +501,7 @@ try {
   assert.equal(requests.at(-1).body.messages.at(-1).content.length, 2)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.click('#ai-toggle')
-  assert.ok(await header.isVisible())
+  assert.ok(await page.isVisible('header #export-model'))
   assert.ok(await page.locator('header').evaluate(h => h.scrollWidth <= h.clientWidth))
   await shot('mobile')
   assert.equal(await page.locator('aside').evaluate((a) => a.scrollWidth <= a.clientWidth), true)

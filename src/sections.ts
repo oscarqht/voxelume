@@ -8,7 +8,7 @@ export type Checkpoint = { outline?: Outline; pages: Page[] }
 const manifest = `Instead of operations return ONLY {"size":[width,height,depth],"design":"shared palette, anchors, elevations, connections and requirements","sections":["feature and global bounds", ...]}. Cover every requested feature in 2–32 distinct, ordered, manageable sections. Use one global origin. Never reduce requested scope.`
 const interrupted = /output limit|too large|interrupted|before completion|incomplete JSON/i
 
-export function context(plan: Plan) {
+export function context({preserved, ...plan}: Plan) {
   if (plan.ops.length < 500 && JSON.stringify(plan).length < 48000) return plan
   const materials = new Set<string>()
   for (const op of plan.ops) if (materials.size < 100) materials.add(op[1])
@@ -86,6 +86,7 @@ export async function stages(
   }
   function append(part: Page) {
     for (const op of part.ops) plan.ops.push(op)
+    if (part.moves) plan.moves = (plan.moves ?? []).concat(part.moves)
     if (part.entities) plan.entities = (plan.entities ?? []).concat(part.entities)
     if (part.inventories) plan.inventories = (plan.inventories ?? []).concat(part.inventories)
     if (part.creatures) plan.creatures = part.creatures
@@ -118,7 +119,7 @@ export async function stages(
           JSON.stringify(part.size) !== JSON.stringify(size) ||
           !Array.isArray(part.ops) ||
           !part.ops.length ||
-          [part.creatures, part.entities, part.inventories].some(
+          [part.creatures, part.entities, part.inventories, part.moves].some(
             (a) => a !== undefined && !Array.isArray(a),
           ) ||
           (part.creatures && plan.creatures) ||

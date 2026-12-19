@@ -4,6 +4,8 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'nod
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import sharp from 'sharp'
+import { read, write } from 'nbtify'
+import { compile } from '../src/generation.ts'
 import { GET, POST } from '../app/api/models/route.ts'
 import { importedPlan, providerContext } from '../src/generator-panel.ts'
 const uuid = () => crypto.randomUUID(),
@@ -113,12 +115,39 @@ test('Legacy group keeps versions and metadata without fabricating messages', as
   assert.deepEqual(m.plan, plan)
   assert.equal((await get(group)).versions.length, 2)
 })
-test('Provider limits do not trim storage; reject unsupported import data', async () => {
+test('Provider limits do not trim storage', async () => {
   const history = Array(100).fill(turn)
   assert.equal(providerContext(history, []).length, 10)
   assert.equal(history.length, 100)
   assert.equal(history[0].references.length, 2)
-  await assert.rejects(importedPlan(new File([readFileSync('outputs/Trail-Supplies.schem')], 'a.schem')))
+})
+
+test('editable imports retain named inventory stacks and protect unknown container tags', async () => {
+  const bytes = readFileSync('outputs/Trail-Supplies.schem')
+  const stock = (await importedPlan(new File([bytes], 'a.schem'))).inventories
+  assert.equal(stock[0].items[0].name, 'Rations')
+  assert.equal(stock[1].items[1].slot, 26)
+  const root = await read(bytes)
+  const s = root.data.Schematic ?? root.data
+  s.Blocks.BlockEntities[0].Data.Lock = 'keep'
+  const locked = await importedPlan(new File([await write(root)], 'locked.schem'))
+  assert.ok(locked.preserved)
+  await assert.rejects(compile({size:locked.size,ops:[['fill','air',0,0,0,0,0,0]]},locked), /Protected imported block/)
+  const rebuilt = await compile(JSON.parse(JSON.stringify(locked)))
+  const copy = (await read(new Uint8Array(await rebuilt.file.arrayBuffer()))).data.Schematic
+  assert.deepEqual(copy.Blocks.BlockEntities,s.Blocks.BlockEntities)
+})
+
+test('editable imports preserve lectern pages and both faces of a waxed sign', async () => {
+  const book = {title:'Directory',author:'Builder',pages:['Hall','Garden']}
+  const {file} = await compile({size:[2,1,1],ops:[['fill','lectern',0,0,0,0,0,0],['fill','oak_sign',1,0,0,1,0,0]],
+    entities:[{pos:[0,0,0],book,page:1},{pos:[1,0,0],front:['','Entry'],back:['Exit'],waxed:true}]})
+  const [desk, sign] = (await importedPlan(file)).entities
+  assert.deepEqual(desk.book,book)
+  assert.equal(desk.page,1)
+  assert.equal(sign.front[1],'Entry')
+  assert.equal(sign.back[0],'Exit')
+  assert.equal(sign.waxed,true)
 })
 
 test('Group moves check all revisions before changing Project membership', async (t) => {

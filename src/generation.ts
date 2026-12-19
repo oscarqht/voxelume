@@ -1,3 +1,4 @@
+import { importContext, restore, mergeActors, type ActorEdit } from './preservation.ts'
 import { stages, context, type Checkpoint } from './sections.ts'
 import { capacity } from './capacity.ts'
 import { placements, entityTag, species, type Creature } from './creatures.ts'
@@ -21,7 +22,7 @@ const excluded = new Set(`cave_air void_air barrier light moving_piston structur
   command_block repeating_command_block chain_command_block`.split(/\s+/))
 const blocks = [...registry.keys()].filter(name => !excluded.has(name))
 
-function blockState(input: string) {
+export function blockState(input: string) {
   const state = input.trim().toLowerCase().replace(/^minecraft:/, '')
   const match = /^([a-z0-9_]+)(?:\[([^\[\]]+)\])?$/.exec(state)
   if (!match || excluded.has(match[1])) return
@@ -60,6 +61,8 @@ Use ONLY these exact block strings (Java properties allowed): floating_water flo
 
 type Op = ['fill' | 'shell', string, number, number, number, number, number, number]
 export interface Plan {
+  preserved?: string
+  moves?: ActorEdit[]
   creatures?: Creature[]
   entities?: Settings[]
   inventories?: Inventory[]
@@ -90,12 +93,14 @@ async function assemblePlan(raw: unknown, previous: Plan | undefined,
   )
   const large = Error('Schematic palette or block entity storage exhausted.')
   if (!raw || typeof raw !== 'object') throw invalid
+  const preserved = previous ? previous.preserved : (raw as Plan).preserved
+  const moves = (raw as Plan).moves
   const { size, ops, summary, creatures, entities, inventories: changes } = raw as Plan & { summary?: string }
   if (
     !Array.isArray(size) ||
     size.length !== 3 ||
     !Array.isArray(ops) ||
-    (!ops.length && !(previous && (changes?.length || entities?.length || Array.isArray(creatures)))) ||
+    (!ops.length && !(!previous && preserved) && !(previous && (moves?.length || changes?.length || entities?.length || Array.isArray(creatures)))) ||
     size.some((v, i) => !Number.isInteger(v) || v < (previous?.size[i] ?? 1))
   )
     throw invalid
@@ -103,9 +108,15 @@ async function assemblePlan(raw: unknown, previous: Plan | undefined,
   const base = previous?.ops ?? []
   const { batch, bytes: allowance } = capacity(size, base.length + ops.length)
   const plan: Plan = { size, ops: [...base, ...ops] }
+  const data = new Uint16Array(w * h * d)
+  const saved = preserved ? await restore(preserved,size) : undefined
+  if (saved) {
+    plan.preserved = preserved
+    for (const i of saved.cells.keys()) data[i] = 65535
+  }
+  if (moves && !saved) throw invalid
   const requirements = (raw as Plan).requirements ?? previous?.requirements
   if (typeof requirements === 'string') plan.requirements = requirements.slice(-4000)
-  const data = new Uint16Array(w * h * d)
   const palette = new Map([['air', 0]])
   const intent = new Uint8Array(plan.ops.some(op => op?.[1] === "floating_water" || op?.[1] === "floating_lava") ? data.length : 0) // 1: suspended, 2: explicit opening
   let remaining = batch
@@ -180,6 +191,15 @@ async function assemblePlan(raw: unknown, previous: Plan | undefined,
       }
     }
   }
+  // The sentinel detects every overlay, including air and same-material replacements.
+  if (saved) for (const [i,cell] of saved.cells) {
+    if (data[i] !== 65535) throw Error(`Protected imported block at (${cell.Pos.join(', ')}). Edit around it.`)
+    if (!palette.has(cell.State)) {
+      if (palette.size >= 65535) throw large
+      palette.set(cell.State,palette.size)
+    }
+    data[i] = palette.get(cell.State)!
+  }
   if (!data.some(Boolean)) throw invalid
   // Recompute after overlays, never persist derived barriers in the editable plan.
   for (let i = 0; i < intent.length; i++) {
@@ -217,8 +237,21 @@ async function assemblePlan(raw: unknown, previous: Plan | undefined,
   if (configs.size) plan.entities = [...configs.values()]
   const kinds = names.map(entityKind), states = [...palette.keys()]
   const blockEntities = []
-  if (kinds.some(Boolean)) {
+  if (saved) for (const entry of entities ?? []) {
+    const [x,y,z] = entry.pos
+    if (saved.cells.has(x+w*(z+d*y))) throw Error(`Protected imported data at (${entry.pos}).`)
+  }
+  if (saved) for (const [i,cell] of saved.cells) {
+    if (states[data[i]] !== cell.State || configs.has(i) || stock.has(i)) throw Error(`Protected imported data at (${cell.Pos}).`)
+  }
+  if (saved?.cells.size || kinds.some(Boolean)) {
     for (let i = 0; i < data.length; i++) {
+      const cell = saved?.cells.get(i)
+      if (cell) {
+        if (cell.Record) blockEntities.push(cell.Record)
+        if (blockEntities.length > 16384) throw large
+        continue
+      }
       const kind = kinds[data[i]]
       if (!kind) continue
       if (blockEntities.length >= 16384) throw large
@@ -227,6 +260,7 @@ async function assemblePlan(raw: unknown, previous: Plan | undefined,
       const Data = tags(kind,inv,config)
       blockEntities.push({Id:'minecraft:'+kind, Pos, Data})
       const fields: Record<string,boolean> = {}
+      if (kind === 'jukebox' && (config?.disc || states[data[i]].includes('has_record='))) fields.has_record = !!config?.disc
       if (kind === 'lectern') fields.has_book = !!config?.book
       if (config?.burnTime !== undefined) fields.lit = config.burnTime > 0
       if (inv && (kind === 'brewing_stand' || kind === 'chiseled_bookshelf')) {
@@ -247,20 +281,36 @@ async function assemblePlan(raw: unknown, previous: Plan | undefined,
     }
   }
   const residents = creatures === undefined ? previous?.creatures : creatures
-  if (residents !== undefined) plan.creatures = placements(residents, {width:w,height:h,length:d,ids:data,palette:[...palette.keys()]})
+  const grid = {width:w,height:h,length:d,ids:data,palette:[...palette.keys()]}
+  if (residents !== undefined) {
+    if (!Array.isArray(residents) || residents.length > 256) throw invalid
+    plan.creatures = saved ? residents.map(c => {
+      if (c.source === undefined || c.source >= saved.archive.Entities.length) return placements([c],grid)[0]
+      const {type,x,y,z,yaw,source} = c
+      return {type,x,y,z,yaw,source}
+    }) : placements(residents,grid)
+  }
+  const edits = new Map(previous?.moves?.map(m=>[m.source,m]))
+  if (moves !== undefined) {
+    if (!Array.isArray(moves) || moves.length > 4096) throw invalid
+    for (const {source,pos,rotation} of moves) edits.set(source,{source,pos,rotation:rotation ?? edits.get(source)?.rotation})
+  }
+  if (edits.size) plan.moves = [...edits.values()]
+  const actors = saved ? mergeActors(saved.archive.Entities,grid,plan.creatures ?? [],plan.moves ?? []) : plan.creatures?.map(c=>entityTag(c))
   const streaming = data.length > batch
   const root = {
     Schematic: {
-      ...(plan.creatures?.length ? { Entities: plan.creatures.map(c => entityTag(c)) } : {}),
+      ...(actors?.length ? { Entities: actors } : {}),
       Version: new Int32(3),
-      DataVersion: new Int32(3955),
+      DataVersion: saved?.archive.DataVersion ?? new Int32(3955),
+      ...(saved?.archive.Metadata && {Metadata:saved.archive.Metadata}),
       Width: new Int16(w),
       Height: new Int16(h),
       Length: new Int16(d),
-      Offset: new Int32Array([-Math.floor(w / 2), 0, -d]),
+      Offset: saved?.archive.Offset ?? new Int32Array([-Math.floor(w / 2), 0, -d]),
       Blocks: {
         Palette: Object.fromEntries(
-          [...palette].map(([name, id]) => ['minecraft:' + name, new Int32(id)]),
+          [...palette].map(([name, id]) => [name.includes(':') ? name : 'minecraft:' + name, new Int32(id)]),
         ),
         BlockEntities: blockEntities,
         Data: streaming ? new Int8Array() : encodeBlocks(data, palette.size),
@@ -299,11 +349,14 @@ export async function generate(
         : { type: 'image_url', image_url: { url } }),
     ],
   })
-  const current = previous ? `Current plan: ${JSON.stringify(context(previous))}\nApply only this change: ` : ''
+  const imported = previous && await importContext(previous)
+  const current = previous ? `Current plan: ${JSON.stringify({...context(previous),imported})}\nApply only this change: ` : ''
   return stages(text, previous, checkpoint, signal, async (instruction, label) => {
     if (label === 'Planning sections') update({characters:0,stage:label,detail:'Defining dimensions and shared design…'})
     const messages = [
       { role: 'system', content: prompt + `
+Block settings also support backColor/backGlowing for signs, lastSlot for shelves, cookingTimes/cookingTotals (4 integers each) for campfires, sherds (4 pottery item IDs) for pots, disc for jukeboxes, primary/secondary for beacons, outputSignal for comparators, lastVibration for sensors. Use unprefixed Minecraft IDs.
+Never change protectedCells or return raw NBT. Preserve creature source IDs. To reposition imported non-creature actors use moves:[{"source":0,"pos":[1.5,1,2.5]}] with absolute positions, whole-block displacement for wall art; optional rotation 0-7 for item frames. Leave other actors untouched.
 Optional top-level creatures:[{"type":"cow","x":2.5,"y":1,"z":3.5,"yaw":0}] for standalone living subjects only. Allowed: ${species.join(', ')}. One entry per individual, max 256. Match counts, spacing and relationships to doors, paths, rooms and pens. Feet at block centers horizontally, y on floor top, clear headroom. Yaw degrees south +Z 0, west 90, north 180, east -90. For refinements omit creatures to preserve; when changing them return the complete updated list including unaffected individuals, [] clears; ops:[] allowed for creature-only edits. Sculptures use block ops; spawners use block entities, never standalone creatures unless separately requested.
 ${instruction}` },
       ...turns.flatMap((t) => [user(t.text, t.references), { role: 'assistant', content: t.reply }]),
@@ -313,7 +366,9 @@ ${instruction}` },
         references,
       ),
     ]
-    return requestPlan(messages, signal, info => update(label ? {...info,stage:label} : info), label ? undefined : draft)
+    const result = await requestPlan(messages, signal, info => update(label ? {...info,stage:label} : info), label ? undefined : draft)
+    if (result && typeof result === 'object' && 'preserved' in result) throw Error('Unexpected import data from provider.')
+    return result
   }, update, block => !!blockState(block) || /^floating_(water|lava)$/.test(block), draft)
 }
 

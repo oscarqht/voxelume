@@ -1,9 +1,14 @@
+import { stackSizes } from './java-registry.ts'
 import { Int8, Int16, Int32 } from 'nbtify'
 import { capacity, entityData, type Inventory } from './inventories.ts'
 import { writtenBook, type Book } from './books.ts'
 
 export type Settings = {
   pos: number[]
+  backColor?: string; backGlowing?: boolean
+  outputSignal?: number; lastVibration?: number; lastSlot?: number
+  primary?: string; secondary?: string; disc?: string; sherds?: string[]
+  cookingTimes?: number[]; cookingTotals?: number[]
   front?: string[]; back?: string[]; color?: string; glowing?: boolean; waxed?: boolean
   patterns?: { pattern: string; color: string }[]
   book?: Book; page?: number
@@ -60,9 +65,9 @@ export function tags(kind: string, inv?: Inventory, config?: Settings) {
   const data = capacity(kind) ? entityData(inv) : {}
   switch (kind) {
     case 'sign': case 'hanging_sign':
-      allow('front','back','color','glowing','waxed')
+      allow('front','back','color','glowing','waxed','backColor','backGlowing')
       if (s.waxed !== undefined && typeof s.waxed !== 'boolean') throw invalid()
-      return { front_text: sign(s.front,s.color,s.glowing), back_text: sign(s.back,s.color,s.glowing), is_waxed: new Int8(s.waxed ? 1 : 0) }
+      return { front_text: sign(s.front,s.color,s.glowing), back_text: sign(s.back,s.backColor ?? s.color,s.backGlowing ?? s.glowing), is_waxed: new Int8(s.waxed ? 1 : 0) }
     case 'banner': {
       allow('patterns')
       const layers = s.patterns ?? []
@@ -95,6 +100,49 @@ export function tags(kind: string, inv?: Inventory, config?: Settings) {
       if (!Array.isArray(disabled) || disabled.length > 9 || new Set(disabled).size !== disabled.length ||
         inv?.items.some(item => disabled.includes(item.slot))) throw invalid()
       return {...data, disabled_slots:new Int32Array(disabled.map(n => number(n,8)))}
+    }
+    case 'comparator':
+      allow('outputSignal')
+      return config ? {OutputSignal:new Int32(number(s.outputSignal!,15))} : {}
+    case 'sculk_sensor': case 'calibrated_sculk_sensor':
+      allow('lastVibration')
+      return config ? {last_vibration_frequency:new Int32(number(s.lastVibration!,15))} : {}
+    case 'chiseled_bookshelf':
+      allow('lastSlot')
+      return config ? {...data,last_interacted_slot:new Int32(number(s.lastSlot!,5,-1))} : data
+    case 'campfire': {
+      allow('cookingTimes','cookingTotals')
+      if (!config) return data
+      const ticks = (list?:number[]) => {
+        if (!Array.isArray(list) || list.length !== 4) throw invalid()
+        return new Int32Array(list.map(t => number(t,2147483647)))
+      }
+      return {...data,CookingTimes:ticks(s.cookingTimes),CookingTotalTimes:ticks(s.cookingTotals)}
+    }
+    case 'beacon': {
+      allow('primary','secondary')
+      const effect = (id:string) => {
+        if (!['speed','haste','resistance','jump_boost','strength','regeneration'].includes(id)) throw invalid()
+        return 'minecraft:'+id
+      }
+      return {...(s.primary && {primary_effect:effect(s.primary)}),...(s.secondary && {secondary_effect:effect(s.secondary)})}
+    }
+    case 'jukebox':
+      allow('disc')
+      if (!config) return {}
+      if (typeof s.disc !== 'string' || !/^music_disc_\w+$/.test(s.disc) || !stackSizes.has(s.disc)) throw invalid()
+      return {RecordItem:{id:'minecraft:'+s.disc,count:new Int32(1)}}
+    case 'decorated_pot': {
+      allow('sherds')
+      const item = entityData(inv).Items[0]
+      const pot = {...(inv?.name && {CustomName:JSON.stringify({text:inv.name})}),
+        ...(item && {item:{id:item.id,count:item.count,...(item.components && {components:item.components})}})}
+      if (!config) return pot
+      if (!Array.isArray(s.sherds) || s.sherds.length !== 4) throw invalid()
+      return {...pot,sherds:s.sherds.map(id => {
+        if (!stackSizes.has(id) || (id !== 'brick' && !id.endsWith('_pottery_sherd'))) throw invalid()
+        return 'minecraft:'+id
+      })}
     }
     case 'mob_spawner': {
       allow('mob','delay')

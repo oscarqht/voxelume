@@ -91,6 +91,18 @@ test('inner and outer stair quarters respect half and adjacent runs', async () =
   assert.doesNotMatch(at(await grid(center,put('oak_stairs[facing=east]',2,0,1),put('oak_stairs',1,0,2)),2,0,2),/shape/)
 })
 
+test('lanterns hang from vertical chains and closed bottom trapdoors', async () => {
+  const g = await grid(put('chain',0,2),put('lantern',0,1),
+    put('chain[axis=y]',1,2),put('soul_lantern',1,1),
+    put('oak_trapdoor[half=bottom,open=false]',2,2),put('lantern',2,1))
+  for (const x of [0,1,2]) assert.match(at(g,x,1), /hanging=true/)
+  for (const support of ['chain[axis=x]','oak_trapdoor[open=true]','oak_trapdoor[half=top]','air']) {
+    await assert.rejects(grid(put(support,4,2,3),put('lantern',4,1,3)),
+      /lantern at \(4, 1, 3\) needs a supporting block directly below or above/)
+  }
+  await assert.rejects(grid(put('chain',1,2),put('torch',1,1)), /supporting block directly below/)
+})
+
 test('wall attachments face outward and lanterns hang only on the ceiling side', async () => {
   const g = await grid(put('stone',0,1),put('ladder',1,1),put('wall_torch[facing=south]',0,1,1),
     put('stone',3,2),put('lantern',3,1),put('stone',4),put('soul_lantern[hanging=true]',4,1),put('torch',3,3))

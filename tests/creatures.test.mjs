@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { Box3, Vector3 } from 'three'
 import { read, write } from 'nbtify'
 import { compile } from '../src/generation.ts'
 import { decode, editCreatures } from '../src/schematic.ts'
@@ -58,4 +59,33 @@ test('bad AI placements fail safely and floating feet settle on the floor', asyn
     await assert.rejects(compile({ size, ops, creatures: [{ ...creatures[0], ...bad }] }), /Invalid creature/)
   const { plan } = await compile({ size, ops, creatures: [{ ...creatures[0], y: 4 }] })
   assert.equal(plan.creatures[0].y, 1)
+})
+
+test('different creature colors never share overlapping outward faces', () => {
+  const conflicts = []
+  for (const type of species) {
+    const mesh = miniature(type)
+    const { position, color } = mesh.attributes
+    const boxes = []
+    // Each merged BoxGeometry has six four-vertex faces.
+    for (let i = 0; i < position.count; i += 24) {
+      const bounds = new Box3()
+      for (let j = i; j < i + 24; j++) bounds.expandByPoint(new Vector3().fromBufferAttribute(position, j))
+      const tint = new Vector3().fromBufferAttribute(color, i)
+      for (const other of boxes) {
+        if (tint.equals(other.tint)) continue
+        const overlap = bounds.clone().intersect(other.bounds).getSize(new Vector3())
+        if (Math.min(overlap.x, overlap.y, overlap.z) < 1e-6) continue
+        for (const side of ['min', 'max']) {
+          for (const axis of ['x', 'y', 'z']) {
+            if (Math.abs(bounds[side][axis] - other.bounds[side][axis]) < 1e-6)
+              conflicts.push(`${type} ${other.id}/${boxes.length} ${side}.${axis}`)
+          }
+        }
+      }
+      boxes.push({ bounds, tint, id: boxes.length })
+    }
+    mesh.dispose()
+  }
+  assert.deepEqual(conflicts, [])
 })

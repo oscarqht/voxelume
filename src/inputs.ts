@@ -5,6 +5,8 @@ export function bindExploration(stage: HTMLCanvasElement, explore: ReturnType<ty
   const { input } = explore
   const active = () => explore.mode !== 'orbit' && !explore.presenting
   const keys = new Set<string>()
+  const toggleFlight = () => explore.setMode(explore.mode === 'walk' ? 'fly' : 'walk')
+  let lastSpace = -Infinity
   const stick = el('stick'),
     knob = stick.firstElementChild as HTMLElement
   let stickX = 0,
@@ -17,10 +19,14 @@ export function bindExploration(stage: HTMLCanvasElement, explore: ReturnType<ty
   function sync() {
     input.right = stickX + down('KeyD') - down('KeyA')
     input.forward = stickY + down('KeyW') - down('KeyS')
-    input.lift = Math.max(down('Space'), down('KeyE'), down('up')) - Math.max(down('KeyQ'), down('down'))
-    input.fast = keys.has('ShiftLeft') || keys.has('ShiftRight')
+    const shift = keys.has('ShiftLeft') || keys.has('ShiftRight')
+    input.fast = explore.mode === 'walk' && shift
+    input.lift =
+      Math.max(down('Space'), down('KeyE'), down('up')) -
+      Math.max(down('KeyQ'), down('down'), Number(explore.mode === 'fly' && shift))
   }
   function clear() {
+    lastSpace = -Infinity
     keys.clear()
     input.jump = false
     stickX = stickY = 0
@@ -47,7 +53,7 @@ export function bindExploration(stage: HTMLCanvasElement, explore: ReturnType<ty
       if (!document.pointerLockElement) explore.setMode('orbit')
       return
     }
-    if (e.code === 'KeyF' && !e.repeat) explore.setMode(explore.mode === 'walk' ? 'fly' : 'walk')
+    if (e.code === 'KeyF' && !e.repeat) toggleFlight()
     if (e.code === 'KeyR' && !e.repeat) explore.reset()
     if (
       !['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'Space', 'ShiftLeft', 'ShiftRight'].includes(
@@ -56,7 +62,13 @@ export function bindExploration(stage: HTMLCanvasElement, explore: ReturnType<ty
     )
       return
     e.preventDefault()
-    if (e.code === 'Space' && !e.repeat) input.jump = true
+    if (e.code === 'Space' && !e.repeat && !keys.has('Space')) {
+      if (e.timeStamp - lastSpace <= 300) toggleFlight()
+      else {
+        lastSpace = e.timeStamp
+        input.jump = explore.mode === 'walk'
+      }
+    }
     keys.add(e.code)
     sync()
   })
@@ -158,12 +170,17 @@ export function bindExploration(stage: HTMLCanvasElement, explore: ReturnType<ty
     const { mode, presenting } = explore,
       fly = mode === 'fly'
     if (!active() || !document.body.classList.contains('exploring')) clear()
+    else {
+      lastSpace = -Infinity
+      input.jump = false
+      sync()
+    }
     if (!active() && document.pointerLockElement === stage) document.exitPointerLock()
     document.body.classList.toggle('exploring', mode !== 'orbit')
     el('pov').hidden = !active()
     el('walk').ariaPressed = String(mode === 'walk')
     el('fly').ariaPressed = String(fly)
-    el('vertical').textContent = fly ? 'Space / Q  up / down' : 'Space  jump'
+    el('vertical').textContent = fly ? 'Space / Shift  up / down' : 'Space  jump'
     el('down').hidden = !fly
     el('up').ariaLabel = fly ? 'Ascend' : 'Jump'
     el('up').querySelector('span')!.textContent = fly ? 'Up' : 'Jump'

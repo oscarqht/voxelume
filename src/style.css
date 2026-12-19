@@ -1302,3 +1302,27 @@ aside.generating > :not(#ai) {
 #circuit { position: fixed; z-index: 9; left: 16px; bottom: 80px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; background: #162629ee; color: white; border-radius: 16px; font-size: 12px; max-width: min(580px, 90vw); max-height: 25vh; overflow: auto; }
 #circuit button { padding: 8px; border-radius: 9px; background: #32494b; color: white; text-transform: capitalize; }
 #circuit button:hover { background: #186854; }
+
+#export-model { color: var(--mint); background: #ffffff12; }
+#export-panel { width: min(480px,94vw); padding: 22px; max-height: 92dvh; overflow: auto; font-size: 13px; }
+#export-panel form { float: right; }
+#export-panel form button { font-size: 22px; width: 32px; height: 32px; }
+#export-panel h2 { margin: 0 0 4px; font-size: 20px; }
+#export-panel p { overflow-wrap: anywhere; margin: 4px 0; }
+#export-panel fieldset { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin: 16px 0; padding: 0; border: none; min-width: 0; }
+#export-panel legend { color: var(--mint); margin-bottom: 8px; font-weight: 650; }
+#export-panel fieldset button { display: block; height: auto; text-align: left; padding: 10px 12px; border-radius: 11px; background: #ffffff0e; border: 1px solid #ffffff20; white-space: normal; }
+#export-panel fieldset button:hover { background: #ffffff20; }
+#export-panel [aria-pressed=true] { background: #60e6c024; border-color: var(--mint); color: var(--mint); }
+#export-panel small { display: block; margin-top: 3px; font-size: 12px; font-weight: 400; color: #d1dde1; }
+#export-panel section { padding: 12px; background: #0002; border-radius: 12px; }
+#export-panel input { width: 92px; background: #ffffff12; border: 1px solid #ffffff40; border-radius: 7px; color: white; padding: 6px; margin-left: 8px; }
+#export-panel #print-warnings { color: #ffce94; }
+#export-panel [role=status] { color: var(--mint); }
+#export-file { background: var(--mint); color: #122e29; width: 100%; padding: 12px; margin-top: 10px; border-radius: 12px; }
+@media (max-width: 1410px) { #export-model span { display: none; } }
+@media (max-width: 480px) {
+  #export-panel { padding: 14px; }
+  #export-panel fieldset button { padding: 8px; }
+  .actions button { padding-inline: 4px; }
+}

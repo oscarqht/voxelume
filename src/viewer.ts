@@ -610,6 +610,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   }
   lighting()
   return {
+    get texturePack() { return pack },
     get tiles() { return tiles },
     textures(overrides: Pack) { applyTextures(tiles, overrides) },
     load,

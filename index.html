@@ -41,6 +41,9 @@
         <button id="save" aria-label="Export PNG" disabled>
           <i data-lucide="camera"></i><span>Export PNG</span>
         </button>
+        <button id="export-model" disabled aria-label="Export 3D Model" title="Export 3D Model">
+          <i data-lucide="file-box"></i><span>Export 3D Model</span>
+        </button>
         <button id="download-schem" hidden aria-label="Download .schem" title="Download generated .schem">
           <i data-lucide="download"></i><span>Download .schem</span>
         </button>
@@ -325,6 +328,27 @@
           resource pack ZIP (up to 64 MB) for local block PNGs only. Missing textures use built-in art.
         </p>
       </section>
+    </dialog>
+    <dialog id="export-panel" aria-labelledby="export-title">
+      <form method="dialog"><button aria-label="Close export">×</button></form>
+      <h2 id="export-title">Export 3D Model</h2>
+      <p id="export-name"></p>
+      <fieldset><legend>3D applications</legend>
+        <button value="glb">GLB<small>Single textured file</small></button>
+        <button value="gltf">glTF<small>ZIP · JSON, BIN &amp; PNG</small></button>
+        <button value="fbx">FBX<small>Embedded textures</small></button>
+        <button value="obj">OBJ<small>ZIP · OBJ, MTL &amp; PNG</small></button>
+        <button value="ply">PLY<small>Vertex colors</small></button>
+      </fieldset>
+      <fieldset><legend>3D printing</legend>
+        <button value="3mf">3MF<small>Block colors · mm</small></button>
+        <button value="stl">STL<small>Geometry only · mm</small></button>
+      </fieldset>
+      <section hidden>
+        <label>Longest side (mm) <input type="number" min="1" max="5000" step="any" value="120" required /></label>
+        <p id="dimensions"></p><p id="print-notes"></p><p id="print-warnings"></p>
+      </section>
+      <p role="status"></p><button id="export-file"></button>
     </dialog>
     <dialog id="vr-info">
       <div class="heading">

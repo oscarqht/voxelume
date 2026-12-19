@@ -445,5 +445,24 @@ export function bindGenerator(
       if (savedDraft && !signal.aborted && !plan) viewDraft.click()
     }
   }
-  return () => { hideDraft(); abort() }
+  let revision = 0
+  return {
+    cancel() { revision++; hideDraft(); abort() },
+    update(creatures: NonNullable<Plan['creatures']>, exportFile: () => Promise<File>) {
+      if (!plan) return
+      plan = {...plan, creatures}
+      const current = plan, token = ++revision
+      setDownload()
+      exportFile().then(async file => {
+        const url = await dataURL(file)
+        if (token === revision && current === plan) setDownload(file,url)
+      }).catch(() => status('Could not update the schematic download.',true))
+    },
+    async save() {
+      if (!plan || active) throw Error('No editable build')
+      const id = key(), current = plan
+      await store({id,group,parent,iteration:key(),stage:'Completed',name:title,plan,image:await thumbnail()})
+      if (plan === current) parent = id
+    },
+  }
 }

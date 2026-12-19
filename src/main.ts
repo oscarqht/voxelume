@@ -1,3 +1,4 @@
+import { editCreatures } from './schematic.ts'
 import type { Plan } from './generation.ts'
 import { bindGenerator } from './generator-panel.ts'
 import './style.css'
@@ -442,7 +443,7 @@ function livePreview(previous: Plan | undefined, signal: AbortSignal) {
     },
   }
 }
-const cancelGeneration = bindGenerator(
+const generator = bindGenerator(
   showPanel,
   status,
   livePreview,
@@ -480,7 +481,7 @@ const cancelGeneration = bindGenerator(
 )
 async function load(file?: File, finish?: Finish) {
   if (explore.presenting) return finish?.('Exit VR before previewing a build.')
-  if (!finish) cancelGeneration()
+  if (!finish) generator.cancel()
   pending = finish
   const name = file?.name ?? 'Sakura Cottage.schem',
     current = ++request
@@ -500,6 +501,7 @@ async function load(file?: File, finish?: Finish) {
     const blob =
       file ?? (await fetch($<HTMLAnchorElement>('#files a').href).then((res) => res.blob()))
     if (current !== request) return
+    if (!blob) return fail('No schematic available.')
     worker = createLoader()
     worker.onerror = () => fail('Could not process the schematic. Try a smaller .schem file.')
     worker.onmessage = ({ data }) => {
@@ -511,6 +513,9 @@ async function load(file?: File, finish?: Finish) {
       describePlacement(guide)
       setExportModel(data, name)
       if (!app.load(data, guide)) $('#view').textContent = 'Perspective'
+      app.creatures.load(data, blob, items => {
+        if (finish) generator.update(items.map(({source,...c}) => c), () => editCreatures(blob,data,items))
+      }, finish ? generator.save : undefined)
       builtIn()
       $('#name').textContent = name
       $('#size').textContent = `${data.width} × ${data.height} × ${data.length}`

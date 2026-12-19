@@ -1,7 +1,10 @@
+import { readCreatures, entityTag, type Creature } from './creatures.ts'
+import { write, type CompoundTag } from 'nbtify'
 import { readInventories, type Inventory } from './inventories.ts'
 import { Int32, read } from 'nbtify'
 
 export interface Schematic {
+  creatures?: Creature[]
   width: number
   height: number
   length: number
@@ -113,7 +116,31 @@ export async function decode(file: Blob): Promise<Schematic> {
   if (pos !== raw.length) throw Error('Block data does not match schematic dimensions.')
   if (!count) throw Error('This schematic has no visible blocks.')
   const grid: Schematic = { width, height, length, count, palette, ids, ...placement(s, version) }
+  const creatures = readCreatures(s.Entities, grid)
+  if (creatures.length) grid.creatures = creatures
   const inventories = readInventories(blocks.BlockEntities ?? blocks.TileEntities, grid)
   if (inventories.size) grid.inventories = inventories
   return grid
+}
+
+// Patch the original typed NBT, not the lossy render grid. Retain unknown entities,
+// custom data, inventories, offsets and all unrelated tags in their original order.
+export async function editCreatures(file: Blob, grid: Schematic, list: Creature[]) {
+  const root = await read(await unpack(file), {rootName:true,endian:'big',compression:null,bedrockLevel:false})
+  const s = ((root.data as CompoundTag).Schematic ?? root.data) as CompoundTag
+  const existing = s.Entities ?? []
+  if (!Array.isArray(existing)) throw Error('Cannot safely edit malformed entity list.')
+  const editable = new Set(readCreatures(existing,grid).map(c => c.source))
+  const records: CompoundTag[] = []
+  const v3 = Number(s.Version) === 3
+  existing.forEach((record,i) => {
+    if (!editable.has(i)) records.push(record as CompoundTag)
+    else {
+      const c = list.find(item => item.source === i)
+      if (c) records.push(entityTag(c,record as CompoundTag,v3))
+    }
+  })
+  for (const c of list) if (c.source === undefined) records.push(entityTag(c,{},v3))
+  s.Entities = records
+  return new File([new Uint8Array(await write(root,{compression:'gzip'}))],file instanceof File ? file.name : 'Voxelume.schem')
 }

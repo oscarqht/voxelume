@@ -544,10 +544,13 @@ async function load(file?: File, finish?: Finish) {
 $('#open').onclick = $('#import').onclick = () => picker.click()
 picker.onchange = () => {
   const file = picker.files?.[0]
-  if (file) load(file)
+  if (file) {
+    if (generator.importModel) generator.importModel(file)
+    else load(file)
+  }
   picker.value = ''
 }
-$('#demo').onclick = () => load()
+$('#demo').onclick = () => generator.importModel ? location.assign('?viewer') : load()
 save.onclick = () => app.save($('#name').textContent!)
 window.ondragover = (e) => {
   e.preventDefault()
@@ -560,6 +563,9 @@ window.ondrop = (e) => {
   e.preventDefault()
   $('#drop').hidden = true
   const file = e.dataTransfer?.files[0]
-  if (file) load(file)
+  if (file) {
+    if (generator.importModel) generator.importModel(file)
+    else load(file)
+  }
 }
 load()

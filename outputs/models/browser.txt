@@ -1,0 +1,22 @@
+[32m[1m✓[22m[39m Running next.config.mjs took 9ms
+Isolated production browser test; AI responses simulated
+empty
+create
+generated
+move
+import
+consent
+restored
+Second session restored image/video turn
+switcher
+isolated
+versions
+preview
+restore
+clear
+home
+search
+project
+delete-project
+delete-model
+PASS: organization, consent, AI creation/refinement, session persistence, switching, preview, restore, clearing, search and deletion

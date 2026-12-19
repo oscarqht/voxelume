@@ -1,0 +1,10 @@
+[32m[1m✓[22m[39m Running next.config.mjs took 9ms
+Downloaded glb
+Downloaded gltf
+Downloaded fbx
+Downloaded obj
+Downloaded ply
+W × D × H · 105.00 × 85.00 × 70.00 mm 2 disconnected solids. Check for floating parts or add supports.
+Downloaded 3mf
+Downloaded stl
+Mobile action and dialog OK

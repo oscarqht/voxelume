@@ -1,0 +1,4 @@
+Sakura Cottage.glb 3025608 bytes
+W × D × H · 120.00 × 86.09 × 76.96 mm Fine details simplified to a quarter-block grid. Check small parts before printing. 277 liquid or flat details omitted. 21 disconnected solids. Check for floating parts or add supports. Non-manifold edges. Repair touching parts in your slicer. Thin details under 1 mm. Increase the size or check nozzle limits.
+Sakura Cottage.3mf 2475057 bytes
+Sakura Cottage.stl 13679284 bytes

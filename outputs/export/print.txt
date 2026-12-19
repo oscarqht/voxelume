@@ -1,0 +1,3 @@
+3MF millimeter, color group ['#92BB49', '#A29E97', '#CF9450', '#7C482A', '#BEE2EC', '#FFB948', '#55A799'] used 7
+3MF / binary STL identical triangles: 3792 closed, opposite directed edge pairs: 5688 bounds (mm): [(0.0, 105.0), (0.0, 85.0), (0.0, 70.0)]
+Disconnected lantern intentional. Not tested in a slicer; inspect supports and map colors before printing.

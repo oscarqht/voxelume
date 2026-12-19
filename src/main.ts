@@ -40,6 +40,7 @@ import {
 } from 'lucide'
 import { MOUSE, TOUCH, Vector3 } from 'three'
 import { facings, placementGuide, relativeBounds, type PlacementGuide } from './placement.ts'
+import { exportPanel } from './export-panel.ts'
 import { readPack } from './pack.ts'
 import { viewer } from './viewer.ts'
 
@@ -351,6 +352,7 @@ stage.addEventListener('modechange', () => {
 let worker: Worker | undefined,
   request = 0
 const save = $<HTMLButtonElement>('#save')
+const setExportModel = exportPanel(save, () => app.texturePack)
 type Finish = (error?: string) => void
 let pending: Finish | undefined
 // One worker job in flight and one latest prefix; never queue a replay.
@@ -421,6 +423,7 @@ function livePreview(previous: Plan | undefined, signal: AbortSignal) {
       worker?.terminate()
       status('')
       spin(false)
+      setExportModel()
       app.clearStage()
       visible = true
       save.disabled = true
@@ -506,6 +509,7 @@ async function load(file?: File, finish?: Finish) {
       spin(false)
       const guide = placementGuide(data)
       describePlacement(guide)
+      setExportModel(data, name)
       if (!app.load(data, guide)) $('#view').textContent = 'Perspective'
       builtIn()
       $('#name').textContent = name

@@ -1,0 +1,32 @@
+Blender 5.1.2
+09:53:50 | INFO: Data are loaded, start creating Blender stuff
+09:53:50 | INFO: Blender create Mesh node 0
+09:53:50 | INFO: Blender create Mesh node 1
+09:53:50 | INFO: Blender create Mesh node 2
+09:53:50 | INFO: glTF import finished in 0.01s
+glb {'FINISHED'}
+glb XYZ spans [21.0, 17.0, 14.0] faces 3784 materials 3 UV layers 3 colors 0 images [('Image_0', (128, 128))]
+['buffers0.bin', 'images0.png', 'model.gltf']
+09:53:50 | INFO: Data are loaded, start creating Blender stuff
+09:53:50 | INFO: Blender create Mesh node 0
+09:53:50 | INFO: Blender create Mesh node 1
+09:53:50 | INFO: Blender create Mesh node 2
+09:53:50 | INFO: glTF import finished in 0.01s
+gltf {'FINISHED'}
+gltf XYZ spans [21.0, 17.0, 14.0] faces 3784 materials 3 UV layers 3 colors 0 images [('images0.png', (128, 128))]
+FBX version: 7400
+fbx {'FINISHED'}
+fbx XYZ spans [21.0, 17.0, 14.0] faces 3784 materials 3 UV layers 3 colors 0 images [('atlas', (128, 128)), ('atlas.001', (128, 128)), ('atlas.002', (128, 128)), ('atlas.003', (128, 128))]
+['model.obj', 'model.mtl', 'atlas.png']
+obj {'FINISHED'}
+obj XYZ spans [21.0, 17.0, 14.0] faces 3784 materials 3 UV layers 3 colors 0 images [('atlas.png', (128, 128))]
+ply {'FINISHED'}
+ply XYZ spans [21.0, 17.0, 14.0] faces 3784 materials 0 UV layers 0 colors 1 images []
+stl {'FINISHED'}
+stl XYZ spans [105.0, 85.0, 70.0] faces 3792 materials 0 UV layers 0 colors 0 images []
+Blender 5.1.2 (hash ec6e62d40fa9 built 2026-05-19 01:30:33)
+OBJ import of 'model.obj' took 3.49 ms
+PLY import of 'Cabin.ply' took 1.67 ms
+Timer 'STL Import' took 0.89 ms
+
+Blender quit

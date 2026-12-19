@@ -1,7 +1,7 @@
 // An additional double-clickable build with no network or server dependency.
 import { readFileSync as read, writeFileSync, mkdirSync } from 'node:fs'
 const data = (path, type) => `data:${type};base64,${read('dist/' + path).toString('base64')}`
-const notices = ['three', 'lucide', '@fontsource-variable/inter', 'nbtify', 'mutf-8']
+const notices = ['three', 'fflate', '@comfyorg/fbx-exporter-three', 'lucide', '@fontsource-variable/inter', 'nbtify', 'mutf-8']
   .map((name) => `${name}\n${read('node_modules/' + name + '/LICENSE', 'utf8')}`)
   .join('\n\n')
 const html = read('dist/index.html', 'utf8')

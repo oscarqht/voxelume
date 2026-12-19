@@ -120,3 +120,21 @@ test('Provider limits do not trim storage; reject unsupported import data', asyn
   assert.equal(history[0].references.length, 2)
   await assert.rejects(importedPlan(new File([readFileSync('outputs/Trail-Supplies.schem')], 'a.schem')))
 })
+
+test('Group moves check all revisions before changing Project membership', async (t) => {
+  const root = (process.env.VOXELUME_BUILD_DIR = mkdtempSync(join(tmpdir(), 'moves-')))
+  t.after(() => rmSync(root, { recursive: true }))
+  const project = uuid()
+  await post({ action: 'project', id: project, name: 'Town' })
+  const items = [uuid(), uuid()].map((id) => ({ id, rev: 1 }))
+  for (const { id } of items) await post({ action: 'create', id, name: 'Tower' })
+  const move = { action: 'moveMany', project, items }
+  await post({ ...move, items: [items[0], { ...items[1], rev: 2 }] }, 409)
+  await post({ ...move, items: [items[0], items[0]] }, 400)
+  assert.equal((await get(items[0].id)).project, null)
+  await post(move)
+  for (const { id } of items) assert.equal((await get(id)).project, project)
+  await post({ ...move, project: null, items: [{ id: items[0].id, rev: 2 }] })
+  assert.equal((await get(items[0].id)).project, null)
+  assert.equal((await get(items[1].id)).project, project)
+})

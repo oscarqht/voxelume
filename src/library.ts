@@ -89,6 +89,7 @@ const home = () => location.assign(location.pathname)
 function image(id: string) {
   const img = node('img')
   img.src = part(id, 'image')
+  img.draggable = false
   img.alt = ''
   img.loading = 'lazy'
   return img
@@ -254,21 +255,79 @@ export function bindLibrary(
       matches = (name: string) => name.toLowerCase().includes(term)
     const grid = node('div', '', 'ml-grid'),
       folders = node('div', '', 'ml-grid')
-    if (folder === undefined) {
-      results.append(node('h2', 'Projects'), folders)
-      for (const p of [{ id: '', name: 'Unorganized', rev: 0 }, ...projects].filter((p) => matches(p.name))) {
-        const box = node('div', '', 'ml-folder'),
-          open = button(p.name, () => {
-            folder = p.id || null
-            search.value = ''
-            render()
-          })
-        open.append(node('small', String(models.filter((m) => m.project === (p.id || null)).length)))
-        box.append(open)
-        if (p.id) box.append(button('•••', () => manage(p, true)))
-        folders.append(box)
+    const chosen = new Set<Card>()
+    const cards = new Map<Card, HTMLButtonElement>()
+    const hint = node('div', '', 'ml-hint')
+    hint.setAttribute('role', 'status')
+    let anchor = -1
+    let dragging: Card[] = []
+    let target: HTMLElement | undefined
+    function updateSelection() {
+      for (const [model, open] of cards) open.setAttribute('aria-pressed', String(chosen.has(model)))
+      hint.textContent = chosen.size
+        ? `${chosen.size} selected · Drag to a Project · Esc to clear`
+        : '⌘/Ctrl-click to select · Shift-click for a range · Drag to a Project'
+    }
+    root.onkeydown = (e) => {
+      if (e.key === 'Escape' && chosen.size) {
+        chosen.clear()
+        anchor = -1
+        updateSelection()
       }
-    } else
+    }
+    function endDrag() {
+      dragging = []
+      target?.classList.remove('ml-target')
+      target = undefined
+      folders.classList.remove('ml-dragging')
+    }
+    async function drop(project: string | null) {
+      const items = dragging.map(({ id, rev }) => ({ id, rev }))
+      endDrag()
+      results.inert = true
+      try {
+        await store({ action: 'moveMany', items, project })
+      } catch (error) {
+        alert(error instanceof Error ? error.message : 'Could not move Models.')
+      } finally {
+        results.inert = false
+        await refresh().catch((error) => alert(error.message))
+      }
+    }
+    if (folder === undefined) results.append(node('h2', 'Projects'))
+    results.append(folders)
+    folders.classList.add('ml-folders')
+    for (const p of [{ id: '', name: 'Unorganized', rev: 0 }, ...projects]) {
+      const box = node('div', '', 'ml-folder'),
+        open = button(p.name, () => {
+          folder = p.id || null
+          search.value = ''
+          render()
+        })
+      open.append(node('small', String(models.filter((m) => m.project === (p.id || null)).length)))
+      box.classList.toggle('ml-extra', folder !== undefined || !matches(p.name))
+      box.ondragover = (e) => {
+        if (!dragging.length || !e.dataTransfer) return
+        e.preventDefault()
+        e.dataTransfer.dropEffect = 'move'
+        target?.classList.remove('ml-target')
+        target = box
+        box.classList.add('ml-target')
+      }
+      box.ondragleave = (e) => {
+        if (!box.contains(e.relatedTarget as Node | null)) box.classList.remove('ml-target')
+      }
+      box.ondrop = (e) => {
+        if (!dragging.length) return
+        e.preventDefault()
+        e.stopPropagation()
+        void drop(p.id || null)
+      }
+      box.append(open)
+      if (p.id) box.append(button('•••', () => manage(p, true)))
+      folders.append(box)
+    }
+    if (folder !== undefined)
       results.append(
         button('← All Projects', () => {
           folder = undefined
@@ -277,16 +336,42 @@ export function bindLibrary(
       )
     results.append(
       node('h2', folder === undefined ? (term ? 'Search results' : 'Recent Models') : projectName(folder)),
+      hint,
       grid,
     )
-    for (const m of models.filter(
+    const visible = models.filter(
       (m) =>
         (folder === undefined || m.project === folder) &&
         (matches(m.name) || matches(projectName(m.project))),
-    )) {
+    )
+    for (const [index, m] of visible.entries()) {
       const card = node('div', '', 'ml-card'),
         open = button('', () => go(m.id)),
         row = node('div', '', 'ml-row')
+      cards.set(m, open)
+      card.addEventListener('click', (e) => {
+        if (!(e.metaKey || e.ctrlKey || e.shiftKey) || row.querySelector('button')?.contains(e.target as Node)) return
+        e.preventDefault()
+        e.stopPropagation()
+        if (e.shiftKey) {
+          if (anchor < 0) anchor = index
+          if (!e.metaKey && !e.ctrlKey) chosen.clear()
+          for (const item of visible.slice(Math.min(anchor, index), Math.max(anchor, index) + 1)) chosen.add(item)
+        } else {
+          if (!chosen.delete(m)) chosen.add(m)
+          anchor = chosen.size ? index : -1
+        }
+        updateSelection()
+      }, true)
+      card.draggable = true
+      card.ondragstart = (e) => {
+        if (!e.dataTransfer) return
+        dragging = chosen.has(m) ? [...chosen] : [m]
+        e.dataTransfer.effectAllowed = 'move'
+        e.dataTransfer.setData('application/x-voxelume-models', String(dragging.length))
+        folders.classList.add('ml-dragging')
+      }
+      card.ondragend = endDrag
       open.append(m.active ? image(m.active) : node('span', '✧  Start building'), node('strong', m.name))
       row.append(
         node('small', `${projectName(m.project)} · ${m.total} version${m.total === 1 ? '' : 's'}`),
@@ -295,6 +380,8 @@ export function bindLibrary(
       card.append(open, row)
       grid.append(card)
     }
+    updateSelection()
+    hint.hidden = !visible.length
     if (!grid.childElementCount)
       results.append(
         node(

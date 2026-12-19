@@ -150,7 +150,7 @@ export async function POST(request: Request) {
   )
     return bad()
   const b = await request.json().catch(() => null)
-  if (!valid(b?.id)) return bad()
+  if (b?.action !== 'moveMany' && !valid(b?.id)) return bad()
   const { action, id, rev, version, project = null, turn } = b
   const name = typeof b.name === 'string' ? b.name.trim() : ''
   if (
@@ -183,6 +183,20 @@ export async function POST(request: Request) {
       (!valid(project) || !db.prepare('SELECT 1 FROM projects WHERE id=?').get(project))
     )
       return conflict()
+    if (action === 'moveMany') {
+      if (!Array.isArray(b.items) || !b.items.length || !('project' in b)) return bad()
+      // Validate the whole selection before writing: a stale card must cancel the entire move.
+      const ids = new Set<string>()
+      const lookup = db.prepare('SELECT rev FROM models WHERE id=?')
+      for (const item of b.items) {
+        if (!valid(item?.id) || !Number.isInteger(item.rev) || ids.has(item.id)) return bad()
+        if (lookup.get(item.id)?.rev !== item.rev) return conflict()
+        ids.add(item.id)
+      }
+      const move = db.prepare('UPDATE models SET project=?,updated=?,rev=rev+1 WHERE id=? AND project IS NOT ?')
+      for (const model of ids) move.run(project, now, model, project)
+      return json({ ok: true })
+    }
     if (action === 'project')
       return run('INSERT OR IGNORE INTO projects(id,name) VALUES(?,?)', id, name).changes
         ? json({ id })

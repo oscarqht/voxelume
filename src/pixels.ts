@@ -34,6 +34,21 @@ export function pixels(name: string) {
     } else if (name.includes('glass')) {
       alpha = name === 'glass' ? 48 : 100
       shade = 0
+    } else if (name === 'chest') {
+      if (x <= 1 || x >= 14 || y === 5 || y === 14) color = 0x58361e
+    } else if (name.startsWith('barrel_')) {
+      if (name === 'barrel_side') {
+        if (y === 3 || y === 12) color = 0x454142
+        else if (x % 4 === 0) shade = -36
+      } else if (Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5)) > 5) color = 0x674124
+      else if (name === 'barrel_top_open') color = 0x231913
+      else if (name === 'barrel_top' && x >= 6 && x <= 9 && y === 4) color = 0x454142
+    } else if (name.startsWith('crafting_table_')) {
+      if (name === 'crafting_table_top') {
+        color = x % 5 === 0 || y % 5 === 0 ? 0x512d1e : 0xab6036
+      } else if (x < 2 || x > 13 || y < 3 || y === 14) color = 0x643820
+      else if (x % 6 === 1 && y < 11) color = 0x453930
+      else if (y === 5 && x % 6 < 4) color = 0xb8b6ae
     } else if (/furnace|smoker/.test(name)) {
       if (name.includes('_front') && x > 2 && x < 13 && (y >= 3 && y <= 5 || y >= 9 && y <= 13))
         color = name.endsWith('_on') && y > 10 ? 0xff962b : 0x282526

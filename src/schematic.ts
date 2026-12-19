@@ -1,3 +1,4 @@
+import { readInventories, type Inventory } from './inventories.ts'
 import { Int32, read } from 'nbtify'
 
 export interface Schematic {
@@ -10,6 +11,7 @@ export interface Schematic {
   defaultOffset: boolean
   palette: string[]
   ids: Uint16Array
+  inventories?: Map<number, Inventory>
 }
 
 export const fileLimit = 32 * 1024 * 1024
@@ -109,5 +111,8 @@ export async function decode(file: Blob): Promise<Schematic> {
   }
   if (pos !== raw.length) throw Error('Block data does not match schematic dimensions.')
   if (!count) throw Error('This schematic has no visible blocks.')
-  return { width, height, length, count, palette, ids, ...placement(s, version) }
+  const grid: Schematic = { width, height, length, count, palette, ids, ...placement(s, version) }
+  const inventories = readInventories(blocks.BlockEntities ?? blocks.TileEntities, grid)
+  if (inventories.size) grid.inventories = inventories
+  return grid
 }

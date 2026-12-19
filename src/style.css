@@ -590,6 +590,40 @@ dialog {
   width: min(410px, 90vw);
   color: white;
 }
+dialog.inventory {
+  width: min(720px, 96vw);
+  padding: clamp(12px, 3vw, 24px);
+  overflow-wrap: anywhere;
+}
+.inventory > button { float: right; }
+.inventory h2 { margin: 0 0 4px; font-size: 20px; }
+.inventory-grid {
+  margin: 18px 0 12px;
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: clamp(2px, .5vw, 5px);
+}
+.inventory-grid > * {
+  min-width: 0;
+  height: clamp(42px, 8vw, 64px);
+  border-radius: 6px;
+  background: #ffffff09;
+  border: 1px solid #ffffff10;
+}
+.inventory-grid button {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  padding: 4px;
+  background: #303d4d;
+  color: #eff6ff;
+  text-transform: capitalize;
+  font-size: 11px;
+  line-height: 1.2;
+  white-space: normal;
+}
+.inventory-grid button span { overflow: hidden; }
+.inventory-grid b { justify-self: end; color: #ffda91; }
+.inventory-grid button:is(:hover, :focus-visible) { border-color: #ffda91; }
 dialog::backdrop {
   background: #0e182666;
   backdrop-filter: blur(5px);

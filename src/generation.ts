@@ -1,3 +1,5 @@
+import { pairChests } from './chests.ts'
+import { entityData, inventories, type Inventory } from './inventories.ts'
 import { circuit, CircuitError } from './circuit.ts'
 import { lines, type Activity } from './plan-stream.ts'
 import { Int16, Int32, write } from 'nbtify'
@@ -14,7 +16,7 @@ const blocks =
   blackstone polished_blackstone_bricks deepslate_tiles deepslate_bricks dark_prismarine prismarine sea_lantern
   glowstone glass tinted_glass iron_block gold_block copper_block waxed_oxidized_copper terracotta dirt grass_block
   lantern iron_bars glass_pane moss_block mossy_stone_bricks cracked_stone_bricks polished_granite diorite
-  sand gravel water lava snow_block packed_ice bookshelf crafting_table obsidian`.split(/\s+/)
+  sand gravel water lava snow_block packed_ice bookshelf crafting_table chest barrel furnace blast_furnace smoker obsidian`.split(/\s+/)
 for (const wood of [
   'oak',
   'spruce',
@@ -59,6 +61,9 @@ function staticOperation(op: Op) {
 }
 const wet = { waterlogged: ['true', 'false'] }
 const rules: [RegExp, Record<string, string[]>][] = [
+  [/^chest$/, { ...wet, facing, type: ['single', 'left', 'right'] }],
+  [/^barrel$/, { facing: [...facing, 'up', 'down'], open: bool }],
+  [/^(furnace|blast_furnace|smoker)$/, { facing, lit: bool }],
   [/^(lever|stone_button)$/, { facing, face:['wall','floor','ceiling'], powered:bool }],
   [/^stone_pressure_plate$/, { powered:bool }],
   [/^redstone_wire$/, { east:link,west:link,north:link,south:link,power:Array.from({length:16},(_,i)=>String(i)) }],
@@ -106,11 +111,13 @@ Return ONLY a JSON object with summary (short description), size ([width,height,
 Each operation is [kind,block,x1,y1,z1,x2,y2,z2] with inclusive integer coordinates from min to max inside the zero-based size. Use "fill" for a solid cuboid or single block, "shell" for its six outer faces. Later operations overwrite earlier ones. Use air to carve. Leave at least one non-air block.
 Limits: 1–192 blocks per axis, width × height × depth at most 2,000,000 cells, 1,200 operations total. For refinements send ONLY new operations to overlay the previous plan. Preserve unaffected parts and keep size unchanged or expand it.
 Use real water and lava sources, not glass, wool or magma substitutes. For rivers, waterfalls, lava falls, fountains and natural pools use water or lava, leave the flow path clear and include terrain and room for flow. For decorative suspended fluids ONLY, use floating_water or floating_lava per operation (exported as real sources with invisible side and bottom barriers). Reserve one cell of clearance below and around them. Use explicit air cuts for intentional outlets. Mix these independently within a build.
+For furnished interiors use real crafting_table, chest, barrel, furnace, blast_furnace and smoker blocks where appropriate. Face fronts into the room (e.g. furnace[facing=south], toward +Z). Leave clearance above chests. Two adjacent same-facing chests side by side pair automatically; use type=single to keep separate. For stocked containers add an optional top-level inventories array, e.g. [{"pos":[1,1,2],"name":"Supplies","items":[{"slot":0,"id":"bread","count":6,"name":"Rations"}]}]. Use real Java item IDs and legal stack sizes. Names optional. Slots 0–26 per chest half or barrel, 0–2 for furnaces and smokers (input, fuel, output). Only include changed inventories on edits; items:[] empties one.
 Generate static structures only. Do not add redstone, pistons or powered mechanisms. If requested, omit them and explain the limitation in the summary.
 Use ONLY these exact block strings (Java properties allowed): floating_water floating_lava ${blocks.join(' ')}`
 
 type Op = ['fill' | 'shell', string, number, number, number, number, number, number]
 export interface Plan {
+  inventories?: Inventory[]
   requirements?: string
   size: number[]
   ops: Op[]
@@ -137,12 +144,12 @@ async function assemblePlan(raw: unknown, previous: Plan | undefined,
   )
   const large = Error('Plan too large. Request a smaller build or start a new conversation.')
   if (!raw || typeof raw !== 'object') throw invalid
-  const { size, ops, summary } = raw as Plan & { summary?: string }
+  const { size, ops, summary, inventories: changes } = raw as Plan & { summary?: string }
   if (
     !Array.isArray(size) ||
     size.length !== 3 ||
     !Array.isArray(ops) ||
-    !ops.length ||
+    (!ops.length && !(previous && changes?.length)) ||
     size.some((v, i) => !Number.isInteger(v) || v < (previous?.size[i] ?? 1))
   )
     throw invalid
@@ -158,7 +165,9 @@ async function assemblePlan(raw: unknown, previous: Plan | undefined,
   let budget = 16_000_000
   const replacements = new Map<string, string>()
   const retained: Plan['ops'] = []
+  let prior: Int8Array | undefined
   for (const [index, op] of plan.ops.entries()) {
+    if (index === base.length && previous?.inventories?.length) prior = data.slice()
     const optional = draft && index >= base.length
     if (!Array.isArray(op) || op.length !== 8) {
       if (optional) continue
@@ -240,6 +249,28 @@ async function assemblePlan(raw: unknown, previous: Plan | undefined,
       throw new CircuitError('Repair removed the piston mechanism. Restore functional pistons.')
     network.validate()
   }
+  if (!ops.length) prior = data
+  pairChests(data, palette, w, d)
+  const names = [...palette.keys()].map(s => s.split('[')[0])
+  const stock = inventories(changes ?? [], size, i => names[data[i]],
+    previous?.inventories, i => prior ? names[prior[i]] : '')
+  if (stock.size) plan.inventories = [...stock.values()]
+  // Only the final cells own entities: later edits may have removed or moved them.
+  const entityIds = [...palette.keys()].map(state => {
+    const name = state.split('[')[0]
+    return /^(chest|barrel|furnace|blast_furnace|smoker)$/.test(name) ? 'minecraft:' + name : null
+  })
+  const blockEntities = []
+  if (entityIds.some(Boolean)) {
+    for (let i = 0; i < data.length; i++) {
+      const Id = entityIds[data[i]]
+      if (!Id) continue
+      // Bound NBT allocation even for a room-sized fill of containers.
+      if (blockEntities.length >= 16384) throw large
+      const Pos = new Int32Array([i % w, Math.floor(i / (w * d)), Math.floor(i / w) % d])
+      blockEntities.push({ Id, Pos, Data: entityData(stock.get(i)) })
+    }
+  }
   const bytes = await write(
     {
       Schematic: {
@@ -254,7 +285,7 @@ async function assemblePlan(raw: unknown, previous: Plan | undefined,
             [...palette].map(([name, id]) => ['minecraft:' + name, new Int32(id)]),
           ),
           Data: data,
-          BlockEntities: [],
+          BlockEntities: blockEntities,
         },
       },
     },

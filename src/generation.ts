@@ -1,3 +1,4 @@
+import { placements, entityTag, species, type Creature } from './creatures.ts'
 import { resolvePlacement, encodeBlocks } from './buildings.ts'
 import { pairChests } from './chests.ts'
 import { registry } from './java-registry.ts'
@@ -43,7 +44,7 @@ Any subject and scale are welcome: tiny props, characters, creatures, sculptures
 Match the requested dimensions and proportions. If no size is given, choose a scale that captures the defining features without unnecessary bulk or empty space. Keep miniatures simple and recognizable. For large builds, establish the main forms with broad fills, then layer in details. If the request exceeds the limits below, scale it down proportionally and note the change in the summary.
 Default to a full 3D form with a recognizable silhouette, colors and details from multiple angles. Infer unseen sides from the references and description. Honor flat designs such as pixel art or signs when requested. Add walkable interiors, entrances, stairs, lighting and headroom only where appropriate to the subject and scale. Do not add an unrelated base or backdrop.
 
-Return ONLY a JSON object with summary (short description), size ([width,height,depth]) and ops (nonempty array of ordered operations). Y is up; front faces +Z.
+Return ONLY a JSON object with summary (short description), size ([width,height,depth]) and ops (array of ordered operations, nonempty for a new build). Y is up; front faces +Z.
 Each operation is [kind,block,x1,y1,z1,x2,y2,z2] with inclusive integer coordinates from min to max inside the zero-based size. Use "fill" for a solid cuboid or single block, "shell" for its six outer faces. Later operations overwrite earlier ones. Use air to carve. Leave at least one non-air block.
 Limits: 1–192 blocks per axis, width × height × depth at most 2,000,000 cells, 1,200 operations total. For refinements send ONLY new operations to overlay the previous plan. Preserve unaffected parts and keep size unchanged or expand it.
 Use real water and lava sources, not glass, wool or magma substitutes. For rivers, waterfalls, lava falls, fountains and natural pools use water or lava, leave the flow path clear and include terrain and room for flow. For decorative suspended fluids ONLY, use floating_water or floating_lava per operation (exported as real sources with invisible side and bottom barriers). Reserve one cell of clearance below and around them. Use explicit air cuts for intentional outlets. Mix these independently within a build.
@@ -57,6 +58,7 @@ Use ONLY these exact block strings (Java properties allowed): floating_water flo
 
 type Op = ['fill' | 'shell', string, number, number, number, number, number, number]
 export interface Plan {
+  creatures?: Creature[]
   entities?: Settings[]
   inventories?: Inventory[]
   requirements?: string
@@ -85,12 +87,12 @@ async function assemblePlan(raw: unknown, previous: Plan | undefined,
   )
   const large = Error('Plan too large. Request a smaller build or start a new conversation.')
   if (!raw || typeof raw !== 'object') throw invalid
-  const { size, ops, summary, entities, inventories: changes } = raw as Plan & { summary?: string }
+  const { size, ops, summary, creatures, entities, inventories: changes } = raw as Plan & { summary?: string }
   if (
     !Array.isArray(size) ||
     size.length !== 3 ||
     !Array.isArray(ops) ||
-    (!ops.length && !(previous && (changes?.length || entities?.length))) ||
+    (!ops.length && !(previous && (changes?.length || entities?.length || Array.isArray(creatures)))) ||
     size.some((v, i) => !Number.isInteger(v) || v < (previous?.size[i] ?? 1))
   )
     throw invalid
@@ -230,9 +232,12 @@ async function assemblePlan(raw: unknown, previous: Plan | undefined,
       }
     }
   }
+  const residents = creatures === undefined ? previous?.creatures : creatures
+  if (residents !== undefined) plan.creatures = placements(residents, {width:w,height:h,length:d,ids:data,palette:[...palette.keys()]})
   const bytes = await write(
     {
       Schematic: {
+        ...(plan.creatures?.length ? { Entities: plan.creatures.map(c => entityTag(c)) } : {}),
         Version: new Int32(3),
         DataVersion: new Int32(3955),
         Width: new Int16(w),
@@ -279,7 +284,8 @@ export async function generate(
     ],
   })
   const messages = [
-    { role: 'system', content: prompt },
+    { role: 'system', content: prompt + `
+Optional top-level creatures:[{"type":"cow","x":2.5,"y":1,"z":3.5,"yaw":0}] for standalone living subjects only. Allowed: ${species.join(', ')}. One entry per individual, max 256. Match counts, spacing and relationships to doors, paths, rooms and pens. Feet at block centers horizontally, y on floor top, clear headroom. Yaw degrees south +Z 0, west 90, north 180, east -90. For refinements omit creatures to preserve; when changing them return the complete updated list including unaffected individuals, [] clears; ops:[] allowed for creature-only edits. Sculptures use block ops; spawners use block entities, never standalone creatures unless separately requested.` },
     ...turns.flatMap((t) => [user(t.text, t.references), { role: 'assistant', content: t.reply }]),
     user(
       (previous ? `Current plan: ${JSON.stringify(previous)}\nApply only this change: ` : '') +

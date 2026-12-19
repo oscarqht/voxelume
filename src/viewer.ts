@@ -1,3 +1,4 @@
+import { creatureEditor } from './creature-editor.ts'
 import { circuitPanel } from './circuit-panel.ts'
 import { bindInventories } from './inventory-view.ts'
 import { refraction } from './refraction.ts'
@@ -328,6 +329,8 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     const scale = controls.enabled ? orbitScale : 1
     model.scale.setScalar(scale)
     model.position.copy(center).multiplyScalar(-scale)
+    creatures.group.scale.copy(model.scale)
+    creatures.group.position.copy(model.position)
     foliage.scale.copy(model.scale)
     foliage.position.copy(model.position)
     const unit = scale / orbitScale,
@@ -521,10 +524,16 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       position: camera.position.clone(), target: controls.target.clone(), orbitScale, view, guide }
   }
   let saved: ReturnType<typeof snapshot> | undefined
+  const creatures = creatureEditor(canvas, model, () => pass.camera, () => {
+    renderer.shadowMap.needsUpdate = true
+    invalidate()
+  })
+  scene.add(creatures.group)
   bindInventories(canvas, model, () => pass.camera, () => saved ? draftWorld : gridWorld)
   function clearStage() {
     if (saved) return
     explore.setMode('orbit')
+    creatures.group.visible = false
     saved = snapshot()
     foliage.visible = false
     model.clear()
@@ -557,6 +566,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     camera.position.copy(saved.position)
     controls.target.copy(saved.target)
     ;({ orbitScale, view, guide } = saved)
+    creatures.group.visible = true
     saved = undefined
     foliage.visible = true
     draftWorld = undefined
@@ -581,6 +591,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     }
     if (saved) {
       dispose(saved.children)
+      creatures.group.visible = true
       saved = undefined
     }
     const { batches: _, ...grid } = world
@@ -617,6 +628,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   }
   lighting()
   return {
+    creatures,
     get texturePack() { return pack },
     get tiles() { return tiles },
     textures(overrides: Pack) { applyTextures(tiles, overrides) },
@@ -626,6 +638,8 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     rollback,
     thumbnail(batches?: Batch[]) {
       const current = model.children.slice(), original = tiles
+      const showCreatures = creatures.group.visible
+      if (batches) creatures.group.visible = false
       const showLeaves = foliage.visible
       foliage.visible = false
       if (batches) {
@@ -643,6 +657,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         image.getContext('2d')!.drawImage(canvas, 0, 0, image.width, image.height)
         return image.toDataURL('image/jpeg', 0.9).split(',')[1]
       } finally {
+        creatures.group.visible = showCreatures
         foliage.visible = showLeaves
         offset()
         if (batches) {

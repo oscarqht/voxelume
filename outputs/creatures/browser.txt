@@ -1,0 +1,6 @@
+Generated 12 creatures, mocked provider and library
+X 8.5 · Y 1 · Z 5.5
+X 10.5 · Y 1 · Z 6.5
+Placement, move, rotation, save, download, reimport and removal passed
+Reopened saved version, mocked unrelated refinement preserved all 13 poses, PNG downloaded
+Touch selection, rotation and placement passed

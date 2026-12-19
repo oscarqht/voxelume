@@ -1360,3 +1360,24 @@ aside.generating > :not(#ai) {
   #export-panel fieldset button { padding: 8px; }
   .actions button { padding-inline: 4px; }
 }
+
+#modes .creature-editor {
+  position: absolute; top: calc(100% + 8px); left: 0; width: 282px;
+  display: grid; gap: 9px; padding: 12px; border-radius: 14px;
+  background: #181e26f7; color: #eef3f6; font-size: 14px;
+  max-height: calc(100dvh - 165px); overflow: auto;
+}
+.creature-editor div { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.creature-editor select, #modes .creature-editor button {
+  min-height: 35px; padding: 0 9px; border: 1px solid #ffffff16;
+  background: #29323d; color: inherit; border-radius: 7px; font-size: 13px;
+}
+.creature-editor select { flex: 1; }
+.creature-editor small { color: #bdd0df; }
+#modes .creature-editor button:hover, #modes .creature-editor button[aria-pressed=true] { background: #386357; }
+#modes .creature-editor button:disabled { opacity: .45; }
+@media (max-width: 740px) {
+  #modes #creatures { position: absolute; top: calc(100% + 7px); left: 0; background: #181e26ed; }
+  #modes .creature-editor { top: calc(100% + 42px); }
+  #modes .creature-editor.placing > :is(select,div:nth-of-type(3),div:last-child) { display: none; }
+}

@@ -1,3 +1,4 @@
+import { viewerCells } from './capacity.ts'
 import { readCreatures, entityTag, type Creature } from './creatures.ts'
 import { write, type CompoundTag } from 'nbtify'
 import { readInventories, type Inventory } from './inventories.ts'
@@ -73,7 +74,7 @@ export async function decode(file: Blob, forPlan = false): Promise<Schematic> {
   if (![1, 2, 3].includes(version)) throw Error('Use a Sponge v1, v2 or v3 .schem file.')
   const [width, height, length] = [s.Width, s.Height, s.Length].map((n) => Number(n) & 65535)
   const volume = width * height * length
-  if (!volume || volume > 16_777_216)
+  if (!volume || volume > viewerCells)
     throw Error('Dimensions must cover 1 to 16,777,216 block positions.')
   const blocks = (version === 3 ? s.Blocks : s) as Tags
   const raw = blocks?.Data ?? blocks?.BlockData

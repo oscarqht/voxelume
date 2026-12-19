@@ -69,19 +69,26 @@ export function mesh({ width: w, height: h, length: d, palette, ids }: Schematic
     }))
   })
   const columns = Math.ceil(Math.sqrt(tiles.length))
-  const light = irradiance(ids, types, w, d, types.map(t => t.group === 3), 7)
+  const lamps = types.map(t => t.group === 3)
+  const light = lamps.some((yes,id) => yes && used.has(id))
+    ? irradiance(ids, types, w, d, lamps, 7) : new Uint8Array(0)
   const lava = fluids.map(f => f?.kind === 'lava')
   const heat = lava.some((yes, id) => yes && used.has(id))
     ? irradiance(ids, types, w, d, lava, 10) : undefined
-  const buffers = [0, 1, 2, 3].map(() => [] as number[])
+  // Write directly into uploadable batches. Only the final partial batch needs trimming.
+  const batchSize = stride * 4 * Math.min(16384, Math.max(64, ids.length))
+  const buffers = [0, 1, 2, 3].map(() => new Float32Array(0))
+  const offsets = [0, 0, 0, 0]
   let wind = false
   function flush(group: number) {
-    if (buffers[group].length) batches.push({
-      tiles, group, wind: group === 0 && wind, vertices: new Float32Array(buffers[group]),
+    if (offsets[group]) batches.push({
+      tiles, group, wind: group === 0 && wind,
+      vertices: offsets[group] === batchSize ? buffers[group] : buffers[group].slice(0, offsets[group]),
       waterDepth: group === 2 ? new Uint8Array(depths.splice(0)) : undefined,
     })
     if (group === 0) wind = false
-    buffers[group] = []
+    buffers[group] = new Float32Array(0)
+    offsets[group] = 0
   }
   const at = (x: number, y: number, z: number) =>
     x < 0 || x >= w || y < 0 || y >= h || z < 0 || z >= d ? 0 : ids[x + w * (z + y * d)]
@@ -136,8 +143,9 @@ export function mesh({ width: w, height: h, length: d, palette, ids }: Schematic
           (types[id].solid || (types[id].full && types[id].group === b.group && (!types[id].leaves || b.leaves)))
         )
           continue
-        if (++total > 750000) throw Error('More than 750,000 visible faces. Try a smaller selection.')
+        if (++total > 750000) throw Error('Preview requires more than 750,000 visible faces; the geometry budget was exhausted.')
         const group = paint.group, tile = surfaces[ids[i]][part][face]
+        if (!buffers[group].length) buffers[group] = new Float32Array(batchSize)
         const out = buffers[group]
         // Negative spill selects the hotter lava tint without enlarging vertex buffers.
         const sample = i + normal[0] + normal[1] * w * d + normal[2] * w
@@ -181,7 +189,7 @@ export function mesh({ width: w, height: h, length: d, palette, ids }: Schematic
           let t = axis === 1 ? (face === 2 ? 1 - pz : pz) : py
           if ((b.axis === 'x' && axis !== 0) || (b.axis === 'z' && axis === 0))
             [s, t] = [1 - t, s]
-          out.push(
+          out.set([
             x + point[0] - w / 2,
             y + (point[1] ? point[1] * height : lip) - h / 2,
             z + point[2] - d / 2,
@@ -197,9 +205,10 @@ export function mesh({ width: w, height: h, length: d, palette, ids }: Schematic
             spill,
             !liquid ? Number(sway) : liquid.kind === 'lava' && liquid.level >= 8 ? -1 : 4096 + (liquid.level >= 8 ? -y - py :
               (dx || dz ? dx : 0.45) * (x + px) + (dz || dx ? dz : 0.7) * (z + pz)),
-          )
+          ], offsets[group])
+          offsets[group] += stride
         }
-        if (out.length >= stride * 4 * 16384) flush(group)
+        if (offsets[group] === batchSize) flush(group)
       }
   }
   buffers.forEach((_, group) => flush(group))

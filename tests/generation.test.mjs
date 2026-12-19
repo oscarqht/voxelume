@@ -23,7 +23,7 @@ test('reject malformed, oversized, invalid states and out-of-bounds edits', asyn
     null,
     {},
     { size: [0, 1, 1], ops: base.ops },
-    { ...base, size: [192, 192, 192] },
+    { ...base, size: [512, 512, 512] },
     { ...base, size: [3, 3, 3] },
     ...['lava[level=16]', 'air', 'oak_stairs[facing=up]'].map((b) => ({
       size,

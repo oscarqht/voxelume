@@ -1,0 +1,50 @@
+{
+  mode: 'small',
+  size: [ 16, 12, 16 ],
+  sections: 1,
+  requests: 1,
+  ops: 3,
+  blocks: 3072,
+  faces: 1280,
+  schematicBytes: 208,
+  compileMs: 9,
+  twoEditsAndDecodeMs: 6,
+  meshMs: 7,
+  totalMs: 22,
+  startMiB: 86,
+  peakRSSMiB: 96
+}
+{
+  mode: 'sparse',
+  size: [ 2048, 64, 64 ],
+  sections: 16,
+  requests: 17,
+  ops: 2050,
+  blocks: 12288,
+  faces: 20492,
+  schematicBytes: 8402,
+  compileMs: 72,
+  twoEditsAndDecodeMs: 251,
+  meshMs: 214,
+  totalMs: 537,
+  startMiB: 86,
+  peakRSSMiB: 236
+}
+{
+  mode: 'dense',
+  size: [ 1024, 64, 64 ],
+  sections: 16,
+  requests: 17,
+  ops: 18,
+  blocks: 4194304,
+  faces: 270336,
+  schematicBytes: 4296,
+  compileMs: 323,
+  twoEditsAndDecodeMs: 654,
+  meshMs: 531,
+  totalMs: 1509,
+  startMiB: 87,
+  peakRSSMiB: 203
+}
+Simulated 1 GiB memory hint vs default: { batch: 65536, bytes: 67108864, cells: 4000000 } { batch: 262144, bytes: 268435456, cells: 4000000 }
+2048 x 64 x 64 refused before allocation at 1 GiB hint

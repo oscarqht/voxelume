@@ -1,0 +1,9 @@
+[32m[1m✓[22m[39m Running next.config.mjs took 9ms
+planning Planning sections
+progress Section 2 of 3 · page 1
+recovery Section 2 of 3 · page 1
+retry Retrying Section 2 of 3 · page 1
+resumed Section 3 of 3 · page 1
+complete Saving to shared library…
+Simulated provider; cancellation, no partial save, retry, 3/3 sections, reload and decoded export OK [ 0, 1, 2, 2, 2, 3 ] [ 1024, 96, 32 ] 83 ops 421376 blocks
+Reopened model: saved 84th operation, verified new diamond marker and 421377 occupied cells

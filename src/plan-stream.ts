@@ -1,7 +1,10 @@
+import { viewerCells } from './capacity.ts'
 export const providerTimeout = 30 * 60_000
 export const providerIdleTimeout = 10 * 60_000
 
 export interface Activity {
+  stage?: string
+  detail?: string
   characters: number
   dimensions?: string
   operations?: number
@@ -25,7 +28,7 @@ export class PlanStreamError extends Error {}
 
 export function checkFinish(reason: unknown) {
   if (reason == null || reason === 'stop') return
-  if (reason === 'length') throw new PlanStreamError('Provider output limit reached. Request a smaller build.')
+  if (reason === 'length') throw new PlanStreamError('Provider output limit reached.')
   if (reason === 'content_filter') throw new PlanStreamError('Provider filtered the build. Revise the request.')
   throw new PlanStreamError('Provider stopped without a plan. Check model compatibility.')
 }
@@ -36,7 +39,7 @@ export async function* lines(source: AsyncIterable<Uint8Array>, limit: number) {
   const decoder = new TextDecoder()
   for await (const chunk of source) {
     bytes += chunk.byteLength
-    if (bytes > limit) throw new PlanStreamError('Response too large. Try a smaller build.')
+    if (bytes > limit) throw new PlanStreamError('Response too large.')
     const parts = (pending + decoder.decode(chunk, { stream: true })).split('\n')
     pending = parts.pop()!
     yield* parts
@@ -49,7 +52,7 @@ export async function* lines(source: AsyncIterable<Uint8Array>, limit: number) {
 // closing quote or coordinate. The worker checks the accumulated plan with compile.
 export function draftReader(emit: (size: number[], ops: unknown[][]) => void) {
   let depth = 0, quoted = false, escaped = false, stopped = false
-  let key = '', token = '', item = '', readingOps = false, count = 0
+  let key = '', token = '', item = '', readingOps = false
   let size: number[] | undefined
   let pending: unknown[][] = []
   return (text: string) => {
@@ -84,12 +87,12 @@ export function draftReader(emit: (size: number[], ops: unknown[][]) => void) {
             item = ''
             if (!Array.isArray(value)) throw Error()
             if (readingOps) {
-              if (++count > 1200 || value.length !== 8 || !['fill', 'shell'].includes(value[0]) ||
+              if (value.length !== 8 || !['fill', 'shell'].includes(value[0]) ||
                 typeof value[1] !== 'string' || value[1].length > 160 || !value.slice(2).every(Number.isInteger)) throw Error()
               pending.push(value)
             } else {
-              if (size || value.length !== 3 || !value.every(n => Number.isInteger(n) && n >= 1 && n <= 192) ||
-                value[0] * value[1] * value[2] > 2_000_000) throw Error()
+              if (size || value.length !== 3 || !value.every(n => Number.isInteger(n) && n >= 1 && n <= 65535) ||
+                value[0] * value[1] * value[2] > viewerCells) throw Error()
               size = value
             }
           }
@@ -130,7 +133,7 @@ export async function readPlan(source: AsyncIterable<Uint8Array>, update: (info:
       throw new PlanStreamError('Invalid provider content. Check Chat Completions compatibility.')
     if (text) {
       bytes += encoder.encode(text).byteLength
-      if (bytes > 4 * 1024 * 1024) throw new PlanStreamError('Plan too large. Try a smaller build.')
+      if (bytes > 4 * 1024 * 1024) throw new PlanStreamError('Plan too large.')
       content += text
       scan?.(text)
       if (performance.now() - last >= 250) {

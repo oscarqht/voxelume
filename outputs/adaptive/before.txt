@@ -1,0 +1,5 @@
+[ 193, 1, 1 ] 1 Plan too large. Request a smaller build or start a new conversation.
+[ 129, 128, 128 ] 1 Plan too large. Request a smaller build or start a new conversation.
+[ 1, 1, 1 ] 1201 Plan too large. Request a smaller build or start a new conversation.
+[ 125, 125, 125 ] 9 Plan too large. Request a smaller build or start a new conversation.
+Provider output limit reached. Request a smaller build.

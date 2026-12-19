@@ -65,8 +65,8 @@ export function resolvePlacement(ids: Uint16Array, palette: Map<string, number>,
     }
     ids[i] = palette.get(key)!
   }
-  const done = new Uint8Array(ids.length)
-  for (let i = 0; i < ids.length; i++) {
+  const done = new Uint8Array(cells.some(a => /_(door|bed)$/.test(a.name)) ? ids.length : 0)
+  for (let i = 0; i < done.length; i++) {
     const a = get(i), bed = a.name.endsWith('_bed')
     if (done[i] || (!bed && !a.name.endsWith('_door'))) continue
     const key = bed ? 'part' : 'half', first = bed ? 'foot' : 'lower', second = bed ? 'head' : 'upper'
@@ -84,7 +84,7 @@ export function resolvePlacement(ids: Uint16Array, palette: Map<string, number>,
     put(j, a, { ...fields, [key]: reverse ? first : second })
     done[i] = done[j] = 1
   }
-  for (let i = 0; i < ids.length; i++) {
+  if (cells.some(a => a.stair)) for (let i = 0; i < ids.length; i++) {
     const a = get(i)
     if (a.stair && !a.p.shape) {
       const shape = corner(a, dir => get(side(i, dir)))
@@ -93,6 +93,7 @@ export function resolvePlacement(ids: Uint16Array, palette: Map<string, number>,
   }
   // Top down so a lower wall sees the resolved arms of the one above.
   for (let i = ids.length - 1; i >= 0; i--) {
+    if (!ids[i]) continue
     const a = get(i), p = a.p
     const at = (dir: number) => get(side(i, dir))
     if (a.name.endsWith('rail')) {

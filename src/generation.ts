@@ -1,3 +1,5 @@
+import { stages, context, type Checkpoint } from './sections.ts'
+import { capacity } from './capacity.ts'
 import { placements, entityTag, species, type Creature } from './creatures.ts'
 import { resolvePlacement, encodeBlocks } from './buildings.ts'
 import { pairChests } from './chests.ts'
@@ -46,7 +48,7 @@ Default to a full 3D form with a recognizable silhouette, colors and details fro
 
 Return ONLY a JSON object with summary (short description), size ([width,height,depth]) and ops (array of ordered operations, nonempty for a new build). Y is up; front faces +Z.
 Each operation is [kind,block,x1,y1,z1,x2,y2,z2] with inclusive integer coordinates from min to max inside the zero-based size. Use "fill" for a solid cuboid or single block, "shell" for its six outer faces. Later operations overwrite earlier ones. Use air to carve. Leave at least one non-air block.
-Limits: 1–192 blocks per axis, width × height × depth at most 2,000,000 cells, 1,200 operations total. For refinements send ONLY new operations to overlay the previous plan. Preserve unaffected parts and keep size unchanged or expand it.
+Use compact cuboids. Sponge axes 1–65535; preview supports 16,777,216 positions including air. Never silently shrink a request. For refinements send ONLY new operations to overlay the previous plan. Preserve unaffected parts and keep size unchanged or expand it.
 Use real water and lava sources, not glass, wool or magma substitutes. For rivers, waterfalls, lava falls, fountains and natural pools use water or lava, leave the flow path clear and include terrain and room for flow. For decorative suspended fluids ONLY, use floating_water or floating_lava per operation (exported as real sources with invisible side and bottom barriers). Reserve one cell of clearance below and around them. Use explicit air cuts for intentional outlets. Mix these independently within a build.
 For furnished interiors use real crafting_table, chest, barrel, furnace, blast_furnace and smoker blocks where appropriate. Face fronts into the room (e.g. furnace[facing=south], toward +Z). Leave clearance above chests. Two adjacent same-facing chests side by side pair automatically; use type=single to keep separate. For stocked containers add an optional top-level inventories array, e.g. [{"pos":[1,1,2],"name":"Supplies","items":[{"slot":0,"id":"bread","count":6,"name":"Rations"}]}]. Use real Java item IDs and legal stack sizes. Names optional. Slots 0–26 per chest half or barrel, 0–2 for furnaces and smokers (input, fuel, output). Only include changed inventories on edits; items:[] empties one.
 Trapped chests pair only with trapped chests. Shulker boxes hold slots 0–26, never other shulkers. Ender chests are personal; never stock them.
@@ -68,9 +70,9 @@ export interface Plan {
 
 export async function compile(raw: unknown, previous?: Plan,
   replace?: (block: string, choices: readonly string[]) => Promise<string>,
-  requirePiston = false,
+  requirePiston = false, signal?: AbortSignal,
 ) {
-  return assemblePlan(raw, previous, replace, requirePiston, false)
+  return assemblePlan(raw, previous, replace, requirePiston, false, signal)
 }
 
 // Only recovery can produce an unfinished file. Never use this path for library saves.
@@ -80,12 +82,13 @@ export function recoverDraft(raw: Plan, previous?: Plan) {
 
 async function assemblePlan(raw: unknown, previous: Plan | undefined,
   replace: ((block: string, choices: readonly string[]) => Promise<string>) | undefined,
-  requirePiston: boolean, draft: boolean,
+  requirePiston: boolean, draft: boolean, signal?: AbortSignal,
 ) {
+  signal?.throwIfAborted()
   const invalid = Error(
     'Invalid structure plan. Retry with a simpler design.',
   )
-  const large = Error('Plan too large. Request a smaller build or start a new conversation.')
+  const large = Error('Schematic palette or block entity storage exhausted.')
   if (!raw || typeof raw !== 'object') throw invalid
   const { size, ops, summary, creatures, entities, inventories: changes } = raw as Plan & { summary?: string }
   if (
@@ -98,14 +101,15 @@ async function assemblePlan(raw: unknown, previous: Plan | undefined,
     throw invalid
   const [w, h, d] = size
   const base = previous?.ops ?? []
-  const plan: Plan = { size, ops: [...base, ...(draft ? ops.slice(0, 1200 - base.length) : ops)] }
+  const { batch, bytes: allowance } = capacity(size, base.length + ops.length)
+  const plan: Plan = { size, ops: [...base, ...ops] }
   const requirements = (raw as Plan).requirements ?? previous?.requirements
   if (typeof requirements === 'string') plan.requirements = requirements.slice(-4000)
-  if (Math.max(...size) > 192 || w * h * d > 2_000_000 || plan.ops.length > 1200) throw large
   const data = new Uint16Array(w * h * d)
   const palette = new Map([['air', 0]])
-  const intent = new Uint8Array(data.length) // 1: suspended, 2: explicit opening
-  let budget = 16_000_000
+  const intent = new Uint8Array(plan.ops.some(op => op?.[1] === "floating_water" || op?.[1] === "floating_lava") ? data.length : 0) // 1: suspended, 2: explicit opening
+  let remaining = batch
+  let budget = allowance // bound repeated overwrites as well as final volume
   const replacements = new Map<string, string>()
   const retained: Plan['ops'] = []
   let prior: Uint16Array | undefined
@@ -148,23 +152,33 @@ async function assemblePlan(raw: unknown, previous: Plan | undefined,
     }
     // Keep the exported palette and future refinement context identical.
     if (!floating && block !== state) plan.ops[index] = [kind, state, x, y, z, X, Y, Z]
-    const volume = (X - x + 1) * (Y - y + 1) * (Z - z + 1)
+    const volume = (X - x + 1) * (Y - y + 1) * (Z - z + 1) - (kind === 'shell'
+      ? Math.max(0,X-x-1)*Math.max(0,Y-y-1)*Math.max(0,Z-z-1) : 0)
     if (optional && ((!palette.has(state) && palette.size >= 65535) || volume > budget)) continue
     if (draft) retained.push(plan.ops[index])
     if (!palette.has(state)) palette.set(state, palette.size)
     const id = palette.get(state)!
-    // Palette stays within Sponge's single-byte VarInt range.
     budget -= volume
-    if (budget < 0 || id >= 65535) throw large
-    for (let j = y; j <= Y; j++)
-      for (let k = z; k <= Z; k++)
-        for (let i = x; i <= X; i++) {
-          if (kind === 'fill' || j === y || j === Y || k === z || k === Z || i === x || i === X) {
-            const cell = i + w * (k + d * j)
-            data[cell] = id
-            intent[cell] = floating ? 1 : id === 0 ? 2 : 0
-          }
+    if (budget < 0) throw Error('Repeated overlays exceed the safe processing budget.')
+    if (id >= 65535) throw large
+    for (let j = y; j <= Y; j++) {
+      for (let k = z; k <= Z; k++) {
+        if (signal && (remaining -= X-x+1) <= 0) {
+          await new Promise(resolve => setTimeout(resolve, 0))
+          signal.throwIfAborted()
+          remaining = batch
         }
+        const start = x + w * (k + d * j), end = start + X - x
+        const mark = floating ? 1 : id === 0 ? 2 : 0
+        if (kind === 'shell' && j !== y && j !== Y && k !== z && k !== Z) {
+          data[start] = data[end] = id
+          if (intent.length) intent[start] = intent[end] = mark
+        } else {
+          data.fill(id, start, end + 1)
+          if (intent.length) intent.fill(mark, start, end + 1)
+        }
+      }
+    }
   }
   if (!data.some(Boolean)) throw invalid
   // Recompute after overlays, never persist derived barriers in the editable plan.
@@ -234,30 +248,31 @@ async function assemblePlan(raw: unknown, previous: Plan | undefined,
   }
   const residents = creatures === undefined ? previous?.creatures : creatures
   if (residents !== undefined) plan.creatures = placements(residents, {width:w,height:h,length:d,ids:data,palette:[...palette.keys()]})
-  const bytes = await write(
-    {
-      Schematic: {
-        ...(plan.creatures?.length ? { Entities: plan.creatures.map(c => entityTag(c)) } : {}),
-        Version: new Int32(3),
-        DataVersion: new Int32(3955),
-        Width: new Int16(w),
-        Height: new Int16(h),
-        Length: new Int16(d),
-        Offset: new Int32Array([-Math.floor(w / 2), 0, -d]),
-        Blocks: {
-          Palette: Object.fromEntries(
-            [...palette].map(([name, id]) => ['minecraft:' + name, new Int32(id)]),
-          ),
-          Data: encodeBlocks(data, palette.size),
-          BlockEntities: blockEntities,
-        },
+  const streaming = data.length > batch
+  const root = {
+    Schematic: {
+      ...(plan.creatures?.length ? { Entities: plan.creatures.map(c => entityTag(c)) } : {}),
+      Version: new Int32(3),
+      DataVersion: new Int32(3955),
+      Width: new Int16(w),
+      Height: new Int16(h),
+      Length: new Int16(d),
+      Offset: new Int32Array([-Math.floor(w / 2), 0, -d]),
+      Blocks: {
+        Palette: Object.fromEntries(
+          [...palette].map(([name, id]) => ['minecraft:' + name, new Int32(id)]),
+        ),
+        BlockEntities: blockEntities,
+        Data: streaming ? new Int8Array() : encodeBlocks(data, palette.size),
       },
     },
-    { rootName: '', compression: 'gzip' },
-  )
+  }
+  const bytes = streaming
+    ? await streamBlocks(await write(root, { rootName: '' }), data, palette.size, batch, signal)
+    : await write(root, { rootName: '', compression: 'gzip' })
   return {
     plan,
-    file: new File([new Uint8Array(bytes)], draft ? 'Voxelume-unfinished.schem' : 'Voxelume.schem', { type: 'application/octet-stream' }),
+    file: new File([bytes as BlobPart], draft ? 'Voxelume-unfinished.schem' : 'Voxelume.schem', { type: 'application/octet-stream' }),
     reply:
       typeof summary === 'string' && summary.trim()
         ? summary.slice(0, 300)
@@ -273,6 +288,7 @@ export async function generate(
   previous: Plan | undefined,
   update: (info: Activity) => void,
   draft?: (plan: Plan) => void,
+  checkpoint: Checkpoint = { pages: [] },
 ) {
   const user = (text: string, references: string[]) => ({
     role: 'user',
@@ -283,16 +299,26 @@ export async function generate(
         : { type: 'image_url', image_url: { url } }),
     ],
   })
-  const messages = [
-    { role: 'system', content: prompt + `
-Optional top-level creatures:[{"type":"cow","x":2.5,"y":1,"z":3.5,"yaw":0}] for standalone living subjects only. Allowed: ${species.join(', ')}. One entry per individual, max 256. Match counts, spacing and relationships to doors, paths, rooms and pens. Feet at block centers horizontally, y on floor top, clear headroom. Yaw degrees south +Z 0, west 90, north 180, east -90. For refinements omit creatures to preserve; when changing them return the complete updated list including unaffected individuals, [] clears; ops:[] allowed for creature-only edits. Sculptures use block ops; spawners use block entities, never standalone creatures unless separately requested.` },
-    ...turns.flatMap((t) => [user(t.text, t.references), { role: 'assistant', content: t.reply }]),
-    user(
-      (previous ? `Current plan: ${JSON.stringify(previous)}\nApply only this change: ` : '') +
-        (text || (previous ? 'Adapt to the new references.' : '')),
-      references,
-    ),
-  ]
+  const current = previous ? `Current plan: ${JSON.stringify(context(previous))}\nApply only this change: ` : ''
+  return stages(text, previous, checkpoint, signal, async (instruction, label) => {
+    if (label === 'Planning sections') update({characters:0,stage:label,detail:'Defining dimensions and shared design…'})
+    const messages = [
+      { role: 'system', content: prompt + `
+Optional top-level creatures:[{"type":"cow","x":2.5,"y":1,"z":3.5,"yaw":0}] for standalone living subjects only. Allowed: ${species.join(', ')}. One entry per individual, max 256. Match counts, spacing and relationships to doors, paths, rooms and pens. Feet at block centers horizontally, y on floor top, clear headroom. Yaw degrees south +Z 0, west 90, north 180, east -90. For refinements omit creatures to preserve; when changing them return the complete updated list including unaffected individuals, [] clears; ops:[] allowed for creature-only edits. Sculptures use block ops; spawners use block entities, never standalone creatures unless separately requested.
+${instruction}` },
+      ...turns.flatMap((t) => [user(t.text, t.references), { role: 'assistant', content: t.reply }]),
+      user(
+        current +
+          (text || (previous ? 'Adapt to the new references.' : '')),
+        references,
+      ),
+    ]
+    return requestPlan(messages, signal, info => update(label ? {...info,stage:label} : info), label ? undefined : draft)
+  }, update, block => !!blockState(block) || /^floating_(water|lava)$/.test(block), draft)
+}
+
+async function requestPlan(messages: unknown[], signal: AbortSignal, update:(info:Activity)=>void, draft?: (plan:Plan)=>void) {
+  signal.throwIfAborted()
   const response = await fetch('/api/generate', {
     method: 'POST',
     signal,
@@ -315,8 +341,8 @@ Optional top-level creatures:[{"type":"cow","x":2.5,"y":1,"z":3.5,"yaw":0}] for 
       if (event.error) throw Error(event.error)
       if (event.connected) update({ characters: 0 })
       if (event.progress) update(event.progress)
-      if (draft && Array.isArray(event.ops) && ops.length + event.ops.length <= 1200) {
-        ops.push(...event.ops)
+      if (draft && Array.isArray(event.ops)) {
+        for (const op of event.ops) ops.push(op)
         draft({ size: event.size, ops })
       }
       if (event.content) content = event.content
@@ -334,7 +360,32 @@ Optional top-level creatures:[{"type":"cow","x":2.5,"y":1,"z":3.5,"yaw":0}] for 
         .replace(/\s*```$/, ''),
     )
   } catch {
-    throw Error('Expected a JSON plan. Try a smaller build.')
+    throw Error('Incomplete JSON plan.')
   }
   return result
+}
+
+// Data is the last TAG_Byte_Array, followed by three TAG_End markers.
+async function streamBlocks(header: Uint8Array, ids: Uint16Array, count: number, batch: number, signal?: AbortSignal) {
+  const end = header.length - 3
+  if (new TextDecoder().decode(header.subarray(end-8,end-4)) !== 'Data') throw Error('Unexpected Sponge header layout.')
+  let length = ids.length
+  if (count > 128) for (const id of ids) length += Number(id >= 128) + Number(id >= 16384)
+  new DataView(header.buffer, header.byteOffset).setInt32(end-4, length)
+  let offset = 0
+  const stream = new ReadableStream<Uint8Array<ArrayBuffer>>({
+    start(controller) { controller.enqueue(header.slice(0,end)) },
+    pull(controller) {
+      signal?.throwIfAborted()
+      if (offset >= ids.length) {
+        controller.enqueue(header.slice(end))
+        controller.close()
+        return
+      }
+      const chunk = encodeBlocks(ids.subarray(offset, offset+batch), count)
+      controller.enqueue(new Uint8Array(chunk.buffer as ArrayBuffer, chunk.byteOffset, chunk.length))
+      offset += batch
+    },
+  })
+  return new Response(stream.pipeThrough(new CompressionStream('gzip'))).blob()
 }

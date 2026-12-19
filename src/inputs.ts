@@ -6,7 +6,16 @@ export function bindExploration(stage: HTMLCanvasElement, explore: ReturnType<ty
   const active = () => explore.mode !== 'orbit' && !explore.presenting
   const keys = new Set<string>()
   const toggleFlight = () => explore.setMode(explore.mode === 'walk' ? 'fly' : 'walk')
+  const doubleTapMs = 300
+  const movementKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD']
+  const taps = new Map<string, number>()
+  const boosted = new Set<string>()
   let lastSpace = -Infinity
+  function clearTaps() {
+    taps.clear()
+    boosted.clear()
+    lastSpace = -Infinity
+  }
   const stick = el('stick'),
     knob = stick.firstElementChild as HTMLElement
   let stickX = 0,
@@ -20,13 +29,14 @@ export function bindExploration(stage: HTMLCanvasElement, explore: ReturnType<ty
     input.right = stickX + down('KeyD') - down('KeyA')
     input.forward = stickY + down('KeyW') - down('KeyS')
     const shift = keys.has('ShiftLeft') || keys.has('ShiftRight')
+    input.boost = boosted.size > 0
     input.fast = explore.mode === 'walk' && shift
     input.lift =
       Math.max(down('Space'), down('KeyE'), down('up')) -
       Math.max(down('KeyQ'), down('down'), Number(explore.mode === 'fly' && shift))
   }
   function clear() {
-    lastSpace = -Infinity
+    clearTaps()
     keys.clear()
     input.jump = false
     stickX = stickY = 0
@@ -56,14 +66,21 @@ export function bindExploration(stage: HTMLCanvasElement, explore: ReturnType<ty
     if (e.code === 'KeyF' && !e.repeat) toggleFlight()
     if (e.code === 'KeyR' && !e.repeat) explore.reset()
     if (
-      !['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'Space', 'ShiftLeft', 'ShiftRight'].includes(
+      ![...movementKeys, 'KeyQ', 'KeyE', 'Space', 'ShiftLeft', 'ShiftRight'].includes(
         e.code,
       )
     )
       return
     e.preventDefault()
-    if (e.code === 'Space' && !e.repeat && !keys.has('Space')) {
-      if (e.timeStamp - lastSpace <= 300) toggleFlight()
+    if (e.repeat || keys.has(e.code)) return
+    if (movementKeys.includes(e.code)) {
+      if (e.timeStamp - (taps.get(e.code) ?? -Infinity) <= doubleTapMs) {
+        boosted.add(e.code)
+        taps.delete(e.code)
+      } else taps.set(e.code, e.timeStamp)
+    }
+    if (e.code === 'Space') {
+      if (e.timeStamp - lastSpace <= doubleTapMs) toggleFlight()
       else {
         lastSpace = e.timeStamp
         input.jump = explore.mode === 'walk'
@@ -73,6 +90,7 @@ export function bindExploration(stage: HTMLCanvasElement, explore: ReturnType<ty
     sync()
   })
   document.addEventListener('keyup', (e) => {
+    boosted.delete(e.code)
     keys.delete(e.code)
     sync()
   })
@@ -171,7 +189,7 @@ export function bindExploration(stage: HTMLCanvasElement, explore: ReturnType<ty
       fly = mode === 'fly'
     if (!active() || !document.body.classList.contains('exploring')) clear()
     else {
-      lastSpace = -Infinity
+      clearTaps()
       input.jump = false
       sync()
     }

@@ -1,3 +1,4 @@
+import { circuitPanel } from './circuit-panel.ts'
 import { bindInventories } from './inventory-view.ts'
 import { refraction } from './refraction.ts'
 import { atmosphere, solar } from './atmosphere.ts'
@@ -266,6 +267,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     canvas.dispatchEvent(new Event('modechange'))
   })
   scene.add(explore.rig)
+  let clearCircuit: (() => void) | undefined
   let gridWorld: World | undefined, draftWorld: World | undefined
   function renderScene() {
     sky.frame(pass.camera, saved ? draftWorld : simulation?.world ?? gridWorld, materials[2], false)
@@ -593,6 +595,9 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     leafTime = 0
     foliage.visible = true
     if (leaves) foliage.add(leaves.mesh)
+    clearCircuit?.()
+    clearCircuit = circuitPanel(live, next => { replaceMeshes(mesh(next)); invalidate() },
+      () => !!saved, () => explore.mode === 'orbit' ? undefined : explore.pos)
     explore.load(live, center, size)
     return preservedView
   }

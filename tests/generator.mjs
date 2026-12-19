@@ -148,17 +148,16 @@ try {
   await page.waitForSelector('#save:enabled')
   await page.click('#ai-toggle')
   assert.equal(await page.evaluate(() => localStorage.getItem('voxelume.provider')), null)
-  for (const request of ['Piston door with a lever', 'Add a redstone lamp']) {
-    await page.fill('#prompt', request)
-    await page.click('#send')
-    assert.match(await page.innerText('#feedback'), /temporarily unavailable/)
-    assert.equal(await page.locator('#interview fieldset, #circuit').count(), 0)
-    assert.equal(posts.length, 0)
-  }
+  await page.fill('#prompt', 'Piston door with a lever')
+  await page.click('#send')
+  await page.waitForSelector('#circuit button')
+  await page.click('#circuit button')
+  await page.waitForFunction(() => /[1-9]\/\d+ active/.test(document.querySelector('#circuit').innerText))
+  await page.click('#restart')
   await page.fill('#prompt', '   ')
   await page.click('#send')
   assert.match(await page.innerText('#feedback'), /Describe a structure/)
-  assert.equal(posts.length, 0)
+  assert.equal(posts.filter(post => post.url().endsWith('/api/generate')).length, 0)
   await page.fill('#prompt', '')
   const mp4 = { name: 'studio.mp4', mimeType: 'video/mp4', buffer: await readFile('outputs/studio.mp4') }
   const choose = async (files) => {

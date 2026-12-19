@@ -11,6 +11,7 @@ export interface Schematic {
   defaultOffset: boolean
   palette: string[]
   ids: Uint16Array
+  inscriptions?: Map<number,string>
   inventories?: Map<number, Inventory>
 }
 

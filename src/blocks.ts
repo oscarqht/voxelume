@@ -1,3 +1,4 @@
+import { fixture } from './fixtures.ts'
 import { chest } from './chests.ts'
 const dyes: Record<string, string> = {
   white: 'fffcf3',
@@ -75,6 +76,12 @@ export function faceTexture(state: string, face: number) {
   const name = state.split('[')[0]
   if (/redstone_lamp|copper_bulb/.test(name)) return state.includes('lit=true') ? 'glowstone' : 'brown_terracotta'
   if (name === 'redstone_wire') return state.includes('power=0') ? 'nether_bricks' : 'red_concrete'
+  if (/^(dispenser|dropper|observer|crafter|loom|smithing_table|cartography_table|fletching_table)$/.test(name)) {
+    const front = state.match(/(?:facing|orientation)=([a-z]+)/)?.[1] ?? 'north'
+    if (front === ['east','west','up','down','south','north'][face]) return name + '_front'
+    return name + (face === 2 ? '_top' : '_side')
+  }
+  if (name.endsWith('_sign')) return name.replace(/_(wall_)?(hanging_)?sign$/, '_planks')
   if (name === 'barrel') {
     const facing = state.match(/facing=(\w+)/)?.[1] ?? 'north'
     const front = ['east','west','up','down','south','north'].indexOf(facing)
@@ -100,6 +107,13 @@ export function faceTexture(state: string, face: number) {
       return pumpkin ? name : name + (state.includes('lit=true') ? '_front_on' : '_front')
     return base + '_side'
   }
+  if (name.endsWith('_bed')) return name.replace(/_bed$/, '_wool')
+  if (name.endsWith('wall_torch')) return name.replace('wall_', '')
+  if (name.endsWith('shulker_box')) {
+    const front = state.match(/facing=(\w+)/)?.[1] ?? 'up'
+    const axis = ['east','west','up','down','south','north'].indexOf(front) >> 1
+    return axis === (face >> 1) ? name : name + (axis === 1 ? '_side' : '_vertical')
+  }
   if (name.endsWith('_door')) return name + (state.includes('half=upper') ? '_top' : '_bottom')
   if (name === 'water' || name === 'lava') return name + '_still'
   if (name.endsWith('_wood')) return name.replace(/_wood$/, '_log')
@@ -108,6 +122,12 @@ export function faceTexture(state: string, face: number) {
 }
 
 export function pigment(name: string) {
+  if (/anvil|smithing_table|hopper/.test(name)) return '48464b'
+  if (/loom|cartography_table|fletching_table|crafter|jukebox|note_block/.test(name)) return 'ad7950'
+  if (/sculk|vault/.test(name)) return '12474c'
+  if (name === 'ender_chest') return '174445'
+  if (name.startsWith('shulker_box')) return '946794'
+  if (/^soul_(torch|lantern)/.test(name)) return '60fafa'
   if (name === 'plant_stalk') return '629339'
   if (name.startsWith('blast_furnace_')) return '575960'
   if (name.startsWith('smoker_')) return '74533e'
@@ -149,9 +169,18 @@ export function block(state: string) {
   const plate = (height: number) => add(0, top ? 1 - height : 0, 0, 1, top ? 1 : height, 1)
   const thin = (size: number, y: number, Y: number) =>
     add(0.5 - size, y, 0.5 - size, 0.5 + size, Y, 0.5 + size)
-  const across = (a: number, b: number) =>
-    f === 'west' || f === 'east' ? add(a, 0, 0, b, 1, 1) : add(0, 0, a, 1, 1, b)
-  if (name === 'chest') {
+  // Model in sixteenths facing north, then turn around the cell center.
+  const directions = ['north', 'east', 'south', 'west']
+  const turn = directions.indexOf(f ?? 'north')
+  function box(x: number, y: number, z: number, X: number, Y: number, Z: number, paint = p, rotation = turn) {
+    for (let n = 0; n < rotation; n++) [x,z,X,Z] = [16-Z,x,16-z,X]
+    add(x/16, y/16, z/16, X/16, Y/16, Z/16, paint)
+  }
+  const open = state.includes('open=true')
+  const wood = { name: 'oak_planks', group: 0 }
+  if (fixture(name,state,box)) {
+    // All parts supplied by the specialized model.
+  } else if (/^(chest|trapped_chest|ender_chest)$/.test(name)) {
     const side = chest(state)
     const paired = side.type === 'left' || side.type === 'right'
     const dx = paired ? side.dx : 0, dz = paired ? side.dz : 0
@@ -159,7 +188,7 @@ export function block(state: string) {
       dx > 0 ? 1 : 15/16, 14/16, dz > 0 ? 1 : 15/16)
     const start = paired ? (dx + dz > 0 ? 15/16 : 0) : 7/16
     const end = start + (paired ? 1/16 : 2/16)
-    const latch = { name: 'iron_block', group: 0 }
+    const latch = { name: name === 'ender_chest' ? 'gold_block' : name === 'trapped_chest' ? 'red_concrete' : 'iron_block', group: 0 }
     if (f === 'east' || f === 'west') {
       const x = f === 'east' ? 15/16 : 0
       add(x, 7/16, start, x + 1/16, 11/16, end, latch)
@@ -170,41 +199,75 @@ export function block(state: string) {
   } else if (name.endsWith('_slab') && !state.includes('type=double')) plate(0.5)
   else if (name.endsWith('_stairs')) {
     plate(0.5)
-    add(
-      f === 'east' ? 0.5 : 0,
-      top ? 0 : 0.5,
-      f === 'south' ? 0.5 : 0,
-      f === 'west' ? 0.5 : 1,
-      top ? 0.5 : 1,
-      f === 'north' ? 0.5 : 1,
-    )
-  } else if (/carpet|lily_pad|pressure_plate|rail|redstone_wire/.test(name)) plate(0.063)
-  else if (name === 'snow') plate(Number(state.match(/layers=(\d)/)?.[1] ?? 1) / 8)
-  else if (name.endsWith('trapdoor') && !state.includes('open=true')) plate(0.18)
-  else if (/door|ladder|vine/.test(name))
-    across(f === 'east' || f === 'south' ? 0 : 0.83, f === 'east' || f === 'south' ? 0.17 : 1)
-  else if (/_pane|iron_bars/.test(name)) {
-    const ns = /north=true|south=true/.test(state),
-      ew = /east=true|west=true/.test(state)
-    if (ns) add(0.45, 0, 0, 0.55, 1, 1)
-    if (ew || !ns) add(0, 0, 0.45, 1, 1, 0.55)
-  } else if (/_fence|_wall$/.test(name)) {
-    const a = name.endsWith('wall') ? 0.27 : 0.14
-    thin(a, 0, 1)
-    for (const y of [0.28, 0.7]) {
-      if (!state.includes('west=false')) add(0, y, 0.42, 0.5 - a, y + 0.15, 0.58)
-      if (!state.includes('east=false')) add(0.5 + a, y, 0.42, 1, y + 0.15, 0.58)
-      if (state.includes('north=true')) add(0.42, y, 0, 0.58, y + 0.15, 0.5 - a)
-      if (state.includes('south=true')) add(0.42, y, 0.5 + a, 0.58, y + 0.15, 1)
+    const y = top ? 0 : 8, x = state.includes('_right') ? 8 : 0
+    if (state.includes('shape=outer')) box(x,y,0,x+8,y+8,8)
+    else {
+      box(0,y,0,16,y+8,8)
+      if (state.includes('shape=inner')) box(x,y,8,x+8,y+8,16)
     }
+  } else if (name.endsWith('_bed')) {
+    const head = state.includes('part=head'), z = head ? 0 : 13
+    for (const x of [0,13]) box(x,0,z,x+3,3,z+3,wood)
+    box(0,3,0,16,4,16,wood)
+    box(0,4,0,16,9,16)
+    if (head) box(1,9,1,15,10,6,{ name: 'white_wool', group: 0 })
+  } else if (/carpet|lily_pad|pressure_plate|redstone_wire/.test(name)) plate(0.063)
+  else if (name === 'snow') plate(Number(state.match(/layers=(\d)/)?.[1] ?? 1) / 8)
+  else if (name.endsWith('trapdoor') && !open) plate(3/16)
+  else if (/door|vine/.test(name)) {
+    if (name.endsWith('_door') && open) {
+      const x = state.includes('hinge=right') ? 13 : 0
+      box(x,0,0,x+3,16,16)
+    } else box(0,0,13,16,16,16)
+  } else if (name === 'ladder') {
+    for (const x of [2,12]) box(x,0,14,x+2,16,16,wood)
+    for (const y of [1,5,9,13]) box(1,y,13,15,y+2,14,wood)
+  } else if (name.endsWith('_fence_gate')) {
+    const y = state.includes('in_wall=true') ? 2 : 5
+    for (const x of [0,14]) {
+      box(x,y,7,x+2,y+11,9)
+      if (open) {
+        for (const h of [y+1,y+7]) box(x,h,1,x+2,h+3,7)
+        box(x,y+4,1,x+2,y+7,3)
+      }
+    }
+    if (!open) {
+      for (const h of [y+1,y+7]) box(2,h,7,14,h+3,9)
+      box(6,y+4,7,10,y+7,9)
+    }
+  } else if (/(_pane|iron_bars|_fence|_wall)$/.test(name)) {
+    const wall = name.endsWith('_wall'), fence = name.endsWith('_fence')
+    const post = wall ? (state.includes('up=false') ? 0 : 4) : fence ? 2 : 1
+    if (post) thin(post/16, 0, 1)
+    directions.forEach((dir, n) => {
+      if (wall) {
+        const height = state.includes(dir + '=tall') ? 16 : state.includes(dir + '=low') ? 14 : 0
+        if (height) box(5,0,0,11,height,post ? 4 : 5,p,n)
+        // Without a post each center quadrant belongs to the taller adjoining arm.
+        if (!post) {
+          const next = directions[(n+1)%4]
+          const adjacent = state.includes(next + '=tall') ? 16 : state.includes(next + '=low') ? 14 : 0
+          if (height || adjacent) box(8,0,5,11,Math.max(height,adjacent),8,p,n)
+        }
+      } else if (state.includes(dir + '=true')) {
+        if (fence) for (const y of [6,12]) box(7,y,0,9,y+3,6,p,n)
+        else box(7,0,0,9,16,7,p,n)
+      }
+    })
   } else if (/^(soul_)?lantern$/.test(name)) {
-    add(0.19, 0, 0.19, 0.81, 0.12, 0.81, iron)
-    thin(0.25, 0.12, 0.75)
-    add(0.19, 0.75, 0.19, 0.81, 0.86, 0.81, iron)
-    add(0.42, 0.86, 0.42, 0.58, 1, 0.58, iron)
+    const y = state.includes('hanging=true') ? 1 : 0
+    box(5,y,5,11,y+1,11,iron)
+    box(5,y+1,5,11,y+6,11)
+    box(5,y+6,5,11,y+7,11,iron)
+    box(6,y+7,6,10,y+9,10,iron)
+    box(7,y+9,7,9,y ? 16 : 11,9,iron)
+  } else if (name.includes('wall_torch')) {
+    box(7,3,14,9,7,16,wood)
+    box(7,6,12,9,10,14,wood)
+    box(6.5,10,11,9.5,13,14)
   } else if (name.includes('torch')) {
-    add(0.44, 0, 0.44, 0.56, 0.5, 0.56, iron)
-    thin(0.085, 0.5, 0.69)
+    box(7,0,7,9,8,9,wood)
+    box(6.5,8,6.5,9.5,11,9.5)
   } else if (name === 'lever') {
     plate(0.12)
     thin(0.09, 0.12, state.includes('powered=true') ? 0.36 : 0.72)

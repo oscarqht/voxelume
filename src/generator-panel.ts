@@ -1,7 +1,8 @@
+import { preset } from './interview.ts'
 import { bindSave } from './save-schematic.ts'
 import { providerIdleTimeout, providerTimeout, type Activity } from './plan-stream.ts'
 import { bindLibrary, key, store } from './library.ts'
-import { generate, mechanismNotice, compile, recoverDraft, type Plan, type Turn } from './generation.ts'
+import { generate, compile, recoverDraft, type Plan, type Turn } from './generation.ts'
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 
@@ -272,14 +273,6 @@ export function bindGenerator(
   async function run(resume?: typeof savedDraft) {
     const base = resume?.plan ?? plan
     const text = prompt.value.trim() || resume?.request || ''
-    const request = text.replace(/\b(?:no|without|remove) (?:any )?(?:redstone|pistons?)(?: or pistons?)?\b/gi, '')
-    if (
-      /\b(?:redstone|pistons?|retractable floors?|pressure plates?)\b|红石|活塞/i.test(request) ||
-      (/\b(?:buttons?|levers?)\b/i.test(request) && /\b(?:doors?|lamps?|floors?|lights?|entrances?)\b/i.test(request))
-    ) {
-      feedback.textContent = mechanismNotice
-      return
-    }
     if (!references.length && !text) {
       feedback.textContent = plan
         ? 'Describe a change or attach a reference.'
@@ -337,7 +330,7 @@ export function bindGenerator(
       const request = resume
         ? `Continue this unfinished plan. Preserve existing work; supply only corrective and missing operations. Last error: ${resume.error}\n${text}`
         : text
-      const response = await generate(turns, request, references, signal, base, update, partial => {
+      const response = (!base && !references.length ? preset(request) : undefined) ?? await generate(turns, request, references, signal, base, update, partial => {
         streamed = partial
         live.update(partial)
       })

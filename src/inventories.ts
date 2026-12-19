@@ -1,12 +1,17 @@
+import { stackSizes } from './java-registry.ts'
+import { writtenBook, type Book } from './books.ts'
 import { Int8, Int32 } from 'nbtify'
 import type { Schematic } from './schematic.ts'
 import { chest, neighbor } from './chests.ts'
 
-export type Stack = { slot: number; id: string; count: number; name?: string }
+export type Stack = { slot: number; book?: Book; id: string; count: number; name?: string }
 export type Inventory = { pos: number[]; name?: string; items: Stack[] }
 export function capacity(state: string) {
   const name = state.split('[')[0]
-  if (name === 'chest' || name === 'barrel') return 27
+  if (/^(chest|trapped_chest|barrel)$/.test(name) || name.endsWith('shulker_box')) return 27
+  if (/^(hopper|brewing_stand)$/.test(name)) return 5
+  if (/^(dispenser|dropper|crafter)$/.test(name)) return 9
+  if (name === 'chiseled_bookshelf') return 6
   return /^(furnace|blast_furnace|smoker)$/.test(name) ? 3 : 0
 }
 
@@ -20,6 +25,7 @@ export function inventories(entries: Inventory[], [w,h,d]: number[], state: (i: 
   previous: Inventory[] = [], oldState?: (i: number) => string) {
   const result = new Map<number, Inventory>()
   const invalid = Error('Invalid container position, name, item or slot.')
+  let bookBudget = 2_000_000
   const validName = (s?: string) => s === undefined || (typeof s === 'string' && s.length <= 128)
   for (const list of [previous, entries]) {
     if (!Array.isArray(list) || list.length > 1200) throw invalid
@@ -35,8 +41,22 @@ export function inventories(entries: Inventory[], [w,h,d]: number[], state: (i: 
         if (!item || !Number.isInteger(item.slot) || item.slot < 0 || item.slot >= slots || used.has(item.slot) ||
           !Number.isInteger(item.count) || item.count < 1 || item.count > 64 || !validName(item.name) ||
           typeof item.id !== 'string' || !/^(minecraft:)?[a-z0-9_]{1,96}$/.test(item.id)) throw invalid
+        if (state(i).endsWith('shulker_box') && item.id.endsWith('shulker_box')) throw invalid
+        const id = item.id.replace(/^minecraft:/, '')
+        if (item.count > (stackSizes.get(id) ?? 0) || id === 'air') throw invalid
+        if (id === 'written_book' && !item.book || id !== 'written_book' && item.book !== undefined) throw invalid
+        if (item.book) {
+          writtenBook(item.book)
+          bookBudget -= JSON.stringify(item.book).length
+          if (bookBudget < 0) throw invalid
+        }
+        if (state(i) === 'brewing_stand') {
+          if (item.slot < 3 && (item.count !== 1 || !/^(glass_bottle|potion|splash_potion|lingering_potion)$/.test(id))) throw invalid
+          if (item.slot === 4 && id !== 'blaze_powder') throw invalid
+        }
+        if (state(i) === 'chiseled_bookshelf' && (!/^(book|enchanted_book|written_book|writable_book|knowledge_book)$/.test(id) || item.count !== 1)) throw invalid
         used.add(item.slot)
-        return { slot: item.slot, id: 'minecraft:' + item.id.replace(/^minecraft:/, ''), count: item.count, name: item.name }
+        return { slot: item.slot, id: 'minecraft:' + id, ...(item.book && {book:item.book}), count: item.count, name: item.name }
       })
       result.set(i, { pos: entry.pos, name: entry.name, items })
     }
@@ -51,7 +71,9 @@ export function entityData(inv?: Inventory) {
     ...(inv?.name && { CustomName: text(inv.name) }),
     Items: (inv?.items ?? []).map(item => ({
       Slot: new Int8(item.slot), id: item.id, count: new Int32(item.count),
-      ...(item.name && { components: { 'minecraft:custom_name': text(item.name) } }),
+      ...((item.name || item.book) && { components: {
+        ...(item.name && { 'minecraft:custom_name': text(item.name) }), ...(item.book && writtenBook(item.book)),
+      } }),
     })),
   }
 }
@@ -67,6 +89,15 @@ function label(value: unknown): string | undefined {
 }
 
 type Tags = Record<string, unknown>
+function readBook(value: any): Book | undefined {
+  const book = value?.components?.['minecraft:written_book_content']
+  if (!book || !Array.isArray(book.pages) || typeof book.author !== 'string') return
+  return {title:label(book.title?.raw ?? book.title) ?? 'Book',author:book.author.slice(0,64),
+    pages:book.pages.slice(0,100).map((p:any) => label(p?.raw ?? p)?.slice(0,1024) ?? '')}
+}
+export function bookText(book: Book) {
+  return [book.title + ' — ' + book.author,...book.pages].join('\n\n')
+}
 export function readInventories(raw: unknown, grid: Schematic) {
   const result = new Map<number, Inventory>()
   if (!Array.isArray(raw)) return result
@@ -75,15 +106,38 @@ export function readInventories(raw: unknown, grid: Schematic) {
     const pos = [...entity.Pos]
     const i = index(pos, grid.width, grid.height, grid.length)
     if (i < 0) continue
-    const slots = capacity(grid.palette[grid.ids[i]])
-    if (!slots) continue
+    const state = grid.palette[grid.ids[i]]
     const data = entity.Data ?? entity
+    let text = ''
+    if (state.includes('_sign')) {
+      for (const side of [data.front_text,data.back_text]) {
+        if (Array.isArray(side?.messages)) text += side.messages.slice(0,4).map(label).join('\n') + '\n'
+      }
+    } else if (state.includes('_banner') && Array.isArray(data.patterns)) {
+      text = data.patterns.slice(0,16).map((layer:any) => typeof layer?.pattern === 'string' && typeof layer?.color === 'string'
+        ? layer.color + ' ' + layer.pattern.replace(/^minecraft:/,'') : '').join('\n')
+    } else if (state.startsWith('lectern')) {
+      const book = readBook(data.Book)
+      if (book) text = bookText(book)
+    }
+    const fields = [['BurnTime','Burn'],['CookTime','Cook'],['CookTimeTotal','Total'],['BrewTime','Brew'],
+      ['Fuel','Fuel'],['TransferCooldown','Transfer cooldown'],['Delay','Delay']]
+    const summary = fields.filter(([key]) => typeof data[key] === 'number' || data[key] instanceof Number)
+      .map(([key,label]) => `${label}: ${Number(data[key])}`)
+    if (data.disabled_slots instanceof Int32Array && data.disabled_slots.length)
+      summary.push('Disabled slots (zero-based): ' + data.disabled_slots.slice(0,9).join(', '))
+    if (state === 'spawner' && typeof data.SpawnData?.entity?.id === 'string') summary.unshift(data.SpawnData.entity.id.slice(0,96))
+    if (summary.length) text += summary.join(' · ')
+    if (text.trim()) (grid.inscriptions ??= new Map()).set(i,text.trim())
+    const slots = capacity(state)
+    if (!slots) continue
     const items: Stack[] = []
     if (Array.isArray(data.Items)) for (const item of data.Items.slice(0, slots)) {
       const slot = Number(item?.Slot), count = Number(item?.count ?? item?.Count)
       if (!Number.isInteger(slot) || slot < 0 || slot >= slots || !Number.isInteger(count) || count <= 0 || typeof item.id !== 'string') continue
       const components: Tags = item.components ?? {}
-      items.push({ slot, id: item.id.slice(0, 160), count, name: label(components['minecraft:custom_name'] ?? item.tag?.display?.Name) })
+      const book = readBook(item)
+      items.push({ slot, ...(book && {book}), id: item.id.slice(0, 160), count, name: label(components['minecraft:custom_name'] ?? item.tag?.display?.Name) })
     }
     result.set(i, { pos, items, name: label(data.CustomName) })
   }
@@ -92,14 +146,14 @@ export function readInventories(raw: unknown, grid: Schematic) {
 
 export function contents(grid: Schematic, i: number) {
   const state = grid.palette[grid.ids[i]]
-  if (!state || !capacity(state)) return
+  if (!state || (!capacity(state) && !grid.inscriptions?.has(i))) return
   const kind = state.split('[')[0]
   let cells = [i]
   const a = chest(state)
-  if (kind === 'chest' && (a.type === 'left' || a.type === 'right')) {
+  if ((kind === 'chest' || kind === 'trapped_chest') && (a.type === 'left' || a.type === 'right')) {
     const j = neighbor(i, grid.width, grid.length, a.dx, a.dz)
     const other = grid.palette[grid.ids[j]]
-    if (other?.startsWith('chest[')) {
+    if (other?.startsWith(kind + '[')) {
       const b = chest(other)
       if (b.facing === a.facing && b.type === (a.type === 'left' ? 'right' : 'left'))
         cells = a.type === 'right' ? [i,j] : [j,i]
@@ -107,6 +161,6 @@ export function contents(grid: Schematic, i: number) {
   }
   const halves = cells.map(cell => grid.inventories?.get(cell))
   const items = halves.flatMap((inv, half) => inv?.items.map(item => ({ ...item, slot: item.slot + 27 * half })) ?? [])
-  const title = cells.length === 2 ? 'Large Chest' : kind.replaceAll('_', ' ').replace(/\b\w/g, c => c.toUpperCase())
-  return { title, name: halves.find(inv => inv?.name)?.name, slots: capacity(state) * cells.length, items }
+  const title = (cells.length === 2 ? 'Large ' : '') + kind.replaceAll('_', ' ').replace(/\b\w/g, c => c.toUpperCase())
+  return { title, text: grid.inscriptions?.get(i), name: halves.find(inv => inv?.name)?.name, slots: capacity(state) * cells.length, items }
 }

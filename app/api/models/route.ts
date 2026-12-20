@@ -23,6 +23,7 @@ function transaction(work: (db: DatabaseSync) => Response) {
     db.exec(`PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON; BEGIN IMMEDIATE;
       CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY,name TEXT,rev INTEGER DEFAULT 1);
       CREATE TABLE IF NOT EXISTS models(id TEXT PRIMARY KEY,name TEXT,project TEXT REFERENCES projects ON DELETE SET NULL,active TEXT,updated INTEGER,rev INTEGER DEFAULT 1,imported INTEGER DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS covers(model TEXT PRIMARY KEY REFERENCES models ON DELETE CASCADE, token TEXT NOT NULL, image BLOB NOT NULL);
       CREATE TABLE IF NOT EXISTS versions(id TEXT PRIMARY KEY,model TEXT REFERENCES models ON DELETE CASCADE,created INTEGER,parent TEXT,dimensions TEXT,plan TEXT,image BLOB,file BLOB,metadata TEXT);
       CREATE TABLE IF NOT EXISTS turns(model TEXT REFERENCES models ON DELETE CASCADE,body TEXT);
       CREATE INDEX IF NOT EXISTS version_owner ON versions(model);
@@ -84,10 +85,17 @@ export function GET(request: Request) {
         projects: db.prepare('SELECT * FROM projects ORDER BY name').all(),
         models: db
           .prepare(
-            `SELECT m.*,dimensions,(SELECT count(*) FROM versions WHERE model=m.id) AS total FROM models m LEFT JOIN versions v ON v.id=m.active ORDER BY updated DESC`,
+            `SELECT m.*,dimensions,(SELECT token FROM covers WHERE model=m.id) AS cover,(SELECT count(*) FROM versions WHERE model=m.id) AS total FROM models m LEFT JOIN versions v ON v.id=m.active ORDER BY updated DESC`,
           )
           .all(),
       })
+    if (part === 'cover') {
+      const row = db.prepare('SELECT image FROM covers WHERE model=?').get(id)
+      if (!row) return json({ error: 'Thumbnail not found' }, 404)
+      return new Response(new Uint8Array(row.image as Uint8Array), {
+        headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' },
+      })
+    }
     if (part === 'file' || part === 'image') {
       const row = db
         .prepare(`SELECT ${part} AS bytes,name FROM versions v JOIN models m ON m.id=v.model WHERE v.id=?`)
@@ -125,10 +133,14 @@ export function GET(request: Request) {
   })
 }
 
-async function snapshot(body: any) {
-  const image = await sharp(Buffer.from(body.image, 'base64'), { limitInputPixels: 640 * 640 })
+async function previewImage(data: string) {
+  return sharp(Buffer.from(data, 'base64'), { limitInputPixels: 640 * 640 })
     .jpeg()
     .toBuffer()
+}
+
+async function snapshot(body: any) {
+  const image = await previewImage(body.image)
   if (body.action === 'import') {
     const file = Buffer.from(body.file, 'base64')
     const grid = await decode(new Blob([new Uint8Array(file)]))
@@ -172,6 +184,19 @@ export async function POST(request: Request) {
       ))
   )
     return bad()
+  if (action === 'cover') {
+    if (!valid(version) || typeof b.image !== 'string' || b.image.length > 2_000_000) return bad()
+    const image = await previewImage(b.image).catch(() => null)
+    if (!image) return bad()
+    return transaction((db) => {
+      if (!db.prepare('SELECT 1 FROM models WHERE id=? AND active=? AND rev=?').get(id, version, rev))
+        return conflict()
+      // Replacing a cover must not advance the model's edit revision.
+      const token = uuid()
+      db.prepare('INSERT OR REPLACE INTO covers(model,token,image) VALUES(?,?,?)').run(id, token, image)
+      return json({ cover: token })
+    })
+  }
   const snap = ['save', 'import'].includes(action) ? await snapshot(b).catch(() => null) : undefined
   if (snap === null || (snap && !valid(version))) return bad()
   return transaction((db) => {

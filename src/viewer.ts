@@ -695,6 +695,14 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     bindDoors(world.batches)
     return preservedView
   }
+  function encodeThumbnail() {
+    const image = document.createElement('canvas')
+    const scale = 640 / Math.max(canvas.width, canvas.height)
+    image.width = Math.round(canvas.width * scale)
+    image.height = Math.round(canvas.height * scale)
+    image.getContext('2d')!.drawImage(canvas, 0, 0, image.width, image.height)
+    return image.toDataURL('image/jpeg', 0.9).split(',')[1]
+  }
   function save(name: string) {
     if (explore.presenting) return
     offset(true)
@@ -720,6 +728,12 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     clearStage,
     draft,
     rollback,
+    currentThumbnail() {
+      if (saved || explore.presenting || renderer.getContext().isContextLost()) throw Error('View unavailable')
+      // Keep the live projection, including the panel offset. Overlays use a separate canvas.
+      renderScene()
+      return encodeThumbnail()
+    },
     thumbnail(batches?: Batch[]) {
       const current = model.children.slice(), original = tiles
       const showCreatures = creatures.group.visible
@@ -734,12 +748,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       offset(true)
       try {
         renderScene(true)
-        const image = document.createElement('canvas')
-        const scale = 640 / Math.max(canvas.width, canvas.height)
-        image.width = Math.round(canvas.width * scale)
-        image.height = Math.round(canvas.height * scale)
-        image.getContext('2d')!.drawImage(canvas, 0, 0, image.width, image.height)
-        return image.toDataURL('image/jpeg', 0.9).split(',')[1]
+        return encodeThumbnail()
       } finally {
         if (xray) invalidate()
         creatures.group.visible = showCreatures

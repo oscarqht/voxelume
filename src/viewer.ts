@@ -6,6 +6,7 @@ import { atmosphere, solar } from './atmosphere.ts'
 import { lavaShader } from './lava.ts'
 import { markers } from './markers.ts'
 import type { PlacementGuide } from './placement.ts'
+import { hinges } from './hinges.ts'
 import { exploration } from './explore.ts'
 import { fallingLeaves } from './leaves.ts'
 import type { World } from './movement.ts'
@@ -268,6 +269,46 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     canvas.dispatchEvent(new Event('modechange'))
   })
   scene.add(explore.rig)
+  let doors: ReturnType<typeof hinges> | undefined
+  const prompt = document.createElement('button')
+  prompt.id = 'walk-action'
+  prompt.hidden = true
+  prompt.innerHTML = '<kbd>E</kbd><span></span>'
+  document.getElementById('pov')!.append(prompt)
+  const direction = new T.Vector3()
+  function aimed() {
+    if (!doors || doors.busy || explore.mode !== 'walk' || explore.presenting || document.querySelector('dialog[open]')) return
+    return doors.target(explore.pos, explore.camera.getWorldDirection(direction))
+  }
+  function interact() {
+    const i = aimed()
+    if (i === undefined) return false
+    doors!.toggle(i, explore.pos)
+    return true
+  }
+  prompt.onclick = interact
+  window.addEventListener('keydown', e => {
+    if (e.code !== 'KeyE' || e.repeat || e.ctrlKey || e.altKey || e.metaKey ||
+        (e.target instanceof HTMLElement && e.target.closest('input,textarea,select,[contenteditable]'))) return
+    if (interact()) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+  }, true)
+  canvas.addEventListener('pointerdown', e => {
+    if (e.button === 2 && interact()) {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+    }
+  }, true)
+  function bindDoors(batches: Batch[]) {
+    doors?.bind(batches, model.children.map(child =>
+      ((child as T.Mesh).geometry.getAttribute('position') as T.InterleavedBufferAttribute).data))
+  }
+  function remesh(batches: Batch[], ticking = false) {
+    replaceMeshes(batches, ticking)
+    bindDoors(batches)
+  }
   let clearCircuit: (() => void) | undefined
   let gridWorld: World | undefined, draftWorld: World | undefined
   function renderScene() {
@@ -297,12 +338,22 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       nextWave = time + (simulation ? 50 : 100)
       if (simulation && time >= nextTick) {
         nextTick = time + 250
-        if (simulation.step()) replaceMeshes(mesh(simulation.world), true)
+        if (simulation.step()) remesh(mesh(simulation.world), true)
       }
       invalidate()
     }
     if (controls.enabled) controls.update(dt)
     else if (explore.update(dt, frame)) invalidate()
+    if (doors?.step(dt, explore.pos)) {
+      renderer.shadowMap.needsUpdate = true
+      invalidate()
+    }
+    const target = aimed()
+    prompt.hidden = target === undefined
+    if (target !== undefined) {
+      const text = doors!.open(target) ? 'Close' : 'Open'
+      if (prompt.lastChild!.textContent !== text) prompt.lastChild!.textContent = text
+    }
     if (explore.presenting) {
       // WebXR supplies its own per-eye framebuffers, projection and timing.
       sky.frame(explore.camera, simulation?.world ?? gridWorld, materials[2], true)
@@ -507,8 +558,9 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     model.clear()
     const bounds = new T.Box3()
     const levels = new Map<number, number>()
-    for (const { vertices, group, waterDepth } of batches) {
-      const g = geometry(vertices)
+    for (const { vertices, group, waterDepth, hinges } of batches) {
+      // Exports retain the original buffers, including while a panel is moving.
+      const g = geometry(hinges ? vertices.slice() : vertices)
       if (group === 2) {
         g.setAttribute('waterDepth', new T.BufferAttribute(waterDepth ?? new Uint8Array(vertices.length / stride), 1))
         for (let i = 0; i < vertices.length; i += stride * 4) {
@@ -631,9 +683,11 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     foliage.visible = true
     if (leaves) foliage.add(leaves.mesh)
     clearCircuit?.()
-    clearCircuit = circuitPanel(live, next => { replaceMeshes(mesh(next)); invalidate() },
+    clearCircuit = circuitPanel(live, next => { remesh(mesh(next)); invalidate() },
       () => !!saved, () => explore.mode === 'orbit' ? undefined : explore.pos)
     explore.load(live, center, size)
+    doors = hinges(live, explore.overrides)
+    bindDoors(world.batches)
     return preservedView
   }
   function save(name: string) {

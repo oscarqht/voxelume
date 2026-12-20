@@ -152,6 +152,8 @@ export function pigment(name: string) {
 }
 type Vec = [number, number, number]
 type Part = { lo: Vec; hi: Vec; paint: Paint }
+export const hinged = (state: string) => /_(door|trapdoor|fence_gate)(?:\[|$)/.test(state)
+
 export function block(state: string) {
   const name = state.split('[')[0]
   const group = /lit=true|power=[1-9]|powered=true/.test(state) && /lamp|bulb|wire|repeater|comparator|lever|button/.test(name) ? 3 : /glass/.test(name)
@@ -230,11 +232,12 @@ export function block(state: string) {
       if (open) {
         for (const h of [y+1,y+7]) box(x,h,1,x+2,h+3,7)
         box(x,y+4,1,x+2,y+7,3)
+      } else {
+        // Each gate leaf rotates independently around its fixed post.
+        const start = x ? 8 : 2, end = x ? 8 : 6
+        for (const h of [y+1,y+7]) box(start,h,7,start+6,h+3,9)
+        box(end,y+4,7,end+2,y+7,9)
       }
-    }
-    if (!open) {
-      for (const h of [y+1,y+7]) box(2,h,7,14,h+3,9)
-      box(6,y+4,7,10,y+7,9)
     }
   } else if (/(_pane|iron_bars|_fence|_wall)$/.test(name)) {
     const wall = name.endsWith('_wall'), fence = name.endsWith('_fence')

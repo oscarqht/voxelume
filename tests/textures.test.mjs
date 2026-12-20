@@ -52,3 +52,36 @@ test('reject oversized and malformed packs before decoding images', async () => 
   await assert.rejects(readPack({size: 65 * 1024 ** 2}, []), /64 MB/)
   await assert.rejects(readPack(new Blob(['not a pack']), []), /Invalid/)
 })
+
+
+test('beacon renders separate glass, obsidian and emissive crystal surfaces in one cell', () => {
+  const batches = mesh({ width: 1, height: 1, length: 1, palette: ['air', 'beacon'], ids: Uint16Array.of(1) })
+  assert.deepEqual(batches.map(b => b.group), [0, 1, 3])
+  assert.deepEqual(batches[0].tiles, ['beacon_glass', 'obsidian', 'beacon'])
+  const glass = pixels('beacon_glass')
+  assert.ok(glass[3] > 180 && glass[(8*16+8)*4+3] < 60)
+  const core = pixels('beacon')
+  const center = (8*16+8)*4
+  assert.ok(core[center+1] > core[center]+60 && core[center+2] > core[center]+60)
+  const crystal = batches.find(b => b.group === 3).vertices
+  for (let i = 0; i < crystal.length; i += stride)
+    assert.ok(Math.abs(crystal[i]) <= 5/16 && Math.abs(crystal[i+2]) <= 5/16)
+})
+
+test('beacon beam starts at the crystal only with a complete mineral base and open sky', () => {
+  const palette = ['air', 'beacon', 'iron_block', 'gold_block', 'diamond_block', 'emerald_block', 'netherite_block', 'glass', 'stone', 'tinted_glass']
+  const ids = new Uint16Array(27)
+  ids.set([2,3,4,5,6,2,3,4,5])
+  ids[13] = 1
+  const beams = () => mesh({ width: 3, height: 3, length: 3, palette, ids })[0].beams
+  assert.deepEqual(beams(), [[0, 5/16, 0]])
+  ids[22] = 7
+  assert.equal(beams().length, 1)
+  for (const roof of [8, 9]) {
+    ids[22] = roof
+    assert.equal(beams(), undefined)
+  }
+  ids[22] = 0
+  ids[0] = 0
+  assert.equal(beams(), undefined)
+})

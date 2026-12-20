@@ -42,6 +42,15 @@ export function pixels(name: string) {
       else if (name.startsWith('fletching')) color = Math.hypot(x-8,y-8) < 3 ? 0x983535 : 0xeddaa8
       else if (name.startsWith('smithing')) color = y < 6 ? 0x858689 : 0x582e27
       else if ((x-2)%4 === 0 || (y-2)%4 === 0) color = 0x352823
+    } else if (name === 'beacon_glass') {
+      const edge = Math.min(x, y, 15-x, 15-y) === 0
+      color = edge ? 0x91d9ec : 0xe0ffff
+      alpha = edge ? 218 : (x+y === 6 || x+y === 23) ? 112 : 28
+      shade = 0
+    } else if (name === 'beacon') {
+      // The inset crystal samples only the middle ten pixels of the tile.
+      const ring = Math.max(Math.abs(x-7.5), Math.abs(y-7.5))
+      color = ring >= 4 ? 0x006b85 : ring >= 3 ? base : 0x85fcff
     } else if (name.includes('glass')) {
       alpha = name === 'glass' ? 48 : 100
       shade = 0

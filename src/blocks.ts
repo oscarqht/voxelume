@@ -125,6 +125,7 @@ export function pigment(name: string) {
   if (/anvil|smithing_table|hopper/.test(name)) return '48464b'
   if (/loom|cartography_table|fletching_table|crafter|jukebox|note_block/.test(name)) return 'ad7950'
   if (/sculk|vault/.test(name)) return '12474c'
+  if (name === 'beacon') return '19dce8'
   if (name === 'ender_chest') return '174445'
   if (name.startsWith('shulker_box')) return '946794'
   if (/^soul_(torch|lantern)/.test(name)) return '60fafa'
@@ -157,7 +158,7 @@ export function block(state: string) {
     ? 1
     : name === 'water'
       ? 2
-      : /shroomlight|lantern|torch|froglight|glowstone|lava|magma/.test(name)
+      : /beacon|shroomlight|lantern|torch|froglight|glowstone|lava|magma/.test(name)
         ? 3
         : 0
   const p = { name, group }

@@ -427,6 +427,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       }
     } else {
       for (const child of model.children) {
+        if (child.userData.beam) continue
         const pos = (child as T.Mesh).geometry.getAttribute('position')
         for (let i = 0; i < pos.count; i++) include(p.fromBufferAttribute(pos, i))
       }
@@ -474,7 +475,10 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     }
   }
   function dispose(children: T.Object3D[]) {
-    for (const m of children) (m as T.Mesh).geometry.dispose()
+    for (const m of children) {
+      if (m instanceof T.InstancedMesh) m.dispose()
+      ;(m as T.Mesh).geometry.dispose()
+    }
   }
   function applyTextures(keys: string[], overrides: Pack) {
     builtInGrain.value = overrides.size === 0
@@ -490,6 +494,10 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     renderer.shadowMap.needsUpdate = true
     invalidate()
   }
+  const beamMaterials = [
+    new T.MeshBasicMaterial({ color: 0xf2ffff, toneMapped: false }),
+    new T.MeshBasicMaterial({ color: 0x65faff, transparent: true, opacity: 0.32, depthWrite: false, toneMapped: false }),
+  ]
   function replaceMeshes(batches: Batch[], ticking = false) {
     const keys = batches[0]?.tiles ?? []
     if (!ticking || keys.length !== tiles.length || keys.some((key, i) => key !== tiles[i]))
@@ -514,6 +522,19 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       m.castShadow = group === 0 || group === 3
       m.receiveShadow = true
       model.add(m)
+    }
+    // Viewer-only light: keep it out of the build bounds and camera fit.
+    const beams = batches[0]?.beams
+    if (beams) {
+      const height = Math.max(512, bounds.getSize(new T.Vector3()).length() * 2)
+      beamMaterials.forEach((material, layer) => {
+        const width = layer ? 0.55 : 0.26
+        const light = new T.InstancedMesh(new T.BoxGeometry(width, height, width), material, beams.length)
+        const matrix = new T.Matrix4()
+        beams.forEach(([x, y, z], i) => light.setMatrixAt(i, matrix.makeTranslation(x, y + height / 2, z)))
+        light.userData.beam = true
+        model.add(light)
+      })
     }
     const pool = model.children.find(m => (m as T.Mesh).material === materials[2])
     if (pool) pool.userData.level = [...levels].sort((a, b) => b[1] - a[1])[0]?.[0]

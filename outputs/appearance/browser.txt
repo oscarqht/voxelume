@@ -1,0 +1,11 @@
+[32m[1m✓[22m[39m Running next.config.mjs took 8ms
+PASS missing settings, no initialization write, burst coalesced
+configured ["13:00",false,true,true,true,"89","240","119",false,false,false,false,false,false,true,true,true,false,"Lagoon.zip · 3 replaced, others use built-in"]
+independent ["12:00",true,true,true,true,"64","152","100",true,false,false,false,false,false,false,true,true,true,"Built-in · 16 × 16 pixels"]
+restored ["13:00",false,true,true,true,"89","240","119",false,false,false,false,false,false,true,true,true,false,"Lagoon.zip · 3 replaced, others use built-in"]
+PASS new context, earlier version, texture restoration, isolation, no duplicate uploads
+reset ["12:00",true,true,true,true,"64","152","100",true,false,false,false,false,false,false,true,true,true,"Built-in · 16 × 16 pixels"]
+PASS built-in removal and reset survived reopen
+PASS failed saves preserve previous state, failed loads cannot overwrite settings
+PASS edits during a delayed save preserve the last value and stay on their own model
+PASS standalone offline viewer loads and resets with zero HTTP requests

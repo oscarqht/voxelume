@@ -1,3 +1,4 @@
+import { blockImages } from '../../../src/block-images.ts'
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -23,6 +24,8 @@ function transaction(work: (db: DatabaseSync) => Response) {
     db.exec(`PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON; BEGIN IMMEDIATE;
       CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY,name TEXT,rev INTEGER DEFAULT 1);
       CREATE TABLE IF NOT EXISTS models(id TEXT PRIMARY KEY,name TEXT,project TEXT REFERENCES projects ON DELETE SET NULL,active TEXT,updated INTEGER,rev INTEGER DEFAULT 1,imported INTEGER DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS appearance(model TEXT PRIMARY KEY REFERENCES models ON DELETE CASCADE, settings TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS packs(model TEXT PRIMARY KEY REFERENCES models ON DELETE CASCADE, name TEXT NOT NULL, zip BLOB NOT NULL);
       CREATE TABLE IF NOT EXISTS covers(model TEXT PRIMARY KEY REFERENCES models ON DELETE CASCADE, token TEXT NOT NULL, image BLOB NOT NULL);
       CREATE TABLE IF NOT EXISTS versions(id TEXT PRIMARY KEY,model TEXT REFERENCES models ON DELETE CASCADE,created INTEGER,parent TEXT,dimensions TEXT,plan TEXT,image BLOB,file BLOB,metadata TEXT);
       CREATE TABLE IF NOT EXISTS turns(model TEXT REFERENCES models ON DELETE CASCADE,body TEXT);
@@ -75,6 +78,54 @@ function transaction(work: (db: DatabaseSync) => Response) {
   }
 }
 
+const switches = ['clouds', 'cloudShade', 'haze', 'reflections', 'shadows', 'ao', 'bloom']
+const backgrounds = ['sky', '#f2f2ee', '#c9bfb4', '#aab8c6', '#39414c', '#c1d9cd', '#d5c9e6']
+function validSettings(value: Record<string, unknown>) {
+  const range = (n: unknown, min: number, max: number) =>
+    typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max
+  return value && Object.keys(value).length === switches.length + 5 &&
+    switches.every(key => typeof value[key] === 'boolean') && backgrounds.includes(value.background as string) &&
+    range(value.minutes, 0, 1439) && range(value.angle, 0, 360) &&
+    range(value.elevation, -64, 320) && range(value.exposure, 30, 170)
+}
+
+// A settings-only write never touches the potentially large ZIP or the model revision.
+export async function PUT(request: Request) {
+  const id = new URL(request.url).searchParams.get('id')
+  const raw = request.headers.get('X-Settings')
+  const name = request.headers.get('X-Pack')
+  if (!valid(id) || !raw || raw.length > 1024) return bad()
+  let settings: string, zip: Uint8Array | undefined
+  try {
+    const values = JSON.parse(raw)
+    if (!validSettings(values)) return bad()
+    settings = JSON.stringify(values)
+    if (name) {
+      const filename = decodeURIComponent(name)
+      if (filename.length > 255 || /[\\/\x00-\x1f]/.test(filename) || !/\.zip$/i.test(filename)) return bad()
+      const length = Number(request.headers.get('content-length'))
+      if (!(length > 0 && length <= 64 * 1024 ** 2)) return bad()
+      const file = await request.blob()
+      if (file.size !== length) return bad()
+      for await (const { png } of blockImages(file)) {
+        try {
+          await sharp(png, { limitInputPixels: 256 * 2048 }).raw().toBuffer()
+          zip = new Uint8Array(await file.arrayBuffer())
+          break
+        } catch { /* Try another compatible block. */ }
+      }
+      if (!zip) return bad()
+    }
+  } catch { return bad() }
+  return transaction(db => {
+    if (!db.prepare('SELECT 1 FROM models WHERE id=?').get(id)) return json({ error: 'Model not found' }, 404)
+    db.prepare('INSERT OR REPLACE INTO appearance VALUES(?,?)').run(id, settings)
+    if (zip) db.prepare('INSERT OR REPLACE INTO packs VALUES(?,?,?)').run(id, name, zip)
+    else if (name === '') db.prepare('DELETE FROM packs WHERE model=?').run(id)
+    return json({ ok: true })
+  })
+}
+
 export function GET(request: Request) {
   const q = new URL(request.url).searchParams
   const id = q.get('id'),
@@ -89,6 +140,19 @@ export function GET(request: Request) {
           )
           .all(),
       })
+    if (part === 'appearance') {
+      const row = db.prepare(`SELECT settings,packs.name AS filename,zip FROM models
+        LEFT JOIN appearance ON appearance.model=models.id LEFT JOIN packs ON packs.model=models.id
+        WHERE models.id=?`).get(id)
+      if (!row) return json({ error: 'Model not found' }, 404)
+      return new Response(row.zip ? new Uint8Array(row.zip as Uint8Array) : null, {
+        headers: {
+          'Cache-Control': 'no-store', 'Content-Type': 'application/octet-stream',
+          'Content-Disposition': 'attachment', 'X-Content-Type-Options': 'nosniff',
+          'X-Settings': String(row.settings ?? 'null'), 'X-Pack': String(row.filename ?? ''),
+        },
+      })
+    }
     if (part === 'cover') {
       const row = db.prepare('SELECT image FROM covers WHERE model=?').get(id)
       if (!row) return json({ error: 'Thumbnail not found' }, 404)

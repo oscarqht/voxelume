@@ -1,3 +1,4 @@
+import { bindAppearance, type Appearance } from './appearance.ts'
 import { editCreatures } from './schematic.ts'
 import type { Plan } from './generation.ts'
 import { bindGenerator } from './generator-panel.ts'
@@ -109,31 +110,44 @@ const packFile = $<HTMLInputElement>('#pack-file')
 const packOpen = $<HTMLButtonElement>('#pack-open')
 const packReset = $<HTMLButtonElement>('#pack-reset')
 const packStatus = $('#pack-status'), packError = $('#pack-error')
+let appearance: ReturnType<typeof bindAppearance> | undefined
+let packRevision = 0
 function builtIn() {
+  packRevision++
   packStatus.textContent = 'Built-in · 16 × 16 pixels'
   packReset.hidden = packError.hidden = true
 }
 packReset.onclick = () => {
   app.textures(new Map())
   builtIn()
+  appearance?.change(null)
 }
 packOpen.onclick = () => packFile.click()
 packFile.onchange = async () => {
   const file = packFile.files?.[0]
   if (!file) return
   packFile.value = ''
+  await applyPack(file, false)
+}
+async function applyPack(file: File, restoring: boolean) {
+  const revision = ++packRevision
   const keys = app.tiles
   packError.hidden = true
   packReset.disabled = packOpen.disabled = true
   packOpen.textContent = 'Reading ZIP…'
   try {
     const pack = await readPack(file, keys)
-    if (app.tiles !== keys) return
+    if (app.tiles !== keys || revision !== packRevision) return
     app.textures(pack)
     packStatus.textContent = `${file.name} · ${pack.size} replaced, others use built-in`
     packReset.hidden = false
+    if (!restoring) appearance?.change(file)
   } catch (error) {
-    if (app.tiles !== keys) return
+    if (app.tiles !== keys || revision !== packRevision) return
+    if (restoring) {
+      packStatus.textContent = `${file.name} · Using built-in textures for this version`
+      packReset.hidden = false
+    }
     packError.textContent = error instanceof Error ? error.message : 'Cannot open this ZIP.'
     packError.hidden = false
   } finally {
@@ -224,6 +238,7 @@ function setTime(value: number) {
   dial.ariaValueNow = String(minutes)
   dial.ariaValueText = time
   app.environment(minutes)
+  appearance?.change()
 }
 function dragTime(e: PointerEvent) {
   const r = dial.getBoundingClientRect()
@@ -266,15 +281,34 @@ for (const input of settings) {
     if (angle) app.angle(v + 180)
     else app.exposure(v / 100)
   }
-  input.oninput = update
+  input.oninput = () => { update(); appearance?.change() }
   update()
 }
-$('#reset').onclick = () => {
-  setTime(720)
+function snapshot(): Appearance {
+  const values: Appearance = { minutes }
   for (const input of settings) {
-    input.value = input.defaultValue
-    input.checked = input.defaultChecked
+    if (input.type === 'radio') {
+      if (input.checked) values.background = input.value
+    } else values[input.id] = input.type === 'checkbox' ? input.checked : input.valueAsNumber
+  }
+  return values
+}
+function applySettings(values: Appearance) {
+  setTime(Number(values.minutes))
+  for (const input of settings) {
+    if (input.type === 'radio') input.checked = input.value === values.background
+    else if (input.type === 'checkbox') input.checked = Boolean(values[input.id])
+    else input.value = String(values[input.id])
     input.dispatchEvent(new Event('input'))
+  }
+}
+const defaults = snapshot()
+$('#reset').onclick = () => {
+  applySettings(defaults)
+  if (appearance) {
+    if (app.texturePack.size) app.textures(new Map())
+    builtIn()
+    appearance.change(null)
   }
 }
 const statsToggle = $<HTMLButtonElement>('#stats-toggle')
@@ -541,6 +575,9 @@ async function load(file?: File, finish?: Finish) {
         if (finish) generator.update(items, () => editCreatures(blob,data,items))
       }, finish ? generator.save : undefined)
       builtIn()
+      if (appearance) void appearance.loaded.then(() => {
+        if (current === request && appearance?.texture) return applyPack(appearance.texture, true)
+      })
       $('#name').textContent = name
       $('#size').textContent = `${data.width} × ${data.height} × ${data.length}`
       $('#count').textContent =
@@ -586,6 +623,11 @@ window.ondrop = (e) => {
   }
 }
 if (generator.importModel) {
+  const model = new URLSearchParams(location.search).get('model')
+  if (model) {
+    packOpen.title = 'The full ZIP is stored on the server and shared with everyone who can access this build.'
+    appearance = bindAppearance(model, snapshot, applySettings)
+  }
   $('header .dropdown').hidden = true
   $('header .divider').hidden = true
   $('#name').textContent = 'New build'

@@ -41,7 +41,7 @@ import {
   Ruler,
 } from 'lucide'
 import { MOUSE, TOUCH, Vector3 } from 'three'
-import { facings, placementGuide, relativeBounds, type PlacementGuide } from './placement.ts'
+import { emptyGuide, facings, placementGuide, relativeBounds, type PlacementGuide } from './placement.ts'
 import { exportPanel } from './export-panel.ts'
 import { readPack } from './pack.ts'
 import { viewer } from './viewer.ts'
@@ -179,10 +179,11 @@ placement.onclick = () => {
   app.fit()
 }
 function describePlacement({ ranges, dimensions, warning }: PlacementGuide) {
+  $('#size').textContent = dimensions.join(' × ')
   const signed = (n: number) => (n > 0 ? '+' : '') + n
   $('#range-title').textContent = ranges
-    ? 'Blocks from your feet, including air'
-    : 'Size in blocks, including air'
+    ? 'Occupied bounds from your feet'
+    : 'Occupied size in blocks'
   facing.disabled = !ranges
   const updateFacing = () => {
     $('#relative').textContent = relativeBounds(ranges, facing.selectedIndex)
@@ -195,7 +196,7 @@ function describePlacement({ ranges, dimensions, warning }: PlacementGuide) {
   })
   $('#placement-warning').textContent = warning
   $('#placement-warning').hidden = !warning
-  placement.disabled = false
+  placement.disabled = !dimensions[0]
   resize()
 }
 function showPanel(show: boolean) {
@@ -437,10 +438,11 @@ function livePreview(previous: Plan | undefined, signal: AbortSignal) {
             $('#modes').hidden = true
             if (!previous) $('#view').textContent = 'Perspective'
             $('#name').textContent = unfinished ? 'Unfinished draft' : 'Live preview'
-            $('#size').textContent = fullSize?.join(' × ') ?? `${data.width} × ${data.height} × ${data.length}`
             visible = true
           }
-          app.draft(data, placementGuide(data), !!previous)
+          const guide = placementGuide(data)
+          describePlacement(guide)
+          app.draft(data, guide, !!previous)
           $('#count').textContent = fullSize ? 'Reduced-resolution preview' : `${data.count.toLocaleString('en-US')} blocks · Preview`
         }
         schedule()
@@ -459,7 +461,7 @@ function livePreview(previous: Plan | undefined, signal: AbortSignal) {
     stop()
     if (visible) {
       visible = false
-      app.rollback()
+      describePlacement(app.rollback() ?? emptyGuide)
       $('.stats').hidden = statsHidden
       save.disabled = disabled
       $('#modes').hidden = disabled
@@ -480,6 +482,7 @@ function livePreview(previous: Plan | undefined, signal: AbortSignal) {
       spin(false)
       setExportModel()
       app.clearStage()
+      describePlacement(emptyGuide)
       visible = true
       save.disabled = true
       $('#modes').hidden = true
@@ -579,7 +582,6 @@ async function load(file?: File, finish?: Finish) {
         if (current === request && appearance?.texture) return applyPack(appearance.texture, true)
       })
       $('#name').textContent = name
-      $('#size').textContent = `${data.width} × ${data.height} × ${data.length}`
       $('#count').textContent =
         `${data.count.toLocaleString('en-US')} ${data.count === 1 ? 'block' : 'blocks'}`
       $('.stats').hidden = false

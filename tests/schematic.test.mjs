@@ -70,10 +70,10 @@ for (const version of [1, 2, 3]) {
     assert.equal(s.defaultOffset, false)
     assert.deepEqual(s.pasteOffset, version === 3 ? [4, 6, -8] : [-5, -2, 3])
     assert.deepEqual(guide.feet.toArray(), version === 3 ? [-5, -6.5, 8] : [4, 1.5, -3])
-    // The first X cell is air. It still contributes to the paste bounds.
-    assert.deepEqual(guide.corners[0].toArray(), [-1.5, -0.5, -0.5])
+    // The first X cell is air. Exclude it without shifting the player.
+    assert.deepEqual(guide.corners[0].toArray(), [-0.5, -0.5, -0.5])
     assert.deepEqual(guide.corners[7].toArray(), [1.5, 0.5, 0.5])
-    assert.deepEqual(guide.ranges[0], version === 3 ? [4, 6] : [-5, -3])
+    assert.deepEqual(guide.ranges[0], version === 3 ? [5, 6] : [-4, -3])
   })
 }
 
@@ -94,6 +94,30 @@ test('An occupied head block warns without moving the reference player', async (
   })))
   assert.deepEqual(guide.feet.toArray(), [0, -1.5, 0])
   assert.match(guide.warning, /overlaps/)
+})
+
+test('Occupied guides follow edits inside an unchanged padded volume', () => {
+  const ids = new Uint16Array(8 * 319 * 6)
+  const model = { width: 8, height: 319, length: 6, ids, pasteOffset: [-4, 3, -2] }
+  const low = 2 * 8 + 1, high = (259 * 6 + 4) * 8 + 5
+  ids[low] = ids[high] = 1
+  const original = structuredClone(model)
+  const guide = placementGuide(model)
+  assert.deepEqual(guide.dimensions, [5, 260, 3])
+  assert.deepEqual(guide.ranges, [[-3, 1], [3, 262], [0, 2]])
+  assert.deepEqual(guide.corners[0].toArray(), [-3, -159.5, -1])
+  assert.deepEqual(guide.corners[7].toArray(), [2, 100.5, 2])
+  assert.deepEqual(model, original)
+  ids[low] = 0
+  assert.deepEqual(placementGuide(model).dimensions, [1, 1, 1])
+  assert.deepEqual(placementGuide(model).ranges, [[1, 1], [262, 262], [2, 2]])
+  ids[0] = 1
+  assert.deepEqual(placementGuide(model).dimensions, [6, 260, 5])
+  ids.fill(0)
+  const empty = placementGuide(model)
+  assert.deepEqual(empty.dimensions, [0, 0, 0])
+  assert.deepEqual(empty.corners, [])
+  assert.equal(empty.ranges, undefined)
 })
 
 test('Facing only changes the way fixed world offsets are described', () => {

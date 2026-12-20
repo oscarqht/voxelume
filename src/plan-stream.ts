@@ -4,6 +4,8 @@ export const providerTimeout = 30 * 60_000
 export const providerIdleTimeout = 10 * 60_000
 
 export interface Activity {
+  keepalive?: boolean
+  checkedPages?: number
   stage?: string
   detail?: string
   characters: number

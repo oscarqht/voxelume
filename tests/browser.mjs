@@ -140,6 +140,9 @@ try {
     assert.match(await page.innerText('#placement-warning'), /minimum corner.*overlaps/)
     await page.click('#shadows')
     await page.click('#fly')
+    // Fly inherits the orbit camera. Respawn on the imported blocks before walking off.
+    await page.keyboard.press('r')
+    await page.waitForFunction(() => Number(document.querySelector('#coords').textContent.split('/')[1]) === 1)
     assert.match(await page.locator('#coords').textContent(), /\/\s*1\.0\s*\//)
     await page.keyboard.press('f')
     await page.keyboard.down('s')
@@ -175,6 +178,7 @@ try {
       'Lighting controls, invalid file recovery, v2 import, sample reload, mobile layout and zero offline HTTP requests OK',
     )
   } catch (e) {
+    process.exitCode = 1
     console.error(errors, await page.locator('#status').textContent())
     throw e
   }

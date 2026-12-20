@@ -481,6 +481,7 @@ async function requestPlan(messages: unknown[], signal: AbortSignal, update:(inf
     for await (const line of lines(response.body, 8 * 1024 * 1024)) {
       const event = JSON.parse(line)
       if (event.error) throw Error(event.error)
+      if (event.keepalive) update({ characters: 0, keepalive: true })
       if (event.connected) update({ characters: 0 })
       if (event.progress) update(event.progress)
       if (draft && Array.isArray(event.ops)) {

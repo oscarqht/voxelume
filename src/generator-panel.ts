@@ -1,5 +1,5 @@
 import { capture, identical } from './preservation.ts'
-import type { Checkpoint } from './sections.ts'
+import { buildDraft, type BuildDraft } from './build-drafts.ts'
 import { capacity } from './capacity.ts'
 import { decode } from './schematic.ts'
 import { preset } from './interview.ts'
@@ -98,7 +98,7 @@ export function bindGenerator(
     plan: Plan | undefined,
     active: AbortController | undefined
   function open(on: boolean) {
-    if (!on && !savedDraft) hideDraft()
+    if (!on && !pending?.partial) hideDraft()
     panel.hidden = !on
     toggle.ariaExpanded = String(on)
     onChatChange(on)
@@ -206,8 +206,28 @@ export function bindGenerator(
   const recovery = el('recovery')
   const viewDraft = el<HTMLButtonElement>('draft-view')
   const draftLink = el<HTMLAnchorElement>('draft-download')
-  let pending: { text:string; base?:Plan; refs:string[]; state:Checkpoint } | undefined
-  let savedDraft: { plan: Plan; file: File; request: string; error: string } | undefined
+  let pending: BuildDraft | undefined
+  let draftId = ''
+  const normalLabel = send.textContent
+  async function showDraft(draft: BuildDraft, local: boolean) {
+    const snapshot = draft.ready ?? draft.partial
+    recovery.hidden = false
+    recovery.querySelector('p')!.textContent = (draft.ready ? 'Build ready' : snapshot || draft.state.outline || draft.candidate ? 'Unfinished draft' : 'Request draft') +
+      (local ? ' · Saved in this browser' : ' · Could not save locally. Keep this tab open.')
+    viewDraft.hidden = !snapshot
+    draftLink.hidden = true
+    draftLink.removeAttribute('href')
+    if (snapshot) {
+      const url = await dataURL(snapshot.file).catch(() => '')
+      if (url) {
+        draftLink.href = url
+        draftLink.download = snapshot.file.name
+        draftLink.hidden = false
+      }
+    }
+    send.textContent = 'Retry'
+    el('draft-continue').textContent = draft.ready ? 'Retry save' : 'Continue from draft'
+  }
   let draftView: ReturnType<typeof livePreview> | undefined
   function hideDraft() {
     draftView?.restore()
@@ -217,12 +237,13 @@ export function bindGenerator(
   function clearDraft() {
     hideDraft()
     pending = undefined
-    savedDraft = undefined
+    send.textContent = plan ? 'Refine structure' : normalLabel
     recovery.hidden = true
     draftLink.removeAttribute('href')
   }
   viewDraft.onclick = () => {
     if (draftView) return hideDraft()
+    const savedDraft = pending?.ready ?? pending?.partial
     if (!savedDraft) return
     draftView = livePreview(plan, new AbortController().signal)
     draftView.update(savedDraft.file)
@@ -259,7 +280,22 @@ export function bindGenerator(
         history.append(user, answer)
       }
       model = row
+      clearDraft()
+      draftId = `${row.id}:${row.active ?? 'new'}`
       feedback.textContent = blocked
+      if (!blocked) {
+        pending = await buildDraft(draftId).catch(() => {
+          feedback.textContent = 'Local draft storage unavailable.'
+          return undefined
+        })
+        if (pending) {
+          prompt.value = pending.text
+          references = pending.refs.slice()
+          attachments()
+          feedback.textContent = pending.error ?? ''
+          await showDraft(pending, true)
+        }
+      }
       open(true)
       history.scrollTop = history.scrollHeight
     } finally { active = undefined; lock(false) }
@@ -274,12 +310,35 @@ export function bindGenerator(
   const abort = () => active?.abort()
   cancel.onclick = abort
   send.onclick = () => run()
-  el('draft-discard').onclick = clearDraft
-  el('draft-continue').onclick = () => run(savedDraft)
-  async function run(resume?: typeof savedDraft) {
+  el('draft-discard').onclick = async () => {
+    lock(true)
+    try {
+      await buildDraft(draftId, null)
+      clearDraft()
+      feedback.textContent = 'Draft discarded.'
+    } catch {
+      clearDraft()
+      feedback.textContent = 'Draft cleared from this tab. Could not verify removal from browser storage.'
+    }
+    finally { lock(false) }
+  }
+  el('draft-continue').onclick = () => {
+    if (!pending) return
+    prompt.value = pending.text
+    references = pending.refs.slice()
+    attachments()
+    void run()
+  }
+  async function run() {
     if (!model || blocked || active) { feedback.textContent = blocked || 'Open a Model first.'; return }
-    const base = resume?.plan ?? plan
-    const text = prompt.value.trim() || resume?.request || ''
+    const text = prompt.value.trim()
+    const same = pending && pending.text === text && pending.refs.length === references.length &&
+      pending.refs.every((r, i) => references[i] === r)
+    const retry = same ? pending : undefined
+    const last = retry?.state.pages.at(-1)
+    const staged = retry?.state.outline && (!last || last.more || last.section < retry.state.outline.sections.length)
+    const resume = staged ? undefined : retry?.partial
+    const base = resume?.plan ?? retry?.base ?? plan
     if (!references.length && !text) {
       feedback.textContent = plan
         ? 'Describe a change or attach a reference.'
@@ -299,6 +358,9 @@ export function bindGenerator(
     const wait = el('build-wait'), elapsed = el('elapsed')
     const start = performance.now()
     let lastUpdate = start
+    let lastSignal: number | undefined
+    let pageStatus = ''
+    let context = ''
     let waiting = true
     const limits = `Provider limits: ${providerTimeout / 60_000} min total, ${providerIdleTimeout / 60_000} min idle.`
     const tick = () => {
@@ -307,25 +369,42 @@ export function bindGenerator(
       elapsed.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
       if (!waiting) return
       const quiet = Math.floor((now - lastUpdate) / 1000)
-      wait.textContent = quiet >= 15
-        ? `No new output for ${quiet}s. ${limits}`
-        : limits
+      const age = lastSignal === undefined ? undefined : Math.floor((now - lastSignal) / 1000)
+      const connection = age === undefined ? 'Waiting for the server to respond.'
+        : age >= 45 ? `No server signal for ${age}s. Check your connection.`
+        : `Last server signal ${age}s ago. Waiting for AI output.`
+      wait.textContent = [pageStatus, quiet >= 15 ? `${connection} No new output for ${quiet}s. ${limits}` : '']
+        .filter(Boolean).join(' ')
     }
     const update = (info: Activity) => {
       if (signal.aborted) return
-      lastUpdate = performance.now()
+      const now = performance.now()
+      // A heartbeat confirms the server connection, not progress on the plan.
+      if (info.keepalive) { lastSignal = now; tick(); return }
+      if (info.detail) {
+        lastSignal = undefined
+        lastUpdate = now
+        context = info.detail
+        pageStatus = info.checkedPages === undefined ? ''
+          : `${info.checkedPages} ${info.checkedPages === 1 ? 'page' : 'pages'} checked. Only checked pages appear in the preview.`
+      } else {
+        lastSignal = now
+        if (info.characters) lastUpdate = now
+      }
+      tick()
       const label = info.stage ?? (!info.characters ? 'Provider connected' : plan ? 'Drafting changes' : 'Drafting structure')
       if (stage.textContent !== label) stage.textContent = label
       if (info.detail) { detail.textContent = info.detail; return }
       // A transport handshake is not new section progress. Keep the feature or repair reason visible.
       if (info.stage && !info.characters) return
       detail.textContent = !info.characters ? 'Waiting for the first part of the plan…' : [
+        info.stage && context,
         info.dimensions && `${info.dimensions} blocks`,
         info.operations ? `${info.operations} build operation${info.operations === 1 ? '' : 's'}`
-          : `${info.characters.toLocaleString()} characters received`,
+          : '',
+        `${info.characters.toLocaleString()} characters received`,
         info.material && `Latest: ${info.material}`,
       ].filter(Boolean).join(' · ')
-      tick()
     }
     stage.textContent = plan ? 'Requesting changes' : 'Requesting a build plan'
     detail.textContent = 'Waiting for the AI provider. This can take a few minutes.'
@@ -339,61 +418,72 @@ export function bindGenerator(
     let streamed: Plan | undefined
     const candidates: Plan[] = []
     try {
-      if (!pending || pending.text !== text || pending.base !== base || pending.refs.length !== references.length || pending.refs.some((r,i)=>references[i] !== r))
-        pending = { text, base, refs:references.slice(), state:{pages:[]} }
+      if (!retry || resume && !retry.ready)
+        pending = { text, base, refs: references.slice(), state: { pages: [] }, partial: resume, error: retry?.error }
+      else pending = retry
+      // A malformed plan may be impossible to render. Give the provider bounded
+      // repair context without treating unvalidated operations as committed work.
+      const raw = !staged && !resume ? retry?.candidate : undefined
       const request = resume
-        ? `Continue this unfinished plan. Preserve existing work; supply only corrective and missing operations. Last error: ${resume.error}\n${text}`
-        : text
-      const response = (!base && !references.length ? preset(request) : undefined) ?? await generate(providerContext(turns, references), request, references, signal, base, update, partial => {
-        streamed = partial
-        const {cells,bytes} = capacity(partial.size,partial.ops.length + (base?.ops.length ?? 0))
-        // Concurrent preview and final assembly need separate grids and geometry.
-        if (cells * 48 + partial.ops.length * 1024 < bytes) live.update(partial)
-        else if (!base && pending?.state.pages.length) {
-          // Only downsample validated pages, never imported work or the plan used for saving.
-          const scale = 4
-          const size = partial.size.map(n => Math.ceil(n / scale))
-          if (size[0] * size[1] * size[2] * 48 + cells * 12 + partial.ops.length * 1024 + 16 * 1024 ** 2 < bytes) {
-            live.update({ size, ops: partial.ops.map(([kind, block, x, y, z, X, Y, Z]) => [kind, block,
-              Math.floor(x / scale), Math.floor(y / scale), Math.floor(z / scale),
-              Math.floor(X / scale), Math.floor(Y / scale), Math.floor(Z / scale)]) }, partial.size)
+        ? `Continue this unfinished plan. Preserve existing work; supply only corrective and missing operations. Last error: ${retry?.error ?? ''}\n${text}`
+        : raw && Array.isArray(raw.ops)
+          ? `Repair the unfinished response. Return the full corrected change, preserving valid work. Last error: ${retry?.error}\nDraft excerpt: ${JSON.stringify({ size: raw.size, ops: raw.ops.slice(0, 128) }).slice(0, 12000)}\n${text}`
+          : text
+      let next = pending.ready
+      if (!next) {
+        const response = (!base && !references.length ? preset(request) : undefined) ?? await generate(providerContext(turns, references), request, references, signal, base, update, partial => {
+          streamed = partial
+          const {cells,bytes} = capacity(partial.size,partial.ops.length + (base?.ops.length ?? 0))
+          // Concurrent preview and final assembly need separate grids and geometry.
+          if (cells * 48 + partial.ops.length * 1024 < bytes) live.update(partial)
+          else if (!base && pending?.state.pages.length) {
+            // Only downsample validated pages, never imported work or the plan used for saving.
+            const scale = 4
+            const size = partial.size.map(n => Math.ceil(n / scale))
+            if (size[0] * size[1] * size[2] * 48 + cells * 12 + partial.ops.length * 1024 + 16 * 1024 ** 2 < bytes) {
+              live.update({ size, ops: partial.ops.map(([kind, block, x, y, z, X, Y, Z]) => [kind, block,
+                Math.floor(x / scale), Math.floor(y / scale), Math.floor(z / scale),
+                Math.floor(X / scale), Math.floor(Y / scale), Math.floor(Z / scale)]) }, partial.size)
+            }
           }
-        }
-      }, pending.state)
-      live.stop()
-      signal.throwIfAborted()
-      waiting = false
-      wait.textContent = ''
-      stage.textContent = 'Building schematic'
-      detail.textContent = 'Checking dimensions and placing blocks…'
-      await new Promise(resolve => setTimeout(resolve, 0))
-      signal.throwIfAborted()
-      candidates.push(response)
-      const next = await compileGenerated(response, base, async (block, choices) => {
+        }, pending.state)
+        candidates.push(response)
+        live.stop()
         signal.throwIfAborted()
-        stage.textContent = 'Choose a replacement'
-        detail.textContent = `Unsupported block: ${block}. Replace all uses in this build without regenerating.`
-        const select = document.createElement('select')
-        select.ariaLabel = 'Replacement block'
-        select.add(new Option('Choose a block…', ''))
-        for (const name of [...choices].sort()) select.add(new Option(name, name))
-        const apply = document.createElement('button')
-        apply.type = 'button'
-        apply.textContent = 'Replace and continue'
-        apply.disabled = true
-        select.onchange = () => { apply.disabled = !select.value }
-        wait.replaceChildren(select, apply)
-        chat.scrollTop = chat.scrollHeight
-        select.focus()
-        return new Promise<string>((resolve, reject) => {
-          const stop = () => reject(signal.reason)
-          signal.addEventListener('abort', stop, { once: true })
-          apply.onclick = () => {
-            signal.removeEventListener('abort', stop)
-            resolve(select.value)
-          }
-        }).finally(() => wait.replaceChildren())
-      }, signal, update)
+        waiting = false
+        wait.textContent = ''
+        stage.textContent = 'Building schematic'
+        detail.textContent = 'Checking dimensions and placing blocks…'
+        await new Promise(resolve => setTimeout(resolve, 0))
+        signal.throwIfAborted()
+        next = await compileGenerated(response, base, async (block, choices) => {
+          signal.throwIfAborted()
+          stage.textContent = 'Choose a replacement'
+          detail.textContent = `Unsupported block: ${block}. Replace all uses in this build without regenerating.`
+          const select = document.createElement('select')
+          select.ariaLabel = 'Replacement block'
+          select.add(new Option('Choose a block…', ''))
+          for (const name of [...choices].sort()) select.add(new Option(name, name))
+          const apply = document.createElement('button')
+          apply.type = 'button'
+          apply.textContent = 'Replace and continue'
+          apply.disabled = true
+          select.onchange = () => { apply.disabled = !select.value }
+          wait.replaceChildren(select, apply)
+          chat.scrollTop = chat.scrollHeight
+          select.focus()
+          return new Promise<string>((resolve, reject) => {
+            const stop = () => reject(signal.reason)
+            signal.addEventListener('abort', stop, { once: true })
+            apply.onclick = () => {
+              signal.removeEventListener('abort', stop)
+              resolve(select.value)
+            }
+          }).finally(() => wait.replaceChildren())
+        }, signal, update)
+        if (base?.requirements && next.plan.requirements === base.requirements) next.plan.requirements = [base?.requirements, resume ? '' : text].filter(Boolean).join('\n').slice(-4000)
+        pending.ready = next
+      } else live.stop()
       signal.throwIfAborted()
       // Prepare a self-contained download before the click. WebKit can leave blob:
       // downloads pending after receiving every byte. Keep the schematic local.
@@ -403,11 +493,15 @@ export function bindGenerator(
       detail.textContent = `${next.plan.size.join(' × ')} blocks · ${next.plan.ops.length} operations`
       await preview(next.file, signal)
       signal.throwIfAborted()
+      cancel.hidden = true
+      stage.textContent = 'Saving to shared library…'
+      await saveVersion(next.plan, { text, references, reply: next.reply })
       live.commit()
+      await buildDraft(draftId, null).catch(() => undefined)
+      draftId = `${model.id}:${model.active}`
       clearDraft()
       // Commit the conversation only once the viewer has accepted the file.
       setDownload(next.file, url)
-      if (base?.requirements && next.plan.requirements === base.requirements) next.plan.requirements = [base?.requirements, text === resume?.request ? '' : text].filter(Boolean).join('\n').slice(-4000)
       plan = next.plan
       turns.push({ text, references, reply: next.reply })
       const user = document.createElement('p'),
@@ -422,15 +516,8 @@ export function bindGenerator(
       prompt.value = feedback.textContent = ''
       prompt.placeholder = 'What should change?'
       send.textContent = 'Refine structure'
-      cancel.hidden = true
-      stage.textContent = 'Saving to shared library…'
-      let failed = false
-      try {
-        await saveVersion(next.plan, turns.at(-1))
-      } catch { failed = true; blocked = 'Unsaved changes. Download the schematic, then reopen the Model.' }
-      note.classList.toggle('warning', failed)
-      note.textContent = failed ? 'Version and message not saved. Download your .schem, then reopen the Model.'
-        : `Saved to shared library · ${model.name}`
+      note.classList.remove('warning')
+      note.textContent = `Saved to shared library · ${model.name}`
       history.scrollTop = history.scrollHeight
       chat.scrollTop = chat.scrollHeight
     } catch (e) {
@@ -442,25 +529,26 @@ export function bindGenerator(
           : 'Generation failed.'
       if (pending?.state.outline) {
         const n = pending.state.pages.length
-        feedback.textContent = `${signal.aborted ? 'Cancelled.' : feedback.textContent} ${n} validated ${n === 1 ? 'page' : 'pages'} retained. Retry resumes this build.`
+        const retained = n ? `${n} validated ${n === 1 ? 'page' : 'pages'} retained. Retry resumes this build.`
+          : 'Outline retained. Retry starts at section 1, page 1.'
+        feedback.textContent = `${signal.aborted ? 'Cancelled.' : feedback.textContent} ${retained}`
       }
-      if (!savedDraft && (candidates.length || !signal.aborted)) {
-        // Prefer the complete response over the last streamed preview.
-        if (streamed) candidates.push(streamed)
-        for (const candidate of candidates) {
-          const draft = await recoverDraft(candidate, base).catch(() => undefined)
-          if (!draft) continue
-          const url = await dataURL(draft.file).catch(() => '')
-          if (!url) break
-          draft.plan.requirements = [base?.requirements, text].filter(Boolean).join('\n').slice(-4000)
-          savedDraft = { ...draft, request: text, error: feedback.textContent ?? '' }
-          draftLink.href = url
-          draftLink.download = draft.file.name
-          recovery.hidden = false
-          break
+      if (pending) {
+        pending.error = feedback.textContent ?? ''
+        if (!pending.ready) {
+          if (streamed) candidates.push(streamed)
+          for (const candidate of candidates) {
+            const draft = await recoverDraft(candidate, base).catch(() => undefined)
+            if (!draft) continue
+            draft.plan.requirements ||= [base?.requirements, text].filter(Boolean).join('\n').slice(-4000)
+            pending.partial = draft
+            break
+          }
+          if (!pending.state.outline && candidates.length && !pending.partial) pending.candidate = candidates[0]
         }
+        const local = await buildDraft(draftId, pending).then(() => true, () => false)
+        await showDraft(pending, local)
       }
-      send.textContent = 'Retry'
     } finally {
       active = undefined
       lock(false)
@@ -468,7 +556,7 @@ export function bindGenerator(
       card.hidden = true
       send.hidden = false
       cancel.hidden = true
-      if (savedDraft && !signal.aborted && !plan) viewDraft.click()
+      if (pending?.partial && !pending.ready && !signal.aborted && !plan) viewDraft.click()
     }
   }
   let revision = 0
@@ -488,7 +576,10 @@ export function bindGenerator(
     async save() {
       if (!plan || active) throw Error('No editable build')
       lock(true)
-      try { await saveVersion(plan) } finally { lock(false) }
+      try {
+        await saveVersion(plan)
+        if (model) draftId = `${model.id}:${model.active}`
+      } finally { lock(false) }
     },
   }
 }

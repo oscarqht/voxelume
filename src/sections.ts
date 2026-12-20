@@ -33,15 +33,17 @@ export async function stages(
   supported: (block: string) => boolean,
   draft?: (plan: Plan) => void,
 ): Promise<Plan> {
-  const span = Number(text.replace(/(\d),(?=\d{3}\b)/g, '$1').match(/\b(\d{3,})[ -]*blocks?\b/i)?.[1] ?? 0)
-  const dimensions = text
+  const normalized = text.replace(/(\d),(?=\d{3}(?:\b|[xX]))/g, '$1')
+  const span = Number(normalized.match(/\b(\d{3,})[ -]*blocks?\b/i)?.[1] ?? 0)
+  const dimensions = normalized
     .match(/\b(\d+)\s*[x×]\s*(\d+)\s*[x×]\s*(\d+)\b/i)
     ?.slice(1)
     .map(Number)
   const complex =
     span >= 256 ||
     /\b(huge|massive|megacity|metropolis|multi-stage|entire city)\b/i.test(text) ||
-    /\b\d{3,}\s*[x×]\s*\d+/i.test(text)
+    dimensions?.some(n => n >= 256) ||
+    /\b\d{3,}\s*[x×]\s*\d+/i.test(normalized)
   if (!state.outline) {
     let result: unknown
     if (!complex) {
@@ -73,7 +75,9 @@ export async function stages(
       try {
         const raw = (result ?? await request(`${manifest} ${constraints}${correction}`, label)) as Outline
         signal.throwIfAborted()
-        capacity(raw?.size, previous?.ops.length ?? 0)
+        if (!Array.isArray(raw?.size) || raw.size.length !== 3 || !raw.size.every(Number.isInteger))
+          throw Error('Invalid outline size: provide [width,height,depth] as three integers.')
+        capacity(raw.size, previous?.ops.length ?? 0)
         if (dimensions?.some((n, i) => raw.size[i] !== n) ||
             raw.size.some((v, i) => v < (previous?.size[i] ?? 1)) || Math.max(...raw.size) < span)
           issue = 'Dimensions do not match the requested or existing build.'
@@ -91,7 +95,7 @@ export async function stages(
         }
       } catch (e) {
         signal.throwIfAborted()
-        if (!(e instanceof Error && /section outline too large|output limit|incomplete JSON/i.test(e.message))) throw e
+        if (!(e instanceof Error && /invalid outline size|section outline too large|output limit|incomplete JSON/i.test(e.message))) throw e
         issue = e.message
       }
       if (attempt) throw Error(`${issue} Retry planning.`)
@@ -122,46 +126,23 @@ export async function stages(
     if (section > sections.length) return plan
     const page = last?.more ? last.page + 1 : 1
     const label = `Section ${section} of ${sections.length} · page ${page}`
+    let correction = ''
     for (let attempt = 0; ; attempt++) {
       if (++requests > 80) throw Error('Automatic request budget reached. Retry to resume.')
       const title = attempt ? `Retrying ${label}` : label
-      update({ characters: 0, stage: title, detail: sections[section - 1] })
-      const instruction = `Design: ${JSON.stringify(state.outline)}. Generate ONLY section ${section}, page ${page}. Return the normal plan plus numeric section:${section}, page:${page}, boolean more and a summary. Use exact global size and coordinates. At most ${attempt ? 60 : 180} ops; set more:true if unfinished, false only when complete. No repeats. Include any complete creature list only once. Prior page notes: ${JSON.stringify(pages.slice(-8).map((p) => p.summary.slice(0, 250)))}. Recent joins: ${JSON.stringify(plan.ops.slice(-16))}`
+      update({ characters: 0, stage: title, checkedPages: pages.length, detail: correction || sections[section - 1] })
+      const instruction = `Design: ${JSON.stringify(state.outline)}. Generate ONLY section ${section}, page ${page}: ${sections[section - 1]}.
+Return one JSON object with these top-level fields: {"section":${section},"page":${page},"size":[${size}],"more":false,"summary":"work done","ops":[["fill","stone",0,0,0,0,0,0]]}. Replace the example ops with actual work. Use global coordinates from [0,0,0] through [${size.map(n => n - 1)}] inclusive.
+At most ${attempt ? 60 : 180} ops; set more:true if unfinished, false only when complete. No repeats. Include any complete creature list only once. Prior page notes: ${JSON.stringify(pages.slice(-8).map((p) => p.summary.slice(0, 250)))}. Recent joins: ${JSON.stringify(plan.ops.slice(-16))}
+${correction && `The previous page was rejected: ${correction} Return the entire corrected page, not a delta. Preserve all requested features.`}`
       try {
-        const part = (await request(instruction, title)) as Page
+        const response = await request(instruction, title)
         signal.throwIfAborted()
-        if (
-          !part ||
-          part.section !== section ||
-          part.page !== page ||
-          typeof part.more !== 'boolean' ||
-          typeof part.summary !== 'string' ||
-          !part.summary.trim() ||
-          JSON.stringify(part.size) !== JSON.stringify(size) ||
-          !Array.isArray(part.ops) ||
-          !part.ops.length ||
-          [part.creatures, part.entities, part.inventories, part.moves].some(
-            (a) => a !== undefined && !Array.isArray(a),
-          ) ||
-          (part.creatures && plan.creatures) ||
-          part.ops.some(
-            (op) =>
-              !Array.isArray(op) ||
-              op.length !== 8 ||
-              !['fill', 'shell'].includes(op[0]) ||
-              typeof op[1] !== 'string' ||
-              op[1].length > 160 ||
-              !supported(op[1]) ||
-              size.some((v, i) => {
-                const lo = Number(op[i + 2]),
-                  hi = Number(op[i + 5])
-                return (
-                  !Number.isInteger(op[i + 2]) || !Number.isInteger(op[i + 5]) || lo < 0 || hi < lo || hi >= v
-                )
-              }),
-          )
-        )
-          throw Error('Invalid section response.')
+        const part = checkedPage(response, section, page, size, supported)
+        if (part.creatures && plan.creatures?.length) {
+          if (part.creatures.length) throw Error('Invalid section response: omit the already supplied creature list.')
+          delete part.creatures
+        }
         // A large empty bounding box must not substitute for a requested span.
         if (!previous && span && section === sections.length && !part.more) {
           const low = [...size],
@@ -196,8 +177,56 @@ export async function stages(
           )
         )
           throw e
+        correction = /section response/i.test(e.message) ? e.message : 'The response was interrupted. Use a shorter page with more:true if needed.'
       }
     }
     draft?.(plan)
   }
+}
+
+// The active request determines page identity and dimensions. Never guess completion,
+// accept a conflicting identity, or drop an operation to make a page pass.
+function checkedPage(response: unknown, section: number, page: number, size: number[],
+  supported: (block: string) => boolean): Page {
+  const invalid = (reason: string) => Error(`Invalid section response (section ${section}, page ${page}): ${reason}`)
+  if (!response || typeof response !== 'object' || Array.isArray(response) || 'sections' in response)
+    throw invalid('Return one page of operations, not an outline.')
+  const raw = response as Page
+  const matches = (value: unknown, expected: number) => value === expected || value === String(expected)
+  if ((raw.section !== undefined && !matches(raw.section, section)) ||
+      (raw.page !== undefined && !matches(raw.page, page)))
+    throw invalid(`Expected section ${section}, page ${page}.`)
+  if (raw.size !== undefined && (!Array.isArray(raw.size) || raw.size.length !== 3 ||
+      size.some((n, i) => !matches(raw.size[i], n))))
+    throw invalid(`Use global size [${size}], not local dimensions.`)
+  const flag: unknown = raw.more
+  const more = flag === 'true' ? true : flag === 'false' ? false : flag
+  if (typeof more !== 'boolean') throw invalid('Specify more:true if unfinished or more:false if complete.')
+  for (const key of ['creatures', 'entities', 'inventories', 'moves'] as const) {
+    const records = raw[key]
+    if (records === undefined) continue
+    if (!Array.isArray(records)) throw invalid(`${key} must be an array.`)
+    const index = records.findIndex(item => !item || typeof item !== 'object' || Array.isArray(item))
+    if (index !== -1) throw invalid(`${key}[${index}] must be an object.`)
+  }
+  if (!Array.isArray(raw.ops) || !raw.ops.length) throw invalid('Include a nonempty ops array.')
+  const ops = raw.ops.map((op, index): Plan['ops'][number] => {
+    const label = `Operation ${index + 1}`
+    if (!Array.isArray(op) || op.length !== 8 || !['fill', 'shell'].includes(op[0]))
+      throw invalid(`${label} must be [fill or shell,block,x1,y1,z1,x2,y2,z2].`)
+    const [kind, block, x, y, z, X, Y, Z] = op
+    if (typeof block !== 'string' || block.length > 160 || !supported(block)) {
+      const name = typeof block === 'string' && /^[a-z0-9_:[\],=-]{1,160}$/i.test(block) ? ` (${block})` : ''
+      throw invalid(`${label} uses an unsupported block or state${name}. Use a valid Java block ID and properties.`)
+    }
+    for (let i = 0; i < 3; i++) {
+      for (const value of [op[i + 2], op[i + 5]]) {
+        if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value >= size[i])
+          throw invalid(`${label} needs integer ${'XYZ'[i]} coordinates from 0 to ${size[i] - 1}.`)
+      }
+    }
+    return [kind, block, Math.min(x, X), Math.min(y, Y), Math.min(z, Z), Math.max(x, X), Math.max(y, Y), Math.max(z, Z)]
+  })
+  const summary = typeof raw.summary === 'string' && raw.summary.trim() || `Section ${section}, page ${page}`
+  return { ...raw, section, page, size, more, summary, ops }
 }

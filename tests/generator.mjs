@@ -62,7 +62,11 @@ const provider = createServer(async (req, res) => {
     return res.end(JSON.stringify({ error: { code: missing === 'route' ? 'route_not_found' : 'model_not_found', message: 'test-only' } }))
   }
   const content = JSON.stringify(response)
-  if (mode === 'pause') await new Promise(resolve => res.once('close', resolve))
+  if (mode === 'pause') {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    res.write(': connected\n\n')
+    await new Promise(resolve => res.once('close', resolve))
+  }
   if (res.destroyed) return
   if (mode === 'reject' && requests.at(-1).body.stream) {
     res.writeHead(400)
@@ -223,6 +227,7 @@ try {
     await page.fill('#prompt', 'Build a cottage')
     await page.click('#send')
     await page.getByText(/No new output for .*Provider limits: 30 min total, 10 min idle/).waitFor({ timeout: 20000 })
+    await page.getByText(/Last server signal [0-5]s ago.*No new output for/).waitFor({ timeout: 5000 })
     await shot('waiting')
     await page.click('#cancel')
     await page.waitForSelector('#build-progress', { state: 'hidden' })

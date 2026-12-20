@@ -39,7 +39,12 @@ export function fixture(name:string, state:string, box:Box) {
     box(a,y,a,16-a,Y,b,m); box(a,y,16-b,16-a,Y,16-a,m)
     box(a,y,b,b,Y,16-b,m); box(16-b,y,b,16-a,Y,16-b,m)
   }
-  if (name.endsWith('_sign') || name.endsWith('_banner')) {
+  if (name === 'beacon') {
+    // Inset the foot slightly so it never shares a face with the glass.
+    box(0,0,0,16,16,16,material('beacon_glass',1))
+    box(2,.25,2,14,3,14,material('obsidian'))
+    box(3,3,3,13,13,13,material('beacon',3))
+  } else if (name.endsWith('_sign') || name.endsWith('_banner')) {
     const wall = name.includes('_wall_'), hanging = name.endsWith('_hanging_sign'), banner = name.endsWith('_banner')
     const turn = wall ? undefined : (Math.round(num('rotation')/4)+2)%4
     const z = wall ? 14 : 7

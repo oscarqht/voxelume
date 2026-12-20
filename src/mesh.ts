@@ -5,6 +5,7 @@ import type { Schematic } from './schematic.ts'
 export interface Batch {
   tiles: string[]
   group: number
+  beams?: [number, number, number][]
   wind?: boolean
   waterDepth?: Uint8Array
   vertices: Float32Array
@@ -106,12 +107,28 @@ export function mesh({ width: w, height: h, length: d, palette, ids }: Schematic
         }
     return true
   }
+  const beams: NonNullable<Batch['beams']> = []
+  const beacon = palette.indexOf('beacon')
+  const mineral = palette.map(name => /^(iron|gold|diamond|emerald|netherite)_block$/.test(name))
+  function activeBeacon(i: number, x: number, z: number) {
+    if (i < w * d || x === 0 || z === 0 || x === w - 1 || z === d - 1) return false
+    for (let dz = -1; dz <= 1; dz++)
+      for (let dx = -1; dx <= 1; dx++)
+        if (!mineral[ids[i - w * d + dz * w + dx]]) return false
+    for (let j = i + w * d; j < ids.length; j += w * d) {
+      const id = ids[j]
+      if (id && palette[id] !== 'bedrock' && (types[id].solid || palette[id] === 'tinted_glass')) return false
+    }
+    return true
+  }
   let total = 0
   for (let i = 0; i < ids.length; i++) {
     if (!ids[i]) continue
     const x = i % w,
       y = Math.floor(i / (w * d)),
       z = Math.floor(i / w) % d
+    if (ids[i] === beacon && activeBeacon(i, x, z))
+      beams.push([x + 0.5 - w / 2, y + 13 / 16 - h / 2, z + 0.5 - d / 2])
     const b = types[ids[i]], liquid = fluids[ids[i]]
     const height = !liquid || liquid.level >= 8 || fluids[ids[i + w * d]]?.kind === liquid.kind
       ? 1 : (8 - liquid.level) / 9
@@ -212,5 +229,6 @@ export function mesh({ width: w, height: h, length: d, palette, ids }: Schematic
       }
   }
   buffers.forEach((_, group) => flush(group))
+  if (beams.length && batches.length) batches[0].beams = beams
   return batches
 }

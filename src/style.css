@@ -1352,7 +1352,7 @@ body:not(.exploring) #overview,
 #circuit button { padding: 8px; border-radius: 9px; background: #32494b; color: white; text-transform: capitalize; }
 #circuit button:hover { background: #186854; }
 
-#export-model { color: var(--mint); background: light-dark(#193b4d12, #ffffff12); }
+#set-thumbnail, #export-model { color: var(--mint); background: light-dark(#193b4d12, #ffffff12); }
 #export-panel { width: min(480px,94vw); padding: 22px; max-height: 92dvh; overflow: auto; font-size: 13px; }
 #export-panel form { float: right; }
 #export-panel form button { font-size: 22px; width: 32px; height: 32px; }

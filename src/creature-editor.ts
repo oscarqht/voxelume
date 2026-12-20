@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { createElement, PawPrint } from 'lucide'
 import { miniature } from './creature-model.ts'
 import { species, limit, settle, type Creature } from './creatures.ts'
 import { editCreatures, type Schematic } from './schematic.ts'
@@ -18,7 +19,10 @@ export function creatureEditor(
   const toggle = document.createElement('button'),
     panel = document.createElement('section')
   toggle.id = 'creatures'
-  toggle.textContent = 'Creatures'
+  toggle.title = 'Creatures'
+  const toggleLabel = document.createElement('span')
+  toggleLabel.textContent = 'Creatures'
+  toggle.append(createElement(PawPrint), toggleLabel)
   toolbar.append(toggle, panel)
   panel.hidden = true
   panel.className = 'creature-editor surface'

@@ -511,6 +511,8 @@ nav .divider {
   font-variant-numeric: tabular-nums;
   font-weight: 480;
 }
+#stats-toggle, #creatures > svg { display: none; }
+#stats-values { display: flex; align-items: center; gap: inherit; }
 .stats svg {
   width: 15px;
   height: 15px;
@@ -689,7 +691,6 @@ dt {
 }
 @media (max-width: 940px) {
   .stats {
-    bottom: calc(var(--gap) + var(--dock));
     font-size: 11px;
     padding: 9px 11px;
   }
@@ -764,7 +765,6 @@ dt {
   }
 }
 @media (max-height: 510px) {
-  .stats,
   #gizmo {
     display: none;
   }
@@ -801,8 +801,48 @@ dt {
   nav { left: min(50%, 100% - 820px); }
 }
 @media (max-width: 1340px) {
+  /* Keep the camera tools centered until the mode controls need the space. */
+  nav { left: min(50%, 100% - 536px); }
+  .stats, #camera-row { bottom: calc(var(--gap) + 6px); }
+  #views > button > span, #modes > button > span, #placement > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  #creatures > svg { display: block; }
+  .stats.surface { padding: 0; z-index: 5; }
+  #stats-toggle { display: flex; height: 36px; padding: 0 12px; gap: 8px; }
+  #stats-values {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 6px);
+    padding: 10px;
+    border-radius: inherit;
+    background: inherit;
+    box-shadow: inherit;
+    white-space: nowrap;
+  }
+  #stats-toggle[aria-expanded='false'] + #stats-values { display: none; }
+}
+@media (740px < width <= 840px) {
+  nav { left: calc(50% - 96px); gap: 1px; }
+  nav button { width: 33px; }
+  #camera-row { gap: 6px; }
+  #camera-row #modes > button { padding-inline: 6px; }
+  #stats-toggle { padding-inline: 6px; gap: 4px; }
+}
+@media (width > 740px) and (max-height: 510px) {
+  .stats, #camera-row { bottom: 7px; }
+}
+@media (max-width: 740px) {
   :root { --dock: 112px; }
-  #camera-row { bottom: calc(var(--gap) + 61px); }
+  nav { left: 50%; }
+  .stats, #camera-row { bottom: calc(var(--gap) + 61px); }
+}
+@media (max-width: 375px) {
+  #stats-toggle > :not(:first-child) { display: none; }
 }
 #camera-row #views {
   position: relative;
@@ -1005,10 +1045,6 @@ body:not(.exploring) #overview,
     font-size: 12px;
     height: 29px;
   }
-  #modes #vr span,
-  #views > button svg:first-child {
-    display: none;
-  }
   #camera-row #views > button {
     gap: 5px;
     padding: 0 7px;
@@ -1018,12 +1054,6 @@ body:not(.exploring) #overview,
   }
   #guide {
     bottom: max(10px, env(safe-area-inset-bottom));
-  }
-}
-@media (max-width: 400px) {
-  .stats svg,
-  #modes button:not(#vr) svg {
-    display: none;
   }
 }
 @media (max-width: 355px) {
@@ -1159,13 +1189,7 @@ body:not(.exploring) #overview,
   top: calc(var(--gap) + var(--placement-height));
   left: var(--gap);
   width: min(346px, 100% - 2 * var(--gap));
-  max-height: calc(100% - 2 * var(--gap) - var(--dock) - var(--placement-height) - var(--stats-space, 0px));
-}
-@media (max-width: 940px) {
-  #ai-panel { --stats-space: 48px; }
-}
-@media (max-width: 450px) and (min-height: 771px) {
-  #ai-panel { --stats-space: 86px; }
+  max-height: calc(100% - 2 * var(--gap) - var(--dock) - var(--placement-height));
 }
 #ai-panel:has(#ai[hidden]),
 .exploring #ai-panel {
@@ -1392,19 +1416,8 @@ body:not(.exploring) #overview,
 #modes .creature-editor button:hover, #modes .creature-editor button[aria-pressed=true] { background: light-dark(#d9f3eb, #386357); }
 #modes .creature-editor button:disabled { opacity: .45; }
 @media (max-width: 740px) {
-  :root { --dock: 154px; }
-  #placement, #modes #creatures {
-    position: absolute;
-    bottom: calc(100% + 7px);
-    right: 0;
-    height: 34px;
-    background: light-dark(#fffffffa, #181e26ed);
-  }
-  #modes #creatures { right: 124px; }
-  #angles, #modes .creature-editor { bottom: calc(100% + 49px); }
+  #placement { height: 36px; padding: 0 10px; }
   #modes .creature-editor { left: auto; right: 0; }
-  .exploring #modes #creatures { position: static; background: transparent; height: 29px; }
-  .exploring #modes .creature-editor { bottom: calc(100% + 8px); }
   #modes .creature-editor.placing > :is(select,div:nth-of-type(3),div:last-child) { display: none; }
 }
 

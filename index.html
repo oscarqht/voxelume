@@ -54,7 +54,7 @@
       <canvas id="measurements" aria-label="Player and schematic dimensions in blocks" hidden></canvas>
       <div id="camera-row">
         <div id="views" class="dropdown">
-          <button class="surface" aria-expanded="false" aria-controls="angles">
+          <button class="surface" aria-expanded="false" aria-controls="angles" title="Camera view">
             <i data-lucide="box"></i><span id="view">Perspective</span><i data-lucide="chevron-down"></i>
           </button>
           <div id="angles" class="menu surface" hidden>
@@ -63,12 +63,12 @@
           </div>
         </div>
         <div class="surface" id="modes" role="group" aria-label="Explore schematic" hidden>
-          <button id="overview" title="Back to orbit (Esc)"><i data-lucide="orbit"></i>Orbit</button>
+          <button id="overview" title="Back to orbit (Esc)"><i data-lucide="orbit"></i><span>Orbit</span></button>
           <button id="walk" aria-pressed="false" title="First person · Walk">
-            <i data-lucide="footprints"></i>Walk
+            <i data-lucide="footprints"></i><span>Walk</span>
           </button>
           <button id="fly" aria-pressed="false" title="First person · Fly">
-            <i data-lucide="navigation"></i>Fly
+            <i data-lucide="navigation"></i><span>Fly</span>
           </button>
           <span class="divider"></span>
           <button id="vr" title="Immersive WebXR" aria-label="Enter VR">
@@ -83,7 +83,7 @@
         </div>
         <button id="placement" class="surface" aria-pressed="false" aria-controls="placement-info"
           title="Show player and XYZ dimensions" disabled>
-          <i data-lucide="ruler"></i>Placement
+          <i data-lucide="ruler"></i><span>Placement</span>
         </button>
       </div>
       <div id="placement-info" class="surface" hidden>
@@ -264,8 +264,13 @@
         </div>
       </div>
       <div class="stats surface" hidden>
-        <i data-lucide="boxes"></i><span id="count"></span><span class="divider"></span
-        ><i data-lucide="scaling"></i><span id="size" title="Width × height × length"></span>
+        <button id="stats-toggle" aria-expanded="false" aria-controls="stats-values" aria-label="Block count and dimensions" title="Block count and dimensions">
+          <i data-lucide="boxes"></i><span class="divider"></span><i data-lucide="scaling"></i>
+        </button>
+        <div id="stats-values">
+          <i data-lucide="boxes"></i><span id="count"></span><span class="divider"></span
+          ><i data-lucide="scaling"></i><span id="size" title="Width × height × length"></span>
+        </div>
       </div>
       <nav class="surface" aria-label="Camera tools">
         <button id="orbit" aria-pressed="true" title="Orbit"><i data-lucide="orbit"></i></button>

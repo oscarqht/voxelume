@@ -96,3 +96,26 @@ test('actor identities, equipment, passengers and trades survive edits without d
   await assert.rejects(compile({size,ops:[],moves:[{source:0,pos:[-1,0,0]}]},p))
   await assert.rejects(compile({size,ops:[],creatures:[]},p),/source IDs/)
 })
+
+test('literal beds and hanging lanterns survive edits without generating halves or supports', async () => {
+  const size = [3,3,2]
+  const source = await raw((await compile({size,ops:[put('stone',0),put('deepslate_tiles',1),
+    ['fill','glass',0,1,1,0,1,1],['fill','polished_blackstone_brick_slab[type=top]',0,2,1,0,2,1]]})).file)
+  const palette = source.Blocks.Palette
+  for (const [from,to] of [['stone','gray_bed[facing=east]'],['glass','lantern[hanging=true]']]) {
+    palette['minecraft:'+to] = palette['minecraft:'+from]
+    delete palette['minecraft:'+from]
+  }
+  source.Metadata = {Name:'Literal cells'}
+  const original = await importedPlan(await fileOf(source))
+  const edited = await compile({size,ops:[put('gold_block',2)]},original)
+  const reopened = await save(edited.plan)
+  const result = await raw(reopened.file)
+  const states = blocks => Array.from(blocks.Data,id=>Object.keys(blocks.Palette).find(k=>+blocks.Palette[k]===id))
+  const expected = states(source.Blocks)
+  expected[2] = 'minecraft:gold_block'
+  assert.deepEqual(states(result.Blocks),expected)
+  assert.deepEqual(result.Metadata,source.Metadata)
+  await assert.rejects(compile({size,ops:[put('stone',0)]},original),/Protected imported block/)
+  await assert.rejects(compile({size,ops:[put('gray_bed[facing=east]',0),put('stone',1)]}),/matching foot and head/)
+})

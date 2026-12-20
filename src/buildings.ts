@@ -29,6 +29,17 @@ function describe(state: string) {
 }
 type Cell = ReturnType<typeof describe>
 
+function supportsLantern(above: Cell) {
+  return above.full || above.fence || above.wall ||
+    (above.name === 'chain' && (above.p.axis ?? 'y') === 'y') ||
+    (above.name.endsWith('_trapdoor') && above.p.open !== 'true' && above.p.half !== 'top') ||
+    ((above.stair || above.name.endsWith('_slab')) && above.p.type !== 'top' && above.p.half !== 'top')
+}
+
+export function lanternSupports(palette: string[]) {
+  return palette.map(state => supportsLantern(describe(state)))
+}
+
 function corner(a: Cell, at: (direction: number) => Cell) {
   const sameHalf = (b: Cell) => b.stair && (b.p.half ?? 'bottom') === (a.p.half ?? 'bottom')
   for (const offset of [0, 2]) {
@@ -56,7 +67,7 @@ export class SupportError extends Error {
 }
 
 // Derive only after overlays, leaving the editable plan free of stale connections.
-export function resolvePlacement(ids: Uint16Array, palette: Map<string, number>, w: number, d: number, draft: boolean) {
+export function resolvePlacement(ids: Uint16Array, palette: Map<string, number>, w: number, d: number, draft: boolean, protectedCells?: ReadonlyMap<number, unknown>) {
   const cells = [...palette.keys()].map(describe)
   const layer = w * d
   const position = (i: number): [number, number, number] => [i % w, Math.floor(i / layer), Math.floor((i % layer) / w)]
@@ -81,14 +92,14 @@ export function resolvePlacement(ids: Uint16Array, palette: Map<string, number>,
   const done = new Uint8Array(cells.some(a => /_(door|bed)$/.test(a.name)) ? ids.length : 0)
   for (let i = 0; i < done.length; i++) {
     const a = get(i), bed = a.name.endsWith('_bed')
-    if (done[i] || (!bed && !a.name.endsWith('_door'))) continue
+    if (done[i] || (!bed && !a.name.endsWith('_door')) || protectedCells?.has(i)) continue
     const key = bed ? 'part' : 'half', first = bed ? 'foot' : 'lower', second = bed ? 'head' : 'upper'
     const reverse = a.p[key] === second
     const j = bed ? side(i, a.f + (reverse ? 2 : 0)) : i + (reverse ? -layer : layer)
     const b = get(j)
     const mismatch = b.name !== a.name || (b.p[key] && b.p[key] !== (reverse ? first : second)) ||
       Object.keys(b.p).some(k => k !== key && a.p[k] && a.p[k] !== b.p[k])
-    if (j < 0 || j >= ids.length || done[j] || (ids[j] && mismatch) || (reverse && !ids[j])) {
+    if (j < 0 || j >= ids.length || done[j] || protectedCells?.has(j) || (ids[j] && mismatch) || (reverse && !ids[j])) {
       if (draft) continue
       throw Error(`${a.name} needs two clear cells or matching ${first} and ${second} halves.`)
     }
@@ -152,12 +163,10 @@ export function resolvePlacement(ids: Uint16Array, palette: Map<string, number>,
       }
       put(i, a, fields)
     } else if (/^(soul_)?(lantern|torch)$/.test(a.name)) {
+      if (protectedCells?.has(i)) continue
       const below = get(i - layer), above = get(i + layer)
       const floor = below.full || below.fence || below.wall || below.p.type === 'top' || (below.p.half === 'top' && below.p.open !== 'true')
-      const ceiling = above.full || above.fence || above.wall ||
-        (above.name === 'chain' && (above.p.axis ?? 'y') === 'y') ||
-        (above.name.endsWith('_trapdoor') && above.p.open !== 'true' && above.p.half !== 'top') ||
-        ((above.stair || above.name.endsWith('_slab')) && above.p.type !== 'top' && above.p.half !== 'top')
+      const ceiling = supportsLantern(above)
       // A bottom-layer fixture can rest on terrain outside the schematic.
       const torch = a.name.endsWith('torch')
       if (!draft && i >= layer && !floor && (torch || !ceiling)) {

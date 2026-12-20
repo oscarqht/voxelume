@@ -108,7 +108,7 @@ function download(id: string) {
   return a
 }
 const privacy =
-  'Everyone with server access can view, edit and delete Models, conversations and media. Versions and references stay on disk until deleted. Videos can use significant storage.'
+  'Everyone with server access can view, edit and delete Models, conversations and media. Versions and references stay on disk until deleted. Render settings and full texture ZIPs are shared across versions. Videos and ZIPs use server storage.'
 export function bindLibrary(
   toggle: HTMLButtonElement,
   thumbnail: (file: File) => Promise<string>,

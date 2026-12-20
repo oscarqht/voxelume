@@ -107,7 +107,9 @@ Third-party runtime notices are included in the offline HTML and `dist/THIRD-PAR
 
 ## Block textures
 
-Use **Render settings → Block textures → Import Java ZIP** in the web or offline viewer. **Use built-in** restores the original art without resetting the camera, lighting or schematic. Overrides are local to the current schematic and clear on load or reload. No Minecraft textures are included. Use a pack you have permission to use.
+Use **Render settings → Block textures → Import Java ZIP** in the web or offline viewer. **Use built-in** restores the original art without resetting the camera, lighting or schematic. No Minecraft textures are included. Use only packs you have permission to share.
+
+In the shared library, Render settings and the entire imported ZIP save automatically to the server for the Model, across all versions. Everyone with library access can read and change them. Reopen a Model to see the last successful save. **Use built-in** removes the stored ZIP; **Reset settings** also resets lighting, effects, background and base height. Replacing a pack or deleting a Model releases its old pack storage for reuse. Standalone and offline viewers keep changes local to the session.
 
 - Standard stored or deflated ZIP, up to 64 MiB and 20,000 entries. Place PNGs under `assets/minecraft/textures/block/` (`blocks/` also works), optionally inside one enclosing folder. No metadata required. The viewer reads matching names only, up to 1,024 candidates, 512 KiB per PNG and 16 MiB combined compressed + expanded data.
 - Names include `oak_planks`, `oak_log`, `oak_log_top`, `grass_block_top`, `grass_block_side`, `grass_block_side_overlay`, `dirt`, and `furnace_front`. Stairs and slabs borrow their base material. Grayscale foliage, grass and water use fixed tints, not biome maps. Missing or unreadable tiles keep built-in art. A failed import leaves the previous selection intact.

@@ -90,10 +90,8 @@ const home = () => location.assign(location.pathname)
 function image(id: string, card?: Card) {
   const img = node('img')
   if (card?.cover) {
-    img.style.objectFit = 'contain'
     img.onerror = () => {
       img.onerror = null
-      img.style.objectFit = ''
       img.src = part(id, 'image')
     }
     img.src = part(card.id, 'cover') + '&token=' + encodeURIComponent(card.cover)

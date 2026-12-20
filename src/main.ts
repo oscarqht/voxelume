@@ -277,6 +277,14 @@ $('#reset').onclick = () => {
     input.dispatchEvent(new Event('input'))
   }
 }
+const statsToggle = $<HTMLButtonElement>('#stats-toggle')
+statsToggle.onclick = () => {
+  statsToggle.ariaExpanded = String(statsToggle.ariaExpanded !== 'true')
+}
+statsToggle.onblur = () => { statsToggle.ariaExpanded = 'false' }
+statsToggle.onkeydown = (event) => {
+  if (event.key === 'Escape') statsToggle.ariaExpanded = 'false'
+}
 const angles = buttons('#angles button')
 function spin(on: boolean) {
   controls.autoRotate = on

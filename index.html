@@ -244,6 +244,10 @@
             <div>
               Each request sends all chat images, original videos (including audio), instructions and the build plan to the AI provider.
             </div>
+            <div id="import-sharing" hidden>
+              <label><input id="share-plan" type="checkbox" autocomplete="off" /> Share this imported plan with AI for this request only</label>
+              <div>The provider receives dimensions, block types, states and coordinates, recent messages and references. The original .schem stays on the server. New versions use generated metadata and the standard paste offset.</div>
+            </div>
             <div id="build-progress" hidden>
               <div><strong id="build-stage" role="status"></strong><span id="elapsed" role="timer"></span></div>
               <div id="build-detail"></div>

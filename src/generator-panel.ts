@@ -5,7 +5,7 @@ import { decode } from './schematic.ts'
 import { preset } from './interview.ts'
 import { bindSave } from './save-schematic.ts'
 import { providerIdleTimeout, providerTimeout, type Activity } from './plan-stream.ts'
-import { bindLibrary, key, store, confirmAction, type Model } from './library.ts'
+import { bindLibrary, key, store, type Model } from './library.ts'
 import { blockState, generate, compile, compileGenerated, recoverDraft, type Plan, type Turn } from './generation.ts'
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -88,6 +88,7 @@ export function bindGenerator(
     chat = el('ai-panel')
   const feedback = el('feedback'),
     send = el<HTMLButtonElement>('send'),
+    sharePlan = el<HTMLInputElement>('share-plan'),
     cancel = el('cancel'),
     picker = el<HTMLInputElement>('references'),
     prompt = el<HTMLTextAreaElement>('prompt'),
@@ -132,6 +133,11 @@ export function bindGenerator(
       }),
     )
   }
+  function updateSharing() {
+    const needsConsent = model?.imported && !sharePlan.checked
+    send.disabled = el<HTMLButtonElement>('draft-continue').disabled = library.disabled || !!needsConsent
+  }
+  sharePlan.onchange = updateSharing
   function lock(value: boolean) {
     library.disabled = value
     updateCoverButton()
@@ -139,6 +145,7 @@ export function bindGenerator(
       HTMLInputElement | HTMLSelectElement | HTMLButtonElement | HTMLTextAreaElement
     >('input,select,button,textarea'))
       if (control !== cancel && control.id !== 'ai-close') control.disabled = value
+    updateSharing()
   }
   el('attach').onclick = () => picker.click()
   picker.onchange = () => {
@@ -305,6 +312,8 @@ export function bindGenerator(
         history.append(user, answer)
       }
       model = row
+      sharePlan.checked = false
+      el('import-sharing').hidden = !row.imported || !!blocked
       clearDraft()
       draftId = `${row.id}:${row.active ?? 'new'}`
       feedback.textContent = blocked
@@ -370,8 +379,8 @@ export function bindGenerator(
         : 'Describe a structure or attach an image or video.'
       return
     }
-    if (model.imported && !await confirmAction('Share imported build with AI?',
-      'The configured AI provider will receive dimensions, block types, states and coordinates, the current plan, recent messages and references, and your new request. The original .schem stays on this server. New versions use generated metadata and the standard paste offset.', 'Send to AI')) return
+    if (model.imported && !sharePlan.checked) return
+    sharePlan.checked = false
     active = new AbortController()
     const { signal } = active
     note.textContent = ''

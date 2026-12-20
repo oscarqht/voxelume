@@ -60,6 +60,14 @@ Optional top-level entities array: one object per configured cell, never raw NBT
 Use ONLY these exact block strings (Java properties allowed): floating_water floating_lava ${blocks.join(' ')}`
 
 type Op = ['fill' | 'shell', string, number, number, number, number, number, number]
+function validOperation(op: Op, size: number[]) {
+  if (!Array.isArray(op) || op.length !== 8) return false
+  const [kind, block, x, y, z, X, Y, Z] = op
+  return (kind === 'fill' || kind === 'shell') && typeof block === 'string' && block.length <= 160 &&
+    op.slice(2).every(Number.isInteger) && x >= 0 && y >= 0 && z >= 0 &&
+    x <= X && y <= Y && z <= Z && X < size[0] && Y < size[1] && Z < size[2]
+}
+
 export interface Plan {
   preserved?: string
   moves?: ActorEdit[]
@@ -114,7 +122,7 @@ async function assemblePlan(raw: unknown, previous: Plan | undefined,
     plan.preserved = preserved
     for (const i of saved.cells.keys()) data[i] = 65535
   }
-  if (moves && !saved) throw invalid
+  if (moves?.length && !saved) throw Error('Invalid actor moves: this build has no imported actors.')
   const requirements = (raw as Plan).requirements ?? previous?.requirements
   if (typeof requirements === 'string') plan.requirements = requirements.slice(-4000)
   const palette = new Map([['air', 0]])
@@ -127,28 +135,11 @@ async function assemblePlan(raw: unknown, previous: Plan | undefined,
   for (const [index, op] of plan.ops.entries()) {
     if (index === base.length && (previous?.inventories?.length || previous?.entities?.length)) prior = data.slice()
     const optional = draft && index >= base.length
-    if (!Array.isArray(op) || op.length !== 8) {
+    if (!validOperation(op, size)) {
       if (optional) continue
-      throw invalid
+      throw Error(`Invalid operation ${index + 1}: expected fill or shell with ordered coordinates inside ${size.join(' × ')}.`)
     }
     const [kind, block, x, y, z, X, Y, Z] = op
-    if (
-      (kind !== 'fill' && kind !== 'shell') ||
-      typeof block !== 'string' || block.length > 160 ||
-      !op.slice(2).every(Number.isInteger) ||
-      x < 0 ||
-      y < 0 ||
-      z < 0 ||
-      x > X ||
-      y > Y ||
-      z > Z ||
-      X >= w ||
-      Y >= h ||
-      Z >= d
-    ) {
-      if (optional) continue
-      throw invalid
-    }
     const floating = /^floating_(water|lava)$/.exec(block)
     let state = floating?.[1] ?? blockState(block) ?? replacements.get(block)
     if (!state) {
@@ -330,6 +321,19 @@ async function assemblePlan(raw: unknown, previous: Plan | undefined,
   }
 }
 
+// Check only the proposed delta. Assembly still validates the complete merged model.
+function editIssue(edit: Plan, previous: Plan) {
+  if (!Array.isArray(edit.size) || edit.size.length !== 3 ||
+      edit.size.some((n, i) => !Number.isInteger(n) || n < previous.size[i]))
+    return `Each dimension must be at least the original size [${previous.size}].`
+  if (!Array.isArray(edit.ops)) return 'Return an ops array containing only the changes.'
+  capacity(edit.size, previous.ops.length + edit.ops.length)
+  const bad = edit.ops.findIndex(op => !validOperation(op, edit.size))
+  if (bad !== -1) return `Edit operation ${bad + 1} must be a fill or shell with ordered integer coordinates inside [${edit.size}] (exclusive upper bounds).`
+  if (!edit.ops.length && !edit.moves?.length && !edit.entities?.length && !edit.inventories?.length && !Array.isArray(edit.creatures))
+    return 'No changes supplied. Return the requested changes, not an empty plan.'
+}
+
 export async function generate(
   turns: Turn[],
   text: string,
@@ -350,7 +354,7 @@ export async function generate(
     ],
   })
   const imported = previous && await importContext(previous)
-  const current = previous ? `Current plan: ${JSON.stringify({...context(previous),imported})}\nApply only this change: ` : ''
+  const current = previous ? `Current plan: ${JSON.stringify({...context(previous),imported})}\nUse global size [${previous.size}] unless expanding. Return only new ops in global coordinates, not a replacement model. Apply only this change: ` : ''
   return stages(text, previous, checkpoint, signal, async (instruction, label) => {
     const planning = label === 'Planning sections'
     const messages = [
@@ -366,9 +370,20 @@ ${instruction}` },
         references,
       ),
     ]
-    const result = await requestPlan(messages, signal, info => update(label ? {...info,stage:label} : info), label ? undefined : draft, planning)
-    if (result && typeof result === 'object' && 'preserved' in result) throw Error('Unexpected import data from provider.')
-    return result
+    for (let attempt = 0; ; attempt++) {
+      const result = await requestPlan(messages, signal, info => update(label ? {...info, stage:label} : info), label ? undefined : draft, planning)
+      signal.throwIfAborted()
+      if (!result || typeof result !== 'object') return result
+      if ('preserved' in result) throw Error('Unexpected import data from provider.')
+      if (!previous || label || 'sections' in result || 'section' in result || ('more' in result && result.more)) return result
+      // An omitted size means no resize, never infer an expansion or override an explicit size.
+      const edit = result.size === undefined ? { ...result, size: previous.size.slice() } : result
+      const issue = editIssue(edit, previous)
+      if (!issue) return edit
+      if (attempt) throw Error(`Invalid edit: ${issue} The saved build is unchanged.`)
+      update({ characters: 0, stage: 'Correcting edit', detail: issue })
+      messages[0].content += `\nCorrect the rejected edit: ${issue} Regenerate the requested delta from the unchanged original.`
+    }
   }, update, block => !!blockState(block) || /^floating_(water|lava)$/.test(block), draft)
 }
 

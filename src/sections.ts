@@ -9,7 +9,7 @@ const manifest = `Plan a Minecraft Java schematic. Instead of operations return 
 const interrupted = /output limit|too large|interrupted|before completion|incomplete JSON/i
 
 export function context({preserved, ...plan}: Plan) {
-  if (plan.ops.length < 500 && JSON.stringify(plan).length < 48000) return plan
+  if (plan.ops.length <= 1000 && JSON.stringify(plan).length < 48000) return plan
   const materials = new Set<string>()
   for (const op of plan.ops) if (materials.size < 100) materials.add(op[1])
   return {

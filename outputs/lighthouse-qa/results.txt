@@ -1,0 +1,55 @@
+Current branch QA | isolated browser storage | TypeScript, production + offline builds passed | remote model identical before and after
+ℹ tests 124
+ℹ suites 0
+ℹ pass 124
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1211.623833
+Live generation (seconds, draft = validated section, not browser paint)
+0 Planning sections Defining dimensions and shared design…
+0 request 1 outline
+8.4 HTTP 200
+12.3 Section 1 of 2 · page 1 Island and tower x0–255 y0–159 z0–255: stone platform y0–5, 96-square footing y6–15, centered 64-square shaft with eight alternating 18-high red/white bands.
+12.3 request 2 geometry
+15.3 HTTP 200
+17.6 draft 10
+17.6 Section 2 of 2 · page 1 Crown x84–171 y160–191 z84–171: 88-square dark gallery y160–164, 48-square gold beacon y165–181, stepped dark roof 80/56/32 square y182–191.
+17.6 request 3 geometry
+20.4 HTTP 200
+21.8 draft 15
+21.8 received [ 256, 192, 256 ] 15
+22.2 decoded 1191168
+22.2 PASS 0
+22.2 request 4 geometry
+24.4 HTTP 200
+25.1 draft 1
+25.1 received [ 256, 192, 256 ] 1
+25.5 decoded 1191168
+25.5 PASS 1
+PASS live model copy: requests 1 elapsed ms 6496 size [ 141, 178, 79 ] original ops 945 final ops 946 before 519899 after 519900 changed positions 1
+Chrome: lighthouse replay of live responses, then controlled edits to actual copy
+requests 3 versions 1 feedback 
+initial 1191168
+requests 4 versions 2 feedback 
+PASS 1191168 occupied, 1 changed positions, verified reload and decoded export, no browser exceptions
+requests 1 versions 1 feedback 
+initial 519899
+requests 3 versions 1 feedback Invalid edit: Edit operation 1 must be a fill or shell with ordered integer coordinates inside [141,178,79] (exclusive upper bounds). The saved build is unchanged.
+requests 5 versions 2 feedback 
+requests 6 versions 3 feedback 
+PASS 519901 occupied, 2 changed positions, verified reload and decoded export, no browser exceptions
+Controlled Chrome regressions
+Simulated provider; cancellation, no partial save, retry, 3/3 sections, reload and decoded export OK [ 0, 1, 2, 2, 2, 3 ] [ 1024, 96, 32 ] 83 ops 421376 blocks
+Reopened model: saved 84th operation, verified new diamond marker and 421377 occupied cells
+4875 ms preview Reduced-resolution preview
+9809 ms saved 255,153 blocks
+10179 ms decoded [ 225, 320, 225 ] 255153 occupied
+PASS: organization, consent, AI creation/refinement, session persistence, switching, preview, restore, clearing, search and deletion
+Selection, group drop, reload, single drop, open and live themes passed
+Mock vision, two references, text refinement, download and round trip OK: [ 23, 17, 19 ] 1844 blocks
+Invalid, cancelled and truncated refinements left history unchanged
+Cancelled and truncated visible refinements restored committed count and export
+Live draft updates, elapsed time, refinement, stream cancellation and JSON fallback OK
+Server credentials, legacy cleanup, invalid plan, retry, cancellation, mobile layout OK

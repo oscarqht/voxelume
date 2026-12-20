@@ -88,7 +88,11 @@ try {
   const card = page.locator('.ml-card').first()
   await card.locator('img').hover()
   assert.equal(await card.locator('img').evaluate(el => getComputedStyle(el).objectFit), 'cover')
-  assert.equal(await card.evaluate(el => getComputedStyle(el).borderColor), 'rgb(105, 237, 191)')
+  for (const [colorScheme, border] of [['dark', 'rgb(105, 237, 191)'], ['light', 'rgb(0, 108, 85)']]) {
+    await page.emulateMedia({ colorScheme })
+    await page.waitForFunction(expected => getComputedStyle(document.querySelector('.ml-card')).borderColor === expected, border)
+  }
+  await page.emulateMedia({ colorScheme: null })
   await shot('hover')
   await page.click('.ml-card .ml-row button')
   await click('Move to Project')

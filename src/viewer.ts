@@ -5,7 +5,7 @@ import { refraction } from './refraction.ts'
 import { atmosphere, solar } from './atmosphere.ts'
 import { lavaShader } from './lava.ts'
 import { markers } from './markers.ts'
-import type { PlacementGuide } from './placement.ts'
+import { emptyGuide, type PlacementGuide } from './placement.ts'
 import { hinges } from './hinges.ts'
 import { exploration } from './explore.ts'
 import { fallingLeaves } from './leaves.ts'
@@ -438,7 +438,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       offset: (bottom - top) / 2,
     }
   }
-  function fit(index = view, selection?: PlacementGuide) {
+  function fit(index = view, frameDraft = false) {
     view = index
     const forward = new T.Vector3(...directions[index]).normalize()
     // In perspective, start on the player's side of the selection.
@@ -453,7 +453,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     const area = frame()
     const sx = fov * area.x,
       sy = fov * area.y
-    // Fit exposed vertices in Orbit. Placement needs the full selection, including air,
+    // Fit exposed vertices in Orbit. Placement needs the occupied bounds,
     // plus the player, whose feet can be well outside the selection.
     let x0 = Infinity,
       y0 = Infinity,
@@ -472,8 +472,10 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       y1 = Math.max(y1, y + z * sy)
       zmax = Math.max(zmax, z)
     }
-    if (selection) {
-      for (const corner of selection.corners) include(p.copy(corner))
+    if (frameDraft) {
+      // Reserve space for later operations without measuring the unbuilt area.
+      for (let i = 0; i < 8; i++)
+        include(p.set(i & 1 ? 0.5 : -0.5, i & 2 ? 0.5 : -0.5, i & 4 ? 0.5 : -0.5).multiply(size))
     } else if (placement) {
       for (const corner of placement.corners) include(p.copy(corner))
       if (placement.feet) {
@@ -616,6 +618,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     explore.setMode('orbit')
     creatures.group.visible = false
     saved = snapshot()
+    guide = emptyGuide
     foliage.visible = false
     model.clear()
     renderer.shadowMap.needsUpdate = true
@@ -626,15 +629,15 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     draftWorld = world
     if (first) {
       clearStage()
-      guide = placement
       center.setScalar(0)
       size.set(world.width, world.height, world.length)
       orbitScale = 59 / size.length()
       setScale()
       lighting()
     }
+    guide = placement
     replaceMeshes(world.batches)
-    if (first && !refining) fit(0, placement)
+    if (first && !refining) fit(0, true)
   }
   function rollback() {
     if (!saved) return
@@ -655,6 +658,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     lighting()
     controls.update()
     invalidate()
+    return guide
   }
   function load(world: World & { batches: Batch[] }, placement: PlacementGuide) {
     explore.setMode('orbit')

@@ -2,7 +2,7 @@ import { importContext, restore, mergeActors, type ActorEdit } from './preservat
 import { stages, context, type Checkpoint } from './sections.ts'
 import { capacity } from './capacity.ts'
 import { placements, entityTag, species, type Creature } from './creatures.ts'
-import { resolvePlacement, encodeBlocks } from './buildings.ts'
+import { SupportError, resolvePlacement, encodeBlocks } from './buildings.ts'
 import { pairChests } from './chests.ts'
 import { registry } from './java-registry.ts'
 import { entityKind, settings, tags, type Settings } from './entities.ts'
@@ -84,6 +84,77 @@ export async function compile(raw: unknown, previous?: Plan,
   requirePiston = false, signal?: AbortSignal,
 ) {
   return assemblePlan(raw, previous, replace, requirePiston, false, signal)
+}
+
+// Keep strict compilation unchanged for imports and saves. Generation alone can
+// propose additions, and only the fully recompiled candidate leaves this loop.
+export async function compileGenerated(raw: Plan, previous: Plan | undefined,
+  replace: Parameters<typeof compile>[2], signal: AbortSignal, update: (info: Activity) => void,
+) {
+  // Reversed corners still describe the same cuboid. Never clamp out-of-bounds
+  // coordinates or modify a previous plan to make an invalid edit fit.
+  let candidate = raw
+  if (Array.isArray(raw?.ops) && Array.isArray(raw.size)) {
+    const fixes = new Map<number, Op>()
+    for (const [i, op] of raw.ops.entries()) {
+      if (!Array.isArray(op) || op.length !== 8 || validOperation(op, raw.size)) continue
+      const [kind, block, x,y,z, X,Y,Z] = op
+      if (![x,y,z,X,Y,Z].every(Number.isInteger)) continue
+      const ordered: Op = [kind, block, Math.min(x,X), Math.min(y,Y), Math.min(z,Z),
+        Math.max(x,X), Math.max(y,Y), Math.max(z,Z)]
+      if (validOperation(ordered, raw.size)) fixes.set(i, ordered)
+    }
+    if (fixes.size) {
+      update({ characters: 0, stage: 'Repairing operation bounds', detail: 'Ordering reversed corners…' })
+      candidate = { ...raw, ops: raw.ops.map((op, i) => fixes.get(i) ?? op) }
+    }
+  }
+  let rejected: Op | undefined
+  const choices = new Map<string, string>()
+  const choose = replace && (async (block: string, options: readonly string[]) => {
+    if (!choices.has(block)) choices.set(block, await replace(block, options))
+    return choices.get(block)!
+  })
+  for (let attempt = 1; ; attempt++) {
+    signal.throwIfAborted()
+    try {
+      return await compile(candidate, previous, choose, false, signal)
+    } catch (error) {
+      signal.throwIfAborted()
+      if (!(error instanceof SupportError) || attempt > 3) throw error
+      const stage = `Repairing placement (${attempt}/3)`
+      update({ characters: 0, stage, detail: error.message })
+      const additions: Op[] = []
+      const [w,,d] = candidate.size
+      for (const [i, material] of error.fixtures) {
+        const x = i % w, y = Math.floor(i / (w*d)), z = Math.floor(i / w) % d
+        additions.push(['fill', material, x,y,z, x,y,z])
+      }
+      if (!additions.length) {
+        if (!error.targets.length) throw error
+        const messages = [
+          { role: 'system', content: 'Repair a Minecraft placement error. Return only JSON {"size":[width,height,depth],"ops":[["fill","stone",x,y,z,x,y,z]]}. Choose one appropriate Java support block and one listed empty target. Do not change the design or dimensions.' },
+          { role: 'user', content: JSON.stringify({ issue: error.message, targets: error.targets,
+            size: candidate.size, recent: candidate.ops.slice(-24), rejected }) },
+        ]
+        const patch = await requestPlan(messages, signal, info => update({ ...info, stage }))
+        signal.throwIfAborted()
+        const op = patch?.ops?.[0]
+        if (!Array.isArray(patch?.ops) || patch.ops.length !== 1 || !validOperation(op, candidate.size) ||
+            op[0] !== 'fill' || !blockState(op[1]) || blockState(op[1]) === 'air' ||
+            !error.targets.some(([x,y,z]) => op[2] === x && op[3] === y && op[4] === z &&
+              op[5] === x && op[6] === y && op[7] === z)) {
+          if (attempt === 3) throw error
+          rejected = validOperation(op, candidate.size) ? op : undefined
+          continue
+        }
+        additions.push(op)
+      }
+      rejected = undefined
+      candidate = { ...candidate, ops: candidate.ops.concat(additions) }
+      update({ characters: 0, stage: 'Revalidating build', detail: `Checking ${additions.length} added support${additions.length === 1 ? '' : 's'}…` })
+    }
+  }
 }
 
 // Only recovery can produce an unfinished file. Never use this path for library saves.

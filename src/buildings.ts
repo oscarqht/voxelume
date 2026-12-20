@@ -49,10 +49,23 @@ function connects(a: Cell, b: Cell, dir: number) {
   return b.fence && (a.name === 'nether_brick_fence') === (b.name === 'nether_brick_fence')
 }
 
+export class SupportError extends Error {
+  // Only empty cells identified by the final placement pass are eligible.
+  targets: [number, number, number][] = []
+  fixtures = new Map<number, 'chain' | 'stone'>()
+}
+
 // Derive only after overlays, leaving the editable plan free of stale connections.
 export function resolvePlacement(ids: Uint16Array, palette: Map<string, number>, w: number, d: number, draft: boolean) {
   const cells = [...palette.keys()].map(describe)
   const layer = w * d
+  const position = (i: number): [number, number, number] => [i % w, Math.floor(i / layer), Math.floor((i % layer) / w)]
+  let fixtures: SupportError | undefined
+  function support(message: string, i: number, ...targets: number[]) {
+    const error = new SupportError(`${message} At (${position(i).join(', ')}).`)
+    error.targets = targets.filter(j => ids[j] === 0).map(position)
+    return error
+  }
   const get = (i: number) => cells[ids[i]] ?? cells[0]
   const side = (i: number, dir: number) => neighbor(i, w, d, dx[dir % 4], dz[dir % 4])
   function put(i: number, a: Cell, fields: Fields) {
@@ -99,7 +112,7 @@ export function resolvePlacement(ids: Uint16Array, palette: Map<string, number>,
     if (a.name.endsWith('rail')) {
       const below = get(i-layer)
       if (!draft && i >= layer && !below.full && below.p.type !== 'top' && below.p.half !== 'top')
-        throw Error('Rail needs a solid top surface.')
+        throw support('Rail needs a solid top surface.', i, i-layer)
       if (p.shape) continue
       const track = (n:number, offset:number) => {
         const j = side(i,n)
@@ -114,13 +127,13 @@ export function resolvePlacement(ids: Uint16Array, palette: Map<string, number>,
       put(i,a,{shape})
     } else if (/^(wheat|carrots|potatoes|beetroots|nether_wart|melon_stem|pumpkin_stem|torchflower_crop)$/.test(a.name)) {
       const soil = a.name === 'nether_wart' ? 'soul_sand' : 'farmland'
-      if (!draft && i >= layer && get(i-layer).name !== soil) throw Error(`${a.name} needs ${soil}.`)
+      if (!draft && i >= layer && get(i-layer).name !== soil) throw support(`${a.name} needs ${soil}.`, i, i-layer)
     } else if (/_hanging_sign$/.test(a.name) && !a.name.includes('_wall_')) {
       const above = get(i+layer)
       if (!draft && i+layer < ids.length && !above.full && !above.name.endsWith('_hanging_sign') && above.name !== 'chain')
-        throw Error('Hanging sign needs overhead support.')
+        throw support('Hanging sign needs overhead support.', i, i+layer)
     } else if (/_(sign|banner)$/.test(a.name) && !a.name.includes('_wall_')) {
-      if (!draft && i >= layer && get(i-layer).name === 'air') throw Error(`${a.name} needs a supporting block.`)
+      if (!draft && i >= layer && get(i-layer).name === 'air') throw support(`${a.name} needs a supporting block.`, i, i-layer)
     } else if (a.gate && !p.in_wall && (at(a.f+1).wall || at(a.f+3).wall)) {
       put(i, a, { in_wall: 'true' })
     } else if (a.fence || a.pane || a.wall) {
@@ -150,7 +163,14 @@ export function resolvePlacement(ids: Uint16Array, palette: Map<string, number>,
       if (!draft && i >= layer && !floor && (torch || !ceiling)) {
         const pos = `${i % w}, ${Math.floor(i / layer)}, ${Math.floor((i % layer) / w)}`
         const support = torch ? 'directly below' : 'directly below or above'
-        throw Error(`${a.name} at (${pos}) needs a supporting block ${support}.`)
+        const message = `${a.name} at (${pos}) needs a supporting block ${support}.`
+        const hang = !torch && ids[i+layer] === 0 && (p.hanging === 'true' || ids[i-layer] !== 0)
+        const target = hang ? i+layer : i-layer
+        if (ids[target] !== 0) throw new SupportError(message)
+        fixtures ??= new SupportError(message)
+        fixtures.fixtures.set(target, hang ? 'chain' : 'stone')
+        if (fixtures.fixtures.size >= 1024) throw fixtures
+        continue
       }
       if (torch) continue
       if (ceiling && !floor && p.hanging !== 'true') put(i, a, { hanging: 'true' })
@@ -162,7 +182,8 @@ export function resolvePlacement(ids: Uint16Array, palette: Map<string, number>,
       }
       const dir = p.facing ? a.f : dirs.findIndex((_, n) => backing(n))
       if (dir >= 0 && backing(dir)) put(i, a, { facing: dirs[dir] })
-      else if (!draft) throw Error(`${a.name} needs a solid backing opposite its facing.`)
+      else if (!draft) throw support(`${a.name} needs a solid backing opposite its facing.`, i, ...(p.facing ? [side(i, a.f+2)] : dirs.map((_, n) => side(i, n))))
     }
   }
+  if (fixtures) throw fixtures
 }

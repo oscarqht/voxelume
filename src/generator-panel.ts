@@ -6,7 +6,7 @@ import { preset } from './interview.ts'
 import { bindSave } from './save-schematic.ts'
 import { providerIdleTimeout, providerTimeout, type Activity } from './plan-stream.ts'
 import { bindLibrary, key, store, confirmAction, type Model } from './library.ts'
-import { blockState, generate, compile, recoverDraft, type Plan, type Turn } from './generation.ts'
+import { blockState, generate, compile, compileGenerated, recoverDraft, type Plan, type Turn } from './generation.ts'
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 
@@ -369,7 +369,7 @@ export function bindGenerator(
       await new Promise(resolve => setTimeout(resolve, 0))
       signal.throwIfAborted()
       candidates.push(response)
-      const next = await compile(response, base, async (block, choices) => {
+      const next = await compileGenerated(response, base, async (block, choices) => {
         signal.throwIfAborted()
         stage.textContent = 'Choose a replacement'
         detail.textContent = `Unsupported block: ${block}. Replace all uses in this build without regenerating.`
@@ -393,7 +393,7 @@ export function bindGenerator(
             resolve(select.value)
           }
         }).finally(() => wait.replaceChildren())
-      }, false, signal)
+      }, signal, update)
       signal.throwIfAborted()
       // Prepare a self-contained download before the click. WebKit can leave blob:
       // downloads pending after receiving every byte. Keep the schematic local.
@@ -440,21 +440,18 @@ export function bindGenerator(
         : e instanceof Error
           ? e.message
           : 'Generation failed.'
-      const last = pending?.state.pages.at(-1)
-      // If assembly rejected a completed set, retry its final page, not the entire design.
-      if (!signal.aborted && pending?.state.outline && last && !last.more &&
-          last.section === pending.state.outline.sections.length) pending.state.pages.pop()
       if (pending?.state.outline) {
         const n = pending.state.pages.length
         feedback.textContent = `${signal.aborted ? 'Cancelled.' : feedback.textContent} ${n} validated ${n === 1 ? 'page' : 'pages'} retained. Retry resumes this build.`
-      } else if (!signal.aborted) {
+      }
+      if (!savedDraft && (candidates.length || !signal.aborted)) {
         // Prefer the complete response over the last streamed preview.
         if (streamed) candidates.push(streamed)
         for (const candidate of candidates) {
           const draft = await recoverDraft(candidate, base).catch(() => undefined)
           if (!draft) continue
           const url = await dataURL(draft.file).catch(() => '')
-          if (!url || signal.aborted) break
+          if (!url) break
           draft.plan.requirements = [base?.requirements, text].filter(Boolean).join('\n').slice(-4000)
           savedDraft = { ...draft, request: text, error: feedback.textContent ?? '' }
           draftLink.href = url

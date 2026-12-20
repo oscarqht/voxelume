@@ -80,7 +80,8 @@ export function mesh({ width: w, height: h, length: d, palette, ids }: Schematic
   const heat = lava.some((yes, id) => yes && used.has(id))
     ? irradiance(ids, types, w, d, lava, 10) : undefined
   // Write directly into uploadable batches. Only the final partial batch needs trimming.
-  const batchSize = stride * 4 * Math.min(16384, Math.max(64, ids.length))
+  // WebGL 2 reserves Uint16 index 65535 for primitive restart, so only 16383 whole quads fit.
+  const batchSize = stride * 4 * Math.min(16383, Math.max(64, ids.length))
   const buffers = [0, 1, 2, 3].map(() => new Float32Array(0))
   const offsets = [0, 0, 0, 0]
   let wind = false

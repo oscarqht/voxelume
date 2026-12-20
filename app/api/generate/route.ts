@@ -93,6 +93,7 @@ export async function POST(request: Request) {
     return e instanceof TooLarge ? error(413, hints[413]) : error(400, 'Invalid JSON request.')
   }
 
+  const planning = request.headers.get('X-Voxelume-Phase') === 'outline'
   const timeout = AbortSignal.timeout(providerTimeout)
   const idle = new AbortController()
   const signal = AbortSignal.any([request.signal, timeout, idle.signal])
@@ -125,7 +126,7 @@ export async function POST(request: Request) {
       req.setTimeout(providerIdleTimeout, () => idle.abort())
       req.on('error', reject)
       req.end(JSON.stringify({
-        model, reasoning_effort: 'high', messages, stream,
+        model, reasoning_effort: planning ? 'low' : 'high', messages, stream,
       }))
     })
     const [primary, alternate] = modelIDs(url.hostname)
@@ -175,7 +176,7 @@ export async function POST(request: Request) {
           try {
             emit({ connected: true })
             const content = await readPlan(upstream, progress => emit({ progress }),
-              (size, ops) => emit({ size, ops }))
+              planning ? undefined : (size, ops) => emit({ size, ops }), planning)
             emit({ content })
           } catch (e) {
             if (cancelled || request.signal.aborted) return

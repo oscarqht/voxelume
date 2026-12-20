@@ -147,3 +147,39 @@ test('chunked gzip supports multibyte VarInts across chunk boundaries', async ()
   assert.ok(grid.ids.at(-1) > 127)
   assert.match(grid.palette[grid.ids.at(-1)], /gold_block/)
 })
+
+test('tower outline at the limit passes, one character over needs a fresh valid outline', async () => {
+  const size = [225, 320, 225]
+  const tower = { size, design: '', sections: ['foundation', 'eye'] }
+  tower.design = 'x'.repeat(16000 - JSON.stringify(tower).length)
+  const responses = [{ ...tower, design: tower.design + 'x' }, tower,
+    { ...part(1, 0), size }, { ...part(2, 224), size }]
+  const state = { pages: [] }, calls = [], drafts = []
+  await stages('Tower of Sauron 225 × 320 × 225', undefined, state, new AbortController().signal,
+    async instruction => { calls.push(instruction); return responses.shift() },
+    () => {}, () => true, plan => drafts.push(plan.ops.length))
+  assert.match(calls[0], /Exact size: \[225,320,225\]/)
+  assert.match(calls[1], /exceeds 16000/)
+  assert.deepEqual(state.outline, tower)
+  assert.deepEqual(drafts, [1, 2])
+  assert.equal(calls.length, 4)
+})
+
+test('invalid outlines never enter checkpoints; capacity and cancellation are not retried', async () => {
+  for (const [bad, reason, attempts] of [
+    [{ design: ' ' }, /Shared design/, 2],
+    [{ sections: ['base', ' BASE '] }, /distinct/, 2],
+    [{ sections: Array.from({length:33}, (_,i) => String(i)) }, /distinct/, 2],
+    [{ size: [225, 332, 225] }, /Volume too large/, 1],
+  ]) {
+    const state = { pages: [] }
+    let calls = 0
+    await assert.rejects(run(async () => { calls++; return { ...outline, ...bad } }, state), reason)
+    assert.equal(calls, attempts)
+    assert.deepEqual(state, { pages: [] })
+  }
+  const controller = new AbortController(), state = { pages: [] }
+  await assert.rejects(run(async () => { controller.abort(); return outline }, state, controller.signal),
+    { name: 'AbortError' })
+  assert.deepEqual(state, { pages: [] })
+})

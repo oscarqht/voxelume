@@ -352,9 +352,9 @@ export async function generate(
   const imported = previous && await importContext(previous)
   const current = previous ? `Current plan: ${JSON.stringify({...context(previous),imported})}\nApply only this change: ` : ''
   return stages(text, previous, checkpoint, signal, async (instruction, label) => {
-    if (label === 'Planning sections') update({characters:0,stage:label,detail:'Defining dimensions and shared design…'})
+    const planning = label === 'Planning sections'
     const messages = [
-      { role: 'system', content: prompt + `
+      { role: 'system', content: planning ? instruction : prompt + `
 Block settings also support backColor/backGlowing for signs, lastSlot for shelves, cookingTimes/cookingTotals (4 integers each) for campfires, sherds (4 pottery item IDs) for pots, disc for jukeboxes, primary/secondary for beacons, outputSignal for comparators, lastVibration for sensors. Use unprefixed Minecraft IDs.
 Never change protectedCells or return raw NBT. Preserve creature source IDs. To reposition imported non-creature actors use moves:[{"source":0,"pos":[1.5,1,2.5]}] with absolute positions, whole-block displacement for wall art; optional rotation 0-7 for item frames. Leave other actors untouched.
 Optional top-level creatures:[{"type":"cow","x":2.5,"y":1,"z":3.5,"yaw":0}] for standalone living subjects only. Allowed: ${species.join(', ')}. One entry per individual, max 256. Match counts, spacing and relationships to doors, paths, rooms and pens. Feet at block centers horizontally, y on floor top, clear headroom. Yaw degrees south +Z 0, west 90, north 180, east -90. For refinements omit creatures to preserve; when changing them return the complete updated list including unaffected individuals, [] clears; ops:[] allowed for creature-only edits. Sculptures use block ops; spawners use block entities, never standalone creatures unless separately requested.
@@ -366,20 +366,21 @@ ${instruction}` },
         references,
       ),
     ]
-    const result = await requestPlan(messages, signal, info => update(label ? {...info,stage:label} : info), label ? undefined : draft)
+    const result = await requestPlan(messages, signal, info => update(label ? {...info,stage:label} : info), label ? undefined : draft, planning)
     if (result && typeof result === 'object' && 'preserved' in result) throw Error('Unexpected import data from provider.')
     return result
   }, update, block => !!blockState(block) || /^floating_(water|lava)$/.test(block), draft)
 }
 
-async function requestPlan(messages: unknown[], signal: AbortSignal, update:(info:Activity)=>void, draft?: (plan:Plan)=>void) {
+async function requestPlan(messages: unknown[], signal: AbortSignal, update:(info:Activity)=>void, draft?: (plan:Plan)=>void, planning = false) {
   signal.throwIfAborted()
   const response = await fetch('/api/generate', {
     method: 'POST',
     signal,
     redirect: 'error',
     credentials: 'omit',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
+    headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson',
+      ...(planning ? { 'X-Voxelume-Phase': 'outline' } : {}) },
     body: JSON.stringify({ messages }),
   }).catch(() => {
     throw Error('Cannot reach the Voxelume server. Check your connection and retry.')

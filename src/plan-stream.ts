@@ -1,4 +1,5 @@
 import { viewerCells } from './capacity.ts'
+export const outlineLimit = 16000
 export const providerTimeout = 30 * 60_000
 export const providerIdleTimeout = 10 * 60_000
 
@@ -110,6 +111,7 @@ export function draftReader(emit: (size: number[], ops: unknown[][]) => void) {
 
 export async function readPlan(source: AsyncIterable<Uint8Array>, update: (info: Activity) => void,
   draft?: (size: number[], ops: unknown[][]) => void,
+  planning = false,
 ) {
   const scan = draft && draftReader(draft)
   // Token-by-token SSE repeats metadata and may include substantial reasoning.
@@ -135,6 +137,7 @@ export async function readPlan(source: AsyncIterable<Uint8Array>, update: (info:
       bytes += encoder.encode(text).byteLength
       if (bytes > 4 * 1024 * 1024) throw new PlanStreamError('Plan too large.')
       content += text
+      if (planning && content.length > outlineLimit) throw new PlanStreamError('Section outline too large.')
       scan?.(text)
       if (performance.now() - last >= 250) {
         update(activity(content))

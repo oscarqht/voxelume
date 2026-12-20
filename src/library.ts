@@ -13,6 +13,7 @@ interface Item {
   name: string
 }
 interface Card extends Item {
+  cover?: string | null
   project: string | null
   active: string | null
   total: number
@@ -86,9 +87,17 @@ export function confirmAction(title: string, description: string, label: string)
 const go = (id: string, version = '') =>
   location.assign(`?model=${id}${version ? '&version=' + version : ''}`)
 const home = () => location.assign(location.pathname)
-function image(id: string) {
+function image(id: string, card?: Card) {
   const img = node('img')
-  img.src = part(id, 'image')
+  if (card?.cover) {
+    img.style.objectFit = 'contain'
+    img.onerror = () => {
+      img.onerror = null
+      img.style.objectFit = ''
+      img.src = part(id, 'image')
+    }
+    img.src = part(card.id, 'cover') + '&token=' + encodeURIComponent(card.cover)
+  } else img.src = part(id, 'image')
   img.draggable = false
   img.alt = ''
   img.loading = 'lazy'
@@ -372,7 +381,7 @@ export function bindLibrary(
         folders.classList.add('ml-dragging')
       }
       card.ondragend = endDrag
-      open.append(m.active ? image(m.active) : node('span', '✧  Start building'), node('strong', m.name))
+      open.append(m.active ? image(m.active, m) : node('span', '✧  Start building'), node('strong', m.name))
       row.append(
         node('small', `${projectName(m.project)} · ${m.total} version${m.total === 1 ? '' : 's'}`),
         button('•••', () => manage(m)),

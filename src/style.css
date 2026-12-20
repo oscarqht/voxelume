@@ -1327,6 +1327,7 @@ body:not(.exploring) #overview,
   }
 }
 
+@media (max-width: 1050px) { #set-thumbnail span { display: none; } }
 #saved-builds, #save-note { color: var(--mint); }
 #save-note { line-height: 1.5; overflow-wrap: anywhere; }
 #save-note.warning { color: light-dark(#925308, #ffd095); }

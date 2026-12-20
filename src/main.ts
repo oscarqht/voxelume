@@ -462,6 +462,7 @@ const generator = bindGenerator(
   },
   status,
   livePreview,
+  app.currentThumbnail,
   async (file) => {
     if (!file) return app.thumbnail()
     const loader = createLoader()

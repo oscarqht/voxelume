@@ -79,6 +79,7 @@ export function bindGenerator(
     clear: () => void
     update: (plan: Plan | File, originalSize?: number[]) => void; stop: () => void; restore: () => void; commit: () => void
   },
+  currentThumbnail: () => string,
   thumbnail: (file?: File) => Promise<string>,
   preview: (file: File, signal: AbortSignal) => Promise<void>,
 ) {
@@ -133,6 +134,7 @@ export function bindGenerator(
   }
   function lock(value: boolean) {
     library.disabled = value
+    updateCoverButton()
     for (const control of panel.querySelectorAll<
       HTMLInputElement | HTMLSelectElement | HTMLButtonElement | HTMLTextAreaElement
     >('input,select,button,textarea'))
@@ -232,6 +234,7 @@ export function bindGenerator(
   function hideDraft() {
     draftView?.restore()
     draftView = undefined
+    updateCoverButton()
     viewDraft.textContent = 'Preview draft'
   }
   function clearDraft() {
@@ -246,12 +249,34 @@ export function bindGenerator(
     const savedDraft = pending?.ready ?? pending?.partial
     if (!savedDraft) return
     draftView = livePreview(plan, new AbortController().signal)
+    updateCoverButton()
     draftView.update(savedDraft.file)
     viewDraft.textContent = 'Close preview'
   }
   const note = el('save-note')
   const library = el<HTMLButtonElement>('saved-builds')
   let model: Model | undefined, blocked = ''
+  const cover = el<HTMLButtonElement>('set-thumbnail')
+  let savingCover = false
+  function updateCoverButton() {
+    cover.hidden = !model?.active || model.version !== model.active
+    cover.disabled = savingCover || library.disabled || !!draftView
+  }
+  cover.onclick = async () => {
+    if (!model?.active || cover.hidden || cover.disabled || active) return
+    savingCover = true
+    updateCoverButton()
+    status('Saving thumbnail…', false)
+    try {
+      await store({ action: 'cover', id: model.id, rev: model.rev, version: model.active, image: currentThumbnail() })
+      status('Thumbnail saved', true)
+    } catch (error) {
+      status(`Could not save thumbnail. ${error instanceof Error ? error.message : 'Try again.'}`, true)
+    } finally {
+      savingCover = false
+      updateCoverButton()
+    }
+  }
   let importModel: ((file: File) => void) | undefined
   if (!toggle.hidden && location.protocol !== 'file:') importModel = bindLibrary(library, thumbnail, async (row, file) => {
     active = new AbortController()
@@ -305,7 +330,7 @@ export function bindGenerator(
     const version = key()
     const result = await store({action:'save',id:model.id,rev:model.rev,parent:model.active,version,plan,turn,image:await thumbnail()})
     model.rev = result.rev
-    model.active = version
+    model.active = model.version = version
   }
   const abort = () => active?.abort()
   cancel.onclick = abort

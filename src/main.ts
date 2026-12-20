@@ -318,6 +318,12 @@ $('#fit').onclick = () => {
   spin(false)
   app.fit()
 }
+const xray = $('#xray')
+xray.onclick = () => {
+  const enabled = xray.ariaPressed !== 'true'
+  xray.ariaPressed = String(enabled)
+  app.setXray(enabled)
+}
 $('#spin').onclick = () => spin(!controls.autoRotate)
 $('#fullscreen').onclick = async () => {
   try {

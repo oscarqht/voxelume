@@ -1,0 +1,44 @@
+Voxelume Ghost Exterior — bro-xray-vision
+tsc --noEmit: PASS
+next build --webpack: PASS; vite build and scripts/offline.mjs: PASS (isolated output to preserve tracked package; chunk size warning)
+git diff --check: PASS
+npm test:
+✔ walls, glass and roof fade without flooding a doorway or open courtyard (0.716625ms)
+✔ repeated toggles restore indices and materials without changing schematic or water (1.635667ms)
+ℹ tests 126
+ℹ suites 0
+ℹ pass 126
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1246.356166
+Chrome / tests/xray-browser.mjs — production viewer, 1280x800. Only interior blocks are red. Compared 730x530 viewport crop.
+Enclosed hall: 851 blocks video starts at 1676.3999999761581
+normal red pixels: 0
+ghost red pixels: 6230
+rotated red pixels: 24189
+normal-rotated red pixels: 0
+Video ends at 7620.200000047684
+restored red pixels: 24189
+restored red pixels: 0
+Restoration mean absolute channel difference: 0
+open red pixels: 6494
+open-ghost red pixels: 5303
+GLB exports byte-identical with X-ray off and on: 184516 bytes
+PASS: mouse, keyboard, rotation, restoration, open build and fresh session
+Existing tests/browser.mjs: offline fly-mode assertion failed at line 143. Expected height 1.0. Both offline bundles were separately built and tested.
+Current:
+Production build: player, orientation, dimensions and Orbit restoration OK
+Offline: orbit, camera presets, zoom controls and sunset PNG export OK
+[] 
+AssertionError [ERR_ASSERTION]: The input did not match the regular expression /\/\s*1\.0\s*\//. Input:
+
+'-2.7  /  2.3  /  6.8'
+Unchanged offline baseline 1fbdb27:
+Production build: player, orientation, dimensions and Orbit restoration OK
+Offline: orbit, camera presets, zoom controls and sunset PNG export OK
+[] 
+AssertionError [ERR_ASSERTION]: The input did not match the regular expression /\/\s*1\.0\s*\//. Input:
+
+'-2.7  /  2.3  /  6.8'

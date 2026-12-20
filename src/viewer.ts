@@ -18,6 +18,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { surfaces, type Pack } from './textures.ts'
 import { simulate } from './fluids.ts'
+import { ghostExterior } from './xray.ts'
 import { mesh, stride, type Batch } from './mesh.ts'
 
 // The directional camera spans 72 units across and 235 in depth, regardless
@@ -311,8 +312,12 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   }
   let clearCircuit: (() => void) | undefined
   let gridWorld: World | undefined, draftWorld: World | undefined
-  function renderScene() {
-    sky.frame(pass.camera, saved ? draftWorld : simulation?.world ?? gridWorld, materials[2], false)
+  const ghost = ghostExterior(model, materials[2])
+  let xray = false
+  function renderScene(normal = false) {
+    const world = saved ? draftWorld : simulation?.world ?? gridWorld
+    ghost(xray && !normal ? world : undefined)
+    sky.frame(pass.camera, world, materials[2], false)
     const wet = sky.submerged.value
     const active = wet || (model.children.length < 32 && model.children.some(m => (m as T.Mesh).material === materials[2]))
     optics.prepare(pass.camera, materials[2], model.scale.x, wet, active)
@@ -707,6 +712,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   lighting()
   return {
     creatures,
+    setXray(enabled: boolean) { xray = enabled; invalidate() },
     get texturePack() { return pack },
     get tiles() { return tiles },
     textures(overrides: Pack) { applyTextures(tiles, overrides) },
@@ -727,7 +733,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       // Render the centered scene only, never the DOM or placement overlay.
       offset(true)
       try {
-        renderScene()
+        renderScene(true)
         const image = document.createElement('canvas')
         const scale = 640 / Math.max(canvas.width, canvas.height)
         image.width = Math.round(canvas.width * scale)
@@ -735,6 +741,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         image.getContext('2d')!.drawImage(canvas, 0, 0, image.width, image.height)
         return image.toDataURL('image/jpeg', 0.9).split(',')[1]
       } finally {
+        if (xray) invalidate()
         creatures.group.visible = showCreatures
         foliage.visible = showLeaves
         offset()

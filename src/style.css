@@ -480,6 +480,15 @@ nav button {
   height: 37px;
   color: light-dark(#344956, #dfe4ea);
 }
+nav #xray {
+  width: 46px;
+  font-size: 12px;
+  font-weight: 600;
+}
+nav #xray[aria-pressed='true'] {
+  background: var(--mint);
+  color: var(--on-mint);
+}
 nav svg {
   width: 19px;
   height: 19px;
@@ -737,7 +746,7 @@ dt {
     width: min(286px, 100% - 28px);
   }
   nav button {
-    width: min(10vw, 37px);
+    width: min(9vw, 37px);
   }
   nav {
     gap: 1px;

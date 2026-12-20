@@ -1229,6 +1229,11 @@ body:not(.exploring) #overview,
 #ai #attach {
   border-style: dashed;
 }
+#ai #share-plan {
+  appearance: auto;
+  accent-color: var(--mint);
+  vertical-align: middle;
+}
 #ai #send {
   background: var(--mint);
   color: var(--on-mint);

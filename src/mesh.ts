@@ -1,5 +1,5 @@
 import { fluid } from './fluids.ts'
-import { block, faceTexture } from './blocks.ts'
+import { block, faceTexture, hinged } from './blocks.ts'
 import type { Schematic } from './schematic.ts'
 
 export interface Batch {
@@ -8,6 +8,7 @@ export interface Batch {
   beams?: [number, number, number][]
   wind?: boolean
   waterDepth?: Uint8Array
+  hinges?: Uint32Array // triples: cell, part, float offset of quad
   vertices: Float32Array
 }
 const faces = [
@@ -51,6 +52,8 @@ export function mesh({ width: w, height: h, length: d, palette, ids }: Schematic
   const barriers = palette.map(name => /^barrier(\[|$)/.test(name))
   if (barriers.some(Boolean)) ids = ids.map(id => barriers[id] ? 0 : id)
   const types = palette.map(block)
+  const movable = palette.map(hinged)
+  const hinges: number[][] = [[], [], [], []]
   const batches: Batch[] = []
   const depths: number[] = []
   const tiles: string[] = []
@@ -83,6 +86,7 @@ export function mesh({ width: w, height: h, length: d, palette, ids }: Schematic
   let wind = false
   function flush(group: number) {
     if (offsets[group]) batches.push({
+      hinges: hinges[group].length ? new Uint32Array(hinges[group].splice(0)) : undefined,
       tiles, group, wind: group === 0 && wind,
       vertices: offsets[group] === batchSize ? buffers[group] : buffers[group].slice(0, offsets[group]),
       waterDepth: group === 2 ? new Uint8Array(depths.splice(0)) : undefined,
@@ -153,7 +157,7 @@ export function mesh({ width: w, height: h, length: d, palette, ids }: Schematic
             ? 1 : (8 - neighbor.level) / 9) : 0
         const edge = face % 2 === 0 ? hi[axis] : lo[axis]
         if (
-          id &&
+          id && !movable[ids[i]] &&
           edge === (face % 2 === 0 ? 1 : 0) &&
           (!lip || lip >= height) &&
           !(neighbor && !liquid && axis !== 1) &&
@@ -163,6 +167,7 @@ export function mesh({ width: w, height: h, length: d, palette, ids }: Schematic
         if (++total > 750000) throw Error('Preview requires more than 750,000 visible faces; the geometry budget was exhausted.')
         const group = paint.group, tile = surfaces[ids[i]][part][face]
         if (!buffers[group].length) buffers[group] = new Float32Array(batchSize)
+        if (movable[ids[i]]) hinges[group].push(i, part, offsets[group])
         const out = buffers[group]
         // Negative spill selects the hotter lava tint without enlarging vertex buffers.
         const sample = i + normal[0] + normal[1] * w * d + normal[2] * w

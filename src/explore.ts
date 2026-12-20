@@ -230,6 +230,7 @@ export function exploration(
     get presenting() {
       return renderer.xr.isPresenting
     },
+    get overrides() { return body.overrides },
     get pos() {
       return body.pos
     },

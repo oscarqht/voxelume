@@ -851,6 +851,30 @@ body:not(.exploring) #overview,
 #pov .touch {
   display: none;
 }
+#walk-action {
+  position: absolute;
+  top: calc(50% + 22px);
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  touch-action: manipulation;
+  color: white;
+  background: #101820c9;
+  border: 1px solid #ffffff42;
+  border-radius: 18px;
+  padding: 6px 13px;
+  font-size: 13px;
+}
+#walk-action kbd {
+  border: 1px solid #ffffff80;
+  border-radius: 4px;
+  padding: 1px 4px;
+  margin-right: 7px;
+}
+@media (pointer: coarse) {
+  #walk-action { min-height: 44px; min-width: 92px; border-radius: 22px; }
+  #walk-action kbd { display: none; }
+}
 #reticle {
   position: absolute;
   top: 50%;

@@ -5,7 +5,7 @@ export type Mode = 'orbit' | 'walk' | 'fly'
 export type Position = { x: number; y: number; z: number }
 export type World = Schematic & { spawn: Position }
 export type Motion = { right: number; forward: number; lift: number; jump: boolean; fast: boolean; boost?: boolean }
-const radius = 0.28,
+export const radius = 0.28,
   height = 1.8,
   step = 0.51,
   epsilon = 0.00001
@@ -84,6 +84,7 @@ export function spawnPoint(s: Schematic): Position {
 export function player(world: World, floorY = 0) {
   const { width: w, height: h, length: d, ids, spawn } = world
   let boxes = shapes(world.palette)
+  const overrides = new Map<number, typeof boxes[number]>()
   const pos = { ...spawn }
   let velocity = 0,
     grounded = true
@@ -102,7 +103,8 @@ export function player(world: World, floorY = 0) {
     for (let y = Math.max(0, Math.floor(py)); y < Math.min(h, py + body); y++)
       for (let z = Math.max(0, Math.floor(pz - radius)); z < Math.min(d, pz + radius); z++)
         for (let x = Math.max(0, Math.floor(px - radius)); x < Math.min(w, px + radius); x++) {
-          for (const { lo, hi } of boxes[ids[x + w * (z + y * d)]]) {
+          const cell = x + w * (z + y * d)
+          for (const { lo, hi } of overrides.get(cell) ?? boxes[ids[cell]]) {
             if (
               px + radius <= x + lo[0] ||
               px - radius >= x + hi[0] ||
@@ -184,5 +186,5 @@ export function player(world: World, floorY = 0) {
       }
     }
   }
-  return { pos, place, reset, land, move, walk }
+  return { overrides, pos, place, reset, land, move, walk }
 }

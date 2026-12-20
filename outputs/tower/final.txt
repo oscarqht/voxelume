@@ -1,0 +1,32 @@
+[32m[1m✓[22m[39m Running next.config.mjs took 8ms
+39 ms {
+  section: 0,
+  reasoning_effort: 'low',
+  systemChars: 632,
+  responseChars: 151
+}
+191 ms response ended 0
+203 ms {
+  section: 1,
+  reasoning_effort: 'high',
+  systemChars: 24146,
+  responseChars: 265
+}
+1955 ms response ended 1
+1960 ms {
+  section: 2,
+  reasoning_effort: 'high',
+  systemChars: 24335,
+  responseChars: 574
+}
+2358 ms preview Reduced-resolution preview
+3713 ms response ended 2
+3719 ms {
+  section: 3,
+  reasoning_effort: 'high',
+  systemChars: 24835,
+  responseChars: 398
+}
+5474 ms response ended 3
+7333 ms saved 255,153 blocks
+7690 ms decoded [ 225, 320, 225 ] 255153 occupied

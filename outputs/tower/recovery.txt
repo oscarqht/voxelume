@@ -1,0 +1,40 @@
+[32m[1m✓[22m[39m Running next.config.mjs took 9ms
+35 ms {
+  section: 0,
+  reasoning_effort: 'low',
+  systemChars: 632,
+  responseChars: 16675
+}
+2607 ms response ended 0
+Generation stream failed: Section outline too large.
+2611 ms {
+  section: 0,
+  reasoning_effort: 'low',
+  systemChars: 720,
+  responseChars: 151
+}
+2763 ms response ended 0
+2772 ms {
+  section: 1,
+  reasoning_effort: 'high',
+  systemChars: 24146,
+  responseChars: 265
+}
+4525 ms response ended 1
+4530 ms {
+  section: 2,
+  reasoning_effort: 'high',
+  systemChars: 24335,
+  responseChars: 574
+}
+4873 ms preview Reduced-resolution preview
+6284 ms response ended 2
+6289 ms {
+  section: 3,
+  reasoning_effort: 'high',
+  systemChars: 24835,
+  responseChars: 398
+}
+8043 ms response ended 3
+9828 ms saved 255,153 blocks
+10190 ms decoded [ 225, 320, 225 ] 255153 occupied

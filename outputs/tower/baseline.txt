@@ -1,0 +1,9 @@
+[32m[1m✓[22m[39m Running next.config.mjs took 9ms
+58 ms {
+  section: 0,
+  reasoning_effort: 'high',
+  systemChars: 23980,
+  responseChars: 16675
+}
+2626 ms response ended 0
+2896 ms Rejected: Invalid design, dimensions or section list. 

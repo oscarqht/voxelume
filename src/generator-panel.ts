@@ -77,7 +77,7 @@ export function bindGenerator(
   status: (text: string, temporary: boolean) => void,
   livePreview: (previous: Plan | undefined, signal: AbortSignal) => {
     clear: () => void
-    update: (plan: Plan | File) => void; stop: () => void; restore: () => void; commit: () => void
+    update: (plan: Plan | File, originalSize?: number[]) => void; stop: () => void; restore: () => void; commit: () => void
   },
   thumbnail: (file?: File) => Promise<string>,
   preview: (file: File, signal: AbortSignal) => Promise<void>,
@@ -317,6 +317,8 @@ export function bindGenerator(
       const label = info.stage ?? (!info.characters ? 'Provider connected' : plan ? 'Drafting changes' : 'Drafting structure')
       if (stage.textContent !== label) stage.textContent = label
       if (info.detail) { detail.textContent = info.detail; return }
+      // A transport handshake is not new section progress. Keep the feature or repair reason visible.
+      if (info.stage && !info.characters) return
       detail.textContent = !info.characters ? 'Waiting for the first part of the plan…' : [
         info.dimensions && `${info.dimensions} blocks`,
         info.operations ? `${info.operations} build operation${info.operations === 1 ? '' : 's'}`
@@ -347,6 +349,16 @@ export function bindGenerator(
         const {cells,bytes} = capacity(partial.size,partial.ops.length + (base?.ops.length ?? 0))
         // Concurrent preview and final assembly need separate grids and geometry.
         if (cells * 48 + partial.ops.length * 1024 < bytes) live.update(partial)
+        else if (!base && pending?.state.pages.length) {
+          // Only downsample validated pages, never imported work or the plan used for saving.
+          const scale = 4
+          const size = partial.size.map(n => Math.ceil(n / scale))
+          if (size[0] * size[1] * size[2] * 48 + cells * 12 + partial.ops.length * 1024 + 16 * 1024 ** 2 < bytes) {
+            live.update({ size, ops: partial.ops.map(([kind, block, x, y, z, X, Y, Z]) => [kind, block,
+              Math.floor(x / scale), Math.floor(y / scale), Math.floor(z / scale),
+              Math.floor(X / scale), Math.floor(Y / scale), Math.floor(Z / scale)]) }, partial.size)
+          }
+        }
       }, pending.state)
       live.stop()
       signal.throwIfAborted()

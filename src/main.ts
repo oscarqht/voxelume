@@ -363,6 +363,7 @@ let pending: Finish | undefined
 // One worker job in flight and one latest prefix; never queue a replay.
 function livePreview(previous: Plan | undefined, signal: AbortSignal) {
   let loader: Worker | undefined, timer: number | undefined, latest: Plan | File | undefined
+  let originalSize: number[] | undefined
   let busy = false, stopped = false, visible = false
   const statsHidden = $('.stats').hidden
   const disabled = save.disabled
@@ -376,6 +377,7 @@ function livePreview(previous: Plan | undefined, signal: AbortSignal) {
       busy = true
       loader ??= createLoader()
       loader.onerror = stop
+      const fullSize = originalSize
       const unfinished = latest instanceof File
       loader.onmessage = ({ data }) => {
         if (stopped) return
@@ -387,11 +389,11 @@ function livePreview(previous: Plan | undefined, signal: AbortSignal) {
             $('#modes').hidden = true
             if (!previous) $('#view').textContent = 'Perspective'
             $('#name').textContent = unfinished ? 'Unfinished draft' : 'Live preview'
-            $('#size').textContent = `${data.width} × ${data.height} × ${data.length}`
+            $('#size').textContent = fullSize?.join(' × ') ?? `${data.width} × ${data.height} × ${data.length}`
             visible = true
           }
           app.draft(data, placementGuide(data), !!previous)
-          $('#count').textContent = `${data.count.toLocaleString('en-US')} blocks · Preview`
+          $('#count').textContent = fullSize ? 'Reduced-resolution preview' : `${data.count.toLocaleString('en-US')} blocks · Preview`
         }
         schedule()
       }
@@ -438,7 +440,7 @@ function livePreview(previous: Plan | undefined, signal: AbortSignal) {
       $('#size').textContent = ''
       $('#name').textContent = 'New build'
     },
-    update(plan: Plan | File) { latest = plan; schedule() },
+    update(plan: Plan | File, size?: number[]) { originalSize = size; latest = plan; schedule() },
     stop,
     restore,
     commit() {

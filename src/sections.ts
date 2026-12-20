@@ -1,11 +1,11 @@
 import type { Plan } from './generation.ts'
-import type { Activity } from './plan-stream.ts'
+import { outlineLimit, type Activity } from './plan-stream.ts'
 import { capacity } from './capacity.ts'
 
 type Outline = { size: number[]; design: string; sections: string[] }
 type Page = Plan & { section: number; page: number; more: boolean; summary: string }
 export type Checkpoint = { outline?: Outline; pages: Page[] }
-const manifest = `Instead of operations return ONLY {"size":[width,height,depth],"design":"shared palette, anchors, elevations, connections and requirements","sections":["feature and global bounds", ...]}. Cover every requested feature in 2–32 distinct, ordered, manageable sections. Use one global origin. Never reduce requested scope.`
+const manifest = `Plan a Minecraft Java schematic. Instead of operations return ONLY compact JSON: {"size":[width,height,depth],"design":"shared palette, anchors, elevations, connections and requirements","sections":["feature and global bounds", ...]}. Cover every requested feature in 2–32 distinct, ordered, manageable sections. Use one global origin. Never reduce requested scope. Aim for 3–6 sections, starting with a visible foundation or silhouette. Use strings only for design (under 600 characters) and each section (under 160). Target under 2000 characters total; hard limit ${outlineLimit}. No ops, markdown or explanation.`
 const interrupted = /output limit|too large|interrupted|before completion|incomplete JSON/i
 
 export function context({preserved, ...plan}: Plan) {
@@ -59,23 +59,44 @@ export async function stages(
       }
     }
     signal.throwIfAborted()
-    const raw = (result ?? (await request(manifest, 'Planning sections'))) as Outline
-    capacity(raw?.size, previous?.ops.length ?? 0)
-    if (
-      dimensions?.some((n, i) => raw.size[i] !== n) ||
-      raw.size.some((v, i) => v < (previous?.size[i] ?? 1)) ||
-      Math.max(...raw.size) < span ||
-      typeof raw.design !== 'string' ||
-      !raw.design.trim() ||
-      !Array.isArray(raw.sections) ||
-      raw.sections.length < 2 ||
-      raw.sections.length > 32 ||
-      raw.sections.some((s) => typeof s !== 'string' || !s.trim()) ||
-      new Set(raw.sections.map((s) => s.trim().toLowerCase())).size !== raw.sections.length ||
-      JSON.stringify(raw).length > 16000
-    )
-      throw Error('Invalid design, dimensions or section list. Retry planning.')
-    state.outline = { size: raw.size, design: raw.design, sections: raw.sections }
+    const constraints = [
+      dimensions && `Exact size: ${JSON.stringify(dimensions)}.`,
+      previous && `Do not shrink ${JSON.stringify(previous.size)} or change protected cells.`,
+      span && `Cover at least ${span} blocks on one axis.`,
+    ].filter(Boolean).join(' ')
+    let issue = ''
+    for (let attempt = 0; ; attempt++) {
+      signal.throwIfAborted()
+      const correction = issue ? ` Correct the previous outline: ${issue} Keep it under 2000 characters.` : ''
+      const label = 'Planning sections'
+      update({ characters: 0, stage: label, detail: issue ? `Replanning: ${issue}` : 'Defining dimensions and shared design…' })
+      try {
+        const raw = (result ?? await request(`${manifest} ${constraints}${correction}`, label)) as Outline
+        signal.throwIfAborted()
+        capacity(raw?.size, previous?.ops.length ?? 0)
+        if (dimensions?.some((n, i) => raw.size[i] !== n) ||
+            raw.size.some((v, i) => v < (previous?.size[i] ?? 1)) || Math.max(...raw.size) < span)
+          issue = 'Dimensions do not match the requested or existing build.'
+        else if (JSON.stringify(raw).length > outlineLimit)
+          issue = `Section outline exceeds ${outlineLimit} characters.`
+        else if (typeof raw.design !== 'string' || !raw.design.trim())
+          issue = 'Shared design must be a nonempty string.'
+        else if (!Array.isArray(raw.sections) || raw.sections.length < 2 || raw.sections.length > 32 ||
+          raw.sections.some((s) => typeof s !== 'string' || !s.trim()) ||
+          new Set(raw.sections.map((s) => s.trim().toLowerCase())).size !== raw.sections.length)
+          issue = 'Provide 2–32 distinct nonempty section strings.'
+        else {
+          state.outline = { size: raw.size, design: raw.design, sections: raw.sections }
+          break
+        }
+      } catch (e) {
+        signal.throwIfAborted()
+        if (!(e instanceof Error && /section outline too large|output limit|incomplete JSON/i.test(e.message))) throw e
+        issue = e.message
+      }
+      if (attempt) throw Error(`${issue} Retry planning.`)
+      result = undefined
+    }
   }
   const { size, sections, design } = state.outline
   const pages = state.pages

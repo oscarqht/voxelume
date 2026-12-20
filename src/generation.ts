@@ -289,7 +289,7 @@ async function assemblePlan(raw: unknown, previous: Plan | undefined,
   }
   if (!ops.length) prior = data
   pairChests(data, palette, w, d)
-  resolvePlacement(data, palette, w, d, !!draft)
+  resolvePlacement(data, palette, w, d, !!draft, saved?.cells)
   const names = [...palette.keys()].map(s => s.split('[')[0])
   const stock = inventories(changes ?? [], size, i => names[data[i]],
     previous?.inventories, i => prior ? names[prior[i]] : '')

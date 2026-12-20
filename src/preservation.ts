@@ -1,3 +1,4 @@
+import { lanternSupports } from './buildings.ts'
 import { Int8, Int32, read, write, type CompoundTag } from 'nbtify'
 import { entityKind, tags } from './entities.ts'
 import { inventories } from './inventories.ts'
@@ -59,12 +60,19 @@ export async function identical(a:CompoundTag,b:CompoundTag) {
 export async function capture(grid:Schematic, plan:Plan, supported:(s:string)=>string|undefined) {
   const {ids,palette,planData,creatures,width:w,length:d} = grid
   const cells = new Map<number,Cell>()
-  const unsupported = palette.map(s=>supported(s) !== s || s.length>160)
+  // Imported beds without a part are literal cells, not requests to place a pair.
+  const unsupported = palette.map(s=>supported(s) !== s || s.length>160 ||
+    (/_bed(\[|$)/.test(s) && !s.includes('part=')))
+  const hanging = palette.map(s=>/^(soul_)?lantern\[/.test(s) && s.includes('hanging=true'))
+  const supports = hanging.some(Boolean) ? lanternSupports(palette) : undefined
   const reserve = (i:number, Record?:CompoundTag) => {
     if (cells.size>=16384 && !cells.has(i)) throw invalid()
     cells.set(i,{Pos:new Int32Array([i%w,Math.floor(i/(w*d)),Math.floor(i/w)%d]),State:palette[ids[i]],...(Record && {Record})})
   }
-  if (unsupported.some(Boolean)) ids.forEach((id,i)=>{ if (unsupported[id]) reserve(i) })
+  // Keep unsupported hanging fixtures verbatim rather than adding support blocks.
+  if (supports || unsupported.some(Boolean)) ids.forEach((id,i)=>{
+    if (unsupported[id] || (hanging[id] && !supports?.[ids[i+w*d]])) reserve(i)
+  })
   const settings = new Map(planData?.settings.map(s=>[s.pos.join(),s]))
   const seen = new Set<number>()
   for (const record of planData?.records ?? []) {

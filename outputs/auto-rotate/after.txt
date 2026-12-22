@@ -1,0 +1,13 @@
+[32m[1m✓[22m[39m Running next.config.mjs took 10ms
+PASS new build, live preview, auto rotate on: expected on, pressed=true, moving=true
+PASS new build, finished, auto rotate on: expected on, pressed=true, moving=true
+PASS refinement, live preview, auto rotate on: expected on, pressed=true, moving=true
+PASS refinement, finished, auto rotate on: expected on, pressed=true, moving=true
+PASS new build, live preview, auto rotate off: expected off, pressed=false, moving=false
+PASS new build, finished, auto rotate off: expected off, pressed=false, moving=false
+PASS refinement, live preview, auto rotate off: expected off, pressed=false, moving=false
+PASS refinement, finished, auto rotate off: expected off, pressed=false, moving=false
+PASS opening a saved model stops rotation: expected off, pressed=false, moving=false
+PASS opening a file stops rotation: expected off, pressed=false, moving=false
+
+All auto rotate checks passed

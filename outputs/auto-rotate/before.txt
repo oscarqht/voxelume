@@ -1,0 +1,28 @@
+[32m[1m✓[22m[39m Running next.config.mjs took 10ms
+FAIL new build, live preview, auto rotate on: expected on, pressed=false, moving=false
+FAIL new build, finished, auto rotate on: expected on, pressed=false, moving=false
+FAIL refinement, live preview, auto rotate on: expected on, pressed=false, moving=true
+FAIL refinement, finished, auto rotate on: expected on, pressed=false, moving=true
+PASS new build, live preview, auto rotate off: expected off, pressed=false, moving=false
+PASS new build, finished, auto rotate off: expected off, pressed=false, moving=false
+PASS refinement, live preview, auto rotate off: expected off, pressed=false, moving=false
+PASS refinement, finished, auto rotate off: expected off, pressed=false, moving=false
+FAIL new build, stage cleared/first preview: expected on, pressed=false, moving=true
+Generation stream failed: Provider stream ended before completion. Retry the build.
+Generation stream failed: Provider stream ended before completion. Retry the build.
+page.waitForSelector: Timeout 20000ms exceeded.
+Call log:
+  - waiting for locator('#draft-view:visible') to be visible
+
+    at /Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-keep-auto-rotate-during-generation/tests/auto-rotate-browser.mjs:98:14 {
+  log: [ "  - waiting for locator('#draft-view:visible') to be visible" ],
+  name: 'TimeoutError'
+}
+[31m[1m⨯[22m[39m uncaughtException:  page.waitForSelector: Timeout 20000ms exceeded.
+Call log:
+  - waiting for locator('#draft-view:visible') to be visible
+
+    at /Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-keep-auto-rotate-during-generation/tests/auto-rotate-browser.mjs:98:14 {
+  log: [ "  - waiting for locator('#draft-view:visible') to be visible" ],
+  name: 'TimeoutError'
+}

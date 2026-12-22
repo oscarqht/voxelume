@@ -433,7 +433,7 @@ function livePreview(previous: Plan | undefined, signal: AbortSignal) {
         busy = false
         if (!data.error && !explore.presenting) {
           if (!visible || !previous) {
-            spin(false)
+            if (unfinished) spin(false)
             save.disabled = true
             $('#modes').hidden = true
             if (!previous) $('#view').textContent = 'Perspective'
@@ -479,7 +479,6 @@ function livePreview(previous: Plan | undefined, signal: AbortSignal) {
       request++
       worker?.terminate()
       status('')
-      spin(false)
       setExportModel()
       app.clearStage()
       describePlacement(emptyGuide)
@@ -522,9 +521,9 @@ const generator = bindGenerator(
       })
     } finally { loader.terminate() }
   },
-  (file, signal) =>
+  (file, signal, keepRotation) =>
     new Promise<void>((resolve, reject) => {
-      load(file, (error) => (error ? reject(Error(error)) : resolve()))
+      load(file, (error) => (error ? reject(Error(error)) : resolve()), keepRotation)
       signal.addEventListener(
         'abort',
         () => {
@@ -540,7 +539,7 @@ const generator = bindGenerator(
       )
     }),
 )
-async function load(file?: File, finish?: Finish) {
+async function load(file?: File, finish?: Finish, keepRotation = false) {
   if (explore.presenting) return finish?.('Exit VR before previewing a build.')
   if (!finish) generator.cancel()
   pending = finish
@@ -569,7 +568,7 @@ async function load(file?: File, finish?: Finish) {
       if (current !== request) return
       worker?.terminate()
       if (data.error) return fail(data.error)
-      spin(false)
+      if (!keepRotation) spin(false)
       const guide = placementGuide(data)
       describePlacement(guide)
       setExportModel(data, name)

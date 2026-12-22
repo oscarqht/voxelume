@@ -81,7 +81,7 @@ export function bindGenerator(
   },
   currentThumbnail: () => string,
   thumbnail: (file?: File) => Promise<string>,
-  preview: (file: File, signal: AbortSignal) => Promise<void>,
+  preview: (file: File, signal: AbortSignal, keepRotation?: boolean) => Promise<void>,
 ) {
   const toggle = el('ai-toggle'),
     panel = el('ai'),
@@ -525,7 +525,7 @@ export function bindGenerator(
       signal.throwIfAborted()
       stage.textContent = 'Rendering 3D preview'
       detail.textContent = `${next.plan.size.join(' × ')} blocks · ${next.plan.ops.length} operations`
-      await preview(next.file, signal)
+      await preview(next.file, signal, true)
       signal.throwIfAborted()
       cancel.hidden = true
       stage.textContent = 'Saving to shared library…'

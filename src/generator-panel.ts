@@ -332,7 +332,16 @@ export function bindGenerator(
   }
   let importModel: ((file: File) => void) | undefined
   if (!toggle.hidden && location.protocol !== 'file:') {
-    if (new URLSearchParams(location.search).has('model')) { open(true); checking(); lock(true) }
+    const entry = new URL(location.href)
+    if (entry.searchParams.get('model')) {
+      if (entry.searchParams.get('startWithAI') === '1') {
+        entry.searchParams.delete('startWithAI')
+        window.history.replaceState(window.history.state, '', entry)
+        open(true)
+      }
+      checking()
+      lock(true)
+    }
     importModel = bindLibrary(library, thumbnail, async (row, file) => {
       active = new AbortController()
       try {

@@ -40,6 +40,18 @@ async function request(query = '', body?: unknown) {
   return data
 }
 export const store = (body: unknown) => request('', body)
+export async function loadModel(id: string, version = '', signal?: AbortSignal) {
+  const response = await fetch(`${api}?id=${encodeURIComponent(id)}&version=${encodeURIComponent(version)}`, { signal, cache: 'no-store' })
+  const model: Model = await response.json()
+  if (!response.ok) throw Error('Could not load the Model.')
+  let file: File | undefined
+  if (model.version) {
+    const result = await fetch(part(model.version, 'file'), { signal })
+    if (!result.ok) throw Error('Could not load schematic')
+    file = new File([await result.blob()], model.name + '.schem')
+  }
+  return { model, file }
+}
 function node<K extends keyof HTMLElementTagNameMap>(tag: K, text = '', cls = '') {
   const element = document.createElement(tag)
   element.textContent = text
@@ -440,15 +452,7 @@ export function bindLibrary(
   const bar = node('div', '', 'ml-tools')
   document.getElementById('history')!.before(bar)
   async function editor(id: string) {
-    const m: Model = await request(
-      '?id=' + encodeURIComponent(id) + '&version=' + encodeURIComponent(query.get('version') || ''),
-    )
-    let file: File | undefined
-    if (m.version) {
-      const r = await fetch(part(m.version, 'file'))
-      if (!r.ok) throw Error('Could not load schematic')
-      file = new File([await r.blob()], m.name + '.schem')
-    }
+    const { model: m, file } = await loadModel(id, query.get('version') || '')
     await restore(m, file)
     bar.append(
       button(m.name + ' ▾', async () => {

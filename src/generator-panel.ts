@@ -1,12 +1,10 @@
-import { capture, identical } from './preservation.ts'
+import { importedPlan } from './generation-input.ts'
 import { buildDraft, type BuildDraft } from './build-drafts.ts'
-import { capacity } from './capacity.ts'
-import { decode } from './schematic.ts'
-import { preset } from './interview.ts'
 import { bindSave } from './save-schematic.ts'
-import { providerIdleTimeout, providerTimeout, type Activity } from './plan-stream.ts'
-import { bindLibrary, key, store, type Model } from './library.ts'
-import { blockState, generate, compile, compileGenerated, recoverDraft, type Plan, type Turn } from './generation.ts'
+import { lines } from './plan-stream.ts'
+import { jobActive, type JobSnapshot, type ModelJob } from './model-job.ts'
+import { bindLibrary, key, loadModel, store, type Model } from './library.ts'
+import { type Plan } from './generation.ts'
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 
@@ -95,7 +93,6 @@ export function bindGenerator(
     link = el<HTMLAnchorElement>('schem'),
     download = el<HTMLButtonElement>('download-schem'),
     history = el('history')
-  const turns: Turn[] = []
   let references: string[] = [],
     plan: Plan | undefined,
     active: AbortController | undefined
@@ -135,16 +132,18 @@ export function bindGenerator(
   }
   function updateSharing() {
     const needsConsent = model?.imported && !sharePlan.checked
-    send.disabled = el<HTMLButtonElement>('draft-continue').disabled = library.disabled || !!needsConsent
+    send.disabled = el<HTMLButtonElement>('draft-continue').disabled = !!active || library.disabled || !!needsConsent || !!blocked
+    retryButton.disabled = send.disabled
+    if (staleModel) send.disabled = retryButton.disabled = true
   }
   sharePlan.onchange = updateSharing
-  function lock(value: boolean) {
-    library.disabled = value
+  function lock(value: boolean, watching = false) {
+    library.disabled = value && !watching
     updateCoverButton()
     for (const control of panel.querySelectorAll<
       HTMLInputElement | HTMLSelectElement | HTMLButtonElement | HTMLTextAreaElement
     >('input,select,button,textarea'))
-      if (control !== cancel && control.id !== 'ai-close') control.disabled = value
+      if (control !== cancel && control.id !== 'ai-close' && control.id !== 'job-check' && !control.closest('.ml-tools')) control.disabled = value
     updateSharing()
   }
   el('attach').onclick = () => picker.click()
@@ -235,7 +234,7 @@ export function bindGenerator(
       }
     }
     send.textContent = 'Retry'
-    el('draft-continue').textContent = draft.ready ? 'Retry save' : 'Continue from draft'
+    el('draft-continue').textContent = 'Submit draft request to server'
   }
   let draftView: ReturnType<typeof livePreview> | undefined
   function hideDraft() {
@@ -267,7 +266,7 @@ export function bindGenerator(
   let savingCover = false
   function updateCoverButton() {
     cover.hidden = !model?.active || model.version !== model.active
-    cover.disabled = savingCover || library.disabled || !!draftView
+    cover.disabled = savingCover || library.disabled || !!active || !!draftView
   }
   cover.onclick = async () => {
     if (!model?.active || cover.hidden || cover.disabled || active) return
@@ -284,76 +283,123 @@ export function bindGenerator(
       updateCoverButton()
     }
   }
+  const card = el('build-progress'), stage = el('build-stage'), detail = el('build-detail')
+  const wait = el('build-wait'), elapsed = el('elapsed'), reply = el('build-reply')
+  const retryButton = el<HTMLButtonElement>('job-retry'), checkButton = el<HTMLButtonElement>('job-check')
+  let current: ModelJob | null = null, staleModel = false, actionPending = false
+  let displayedReplacement: string | undefined
+  const api = '/api/models/job'
+  const checking = () => {
+    card.hidden = false
+    card.classList.add('checking')
+    stage.textContent = 'Checking generation status…'
+    detail.textContent = wait.textContent = reply.textContent = elapsed.textContent = ''
+  }
+  async function display(row: Model, file: File | undefined, signal: AbortSignal, preserveRotation = false) {
+    blocked = row.version !== row.active ? 'Preview only. Restore or duplicate this version to edit.' : ''
+    plan = row.plan ?? undefined
+    if (file) {
+      // Update conversation independently from WebGL/file rendering.
+      prompt.placeholder = 'What should change?'
+      if (!plan && row.imported && !blocked) {
+        try { plan = await importedPlan(file) }
+        catch { blocked = 'View only: unsupported blocks, extra data or plan limits. Original preserved.' }
+      }
+    }
+    signal.throwIfAborted()
+    history.replaceChildren()
+    for (const turn of row.turns) {
+      const user = document.createElement('p'), answer = document.createElement('p')
+      user.textContent = turn.text || 'Use these references'
+      for (const url of turn.references) user.append(mediaPreview(url))
+      answer.textContent = turn.reply
+      history.append(user, answer)
+    }
+    if (model) Object.assign(model, row)
+    else model = row
+    sharePlan.checked = false
+    el('import-sharing').hidden = !row.imported || !!blocked
+    clearDraft()
+    draftId = `${row.id}:${row.active ?? 'new'}`
+    history.scrollTop = history.scrollHeight
+    if (file) {
+      setDownload(file, await dataURL(file))
+      el('result').hidden = false
+      await preview(file, signal, preserveRotation).catch(() => {
+        if (!signal.aborted) status('The saved schematic is available to download, but its 3D preview did not load.', true)
+      })
+    }
+  }
   let importModel: ((file: File) => void) | undefined
-  if (!toggle.hidden && location.protocol !== 'file:') importModel = bindLibrary(library, thumbnail, async (row, file) => {
-    active = new AbortController()
-    lock(true)
-    try {
-      if (file) {
-        await preview(file, active.signal)
-        setDownload(file, await dataURL(file))
-        el('result').hidden = false
-        prompt.placeholder = 'What should change?'
-        send.textContent = 'Refine structure'
-        blocked = ''
-        plan = row.plan ?? undefined
-        if (!plan && row.imported) {
-          try { plan = await importedPlan(file) }
-          catch { blocked = 'View only: unsupported blocks, extra data or plan limits. Original preserved.' }
+  if (!toggle.hidden && location.protocol !== 'file:') {
+    if (new URLSearchParams(location.search).has('model')) { open(true); checking(); lock(true) }
+    importModel = bindLibrary(library, thumbnail, async (row, file) => {
+      active = new AbortController()
+      try {
+        await display(row, file, active.signal)
+        feedback.textContent = blocked
+        if (!blocked) {
+          // Keep pre-upgrade browser drafts accessible; new attempts run on the server.
+          pending = await buildDraft(draftId).catch(() => undefined)
+          if (pending) await showDraft(pending, true)
         }
-        if (row.version !== row.active) blocked = 'Preview only. Restore or duplicate this version to edit.'
-      }
-      for (const turn of row.turns) {
-        turns.push(turn)
-        const user = document.createElement('p'), answer = document.createElement('p')
-        user.textContent = turn.text || 'Use these references'
-        for (const url of turn.references) user.append(mediaPreview(url))
-        answer.textContent = turn.reply
-        history.append(user, answer)
-      }
-      model = row
-      sharePlan.checked = false
-      el('import-sharing').hidden = !row.imported || !!blocked
-      clearDraft()
-      draftId = `${row.id}:${row.active ?? 'new'}`
-      feedback.textContent = blocked
-      if (!blocked) {
-        pending = await buildDraft(draftId).catch(() => {
-          feedback.textContent = 'Local draft storage unavailable.'
-          return undefined
-        })
-        if (pending) {
-          prompt.value = pending.text
-          references = pending.refs.slice()
-          attachments()
-          feedback.textContent = pending.error ?? ''
-          await showDraft(pending, true)
-        }
-      }
-      open(true)
-      history.scrollTop = history.scrollHeight
-    } finally { active = undefined; lock(false) }
-  })
-  async function saveVersion(plan: Plan, turn?: Turn) {
+      } finally { active = undefined; lock(false) }
+      if (!blocked || row.version === row.active) void watch()
+      else card.hidden = true
+    })
+  }
+  async function saveVersion(plan: Plan) {
     if (!model || blocked) throw Error(blocked || 'Open a Model first.')
     const version = key()
-    const result = await store({action:'save',id:model.id,rev:model.rev,parent:model.active,version,plan,turn,image:await thumbnail()})
+    const result = await store({action:'save',id:model.id,rev:model.rev,parent:model.active,version,plan,image:await thumbnail()})
     model.rev = result.rev
     model.active = model.version = version
   }
-  const abort = () => active?.abort()
-  cancel.onclick = abort
-  send.onclick = () => run()
+  async function postJob(body: object) {
+    const response = await fetch(api, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(30_000), body: JSON.stringify({ ...body, id: model?.id }) })
+    const value = await response.json()
+    if (!response.ok) throw Error(value.error || 'Generation request failed.')
+  }
+  async function sendAction(body: object, after?: () => void) {
+    if (!model || actionPending) return
+    actionPending = true
+    feedback.textContent = ''
+    try { await postJob(body); after?.() }
+    catch (error) {
+      feedback.textContent = error instanceof Error ? error.message : 'Could not confirm the action.'
+      // A missing response does not justify replaying the write.
+      checkButton.hidden = false
+    } finally { actionPending = false }
+  }
+  cancel.onclick = () => {
+    if (current && jobActive(current.status)) void sendAction({ action: 'cancel', job: current.id })
+  }
+  checkButton.onclick = () => { if (staleModel || active) location.reload(); else void watch() }
+  send.onclick = () => void run(false)
+  retryButton.onclick = () => void run(true)
+  async function run(retry: boolean) {
+    if (!model || blocked || active || actionPending || (model.imported && !sharePlan.checked)) return
+    const text = prompt.value.trim()
+    if (!retry && !text && !references.length) {
+      feedback.textContent = 'Describe a structure or change, or attach an image or video.'
+      return
+    }
+    if (retry && (!current || staleModel)) return
+    lock(true)
+    note.textContent = ''
+    await sendAction({ rev: model.rev, consent: sharePlan.checked, ...(retry
+      ? { action: 'retry', job: current!.id } : { action: 'start', text, references }) }, () => {
+      sharePlan.checked = false
+      hideDraft()
+      void watch()
+    })
+    if (!active) lock(false)
+  }
   el('draft-discard').onclick = async () => {
     lock(true)
-    try {
-      await buildDraft(draftId, null)
-      clearDraft()
-      feedback.textContent = 'Draft discarded.'
-    } catch {
-      clearDraft()
-      feedback.textContent = 'Draft cleared from this tab. Could not verify removal from browser storage.'
-    }
+    try { await buildDraft(draftId, null); clearDraft() }
+    catch { feedback.textContent = 'Could not remove the old browser draft.' }
     finally { lock(false) }
   }
   el('draft-continue').onclick = () => {
@@ -361,242 +407,143 @@ export function bindGenerator(
     prompt.value = pending.text
     references = pending.refs.slice()
     attachments()
-    void run()
+    void run(false)
   }
-  async function run() {
-    if (!model || blocked || active) { feedback.textContent = blocked || 'Open a Model first.'; return }
-    const text = prompt.value.trim()
-    const same = pending && pending.text === text && pending.refs.length === references.length &&
-      pending.refs.every((r, i) => references[i] === r)
-    const retry = same ? pending : undefined
-    const last = retry?.state.pages.at(-1)
-    const staged = retry?.state.outline && (!last || last.more || last.section < retry.state.outline.sections.length)
-    const resume = staged ? undefined : retry?.partial
-    const base = resume?.plan ?? retry?.base ?? plan
-    if (!references.length && !text) {
-      feedback.textContent = plan
-        ? 'Describe a change or attach a reference.'
-        : 'Describe a structure or attach an image or video.'
-      return
-    }
-    if (model.imported && !sharePlan.checked) return
-    sharePlan.checked = false
-    active = new AbortController()
-    const { signal } = active
-    note.textContent = ''
-    lock(true)
-    cancel.hidden = false
-    send.hidden = true
+  function replacement(job: ModelJob) {
+    const choice = job.replacement
+    if (displayedReplacement === choice?.token) return
+    displayedReplacement = choice?.token
+    wait.replaceChildren()
+    if (!choice) return
+    const select = document.createElement('select'), apply = document.createElement('button')
+    select.ariaLabel = 'Replacement block'
+    select.add(new Option('Choose a block…', ''))
+    for (const name of choice.choices) select.add(new Option(name, name))
+    apply.type = 'button'
+    apply.textContent = 'Replace and continue'
+    apply.disabled = true
+    select.onchange = () => { apply.disabled = !select.value }
+    apply.onclick = () => void sendAction({ action: 'replace', job: job.id, token: choice.token, block: select.value })
+    wait.append(select, apply)
+  }
+  async function watch() {
+    if (!model || active) return
+    const viewer = active = new AbortController(), { signal } = viewer
+    lock(true, true)
+    checking()
     feedback.textContent = ''
-    const card = el('build-progress'), stage = el('build-stage'), detail = el('build-detail')
-    const wait = el('build-wait'), elapsed = el('elapsed')
-    const start = performance.now()
-    let lastUpdate = start
-    let lastSignal: number | undefined
-    let pageStatus = ''
-    let context = ''
-    let waiting = true
-    const limits = `Provider limits: ${providerTimeout / 60_000} min total, ${providerIdleTimeout / 60_000} min idle.`
-    const tick = () => {
-      const now = performance.now()
-      const seconds = Math.floor((now - start) / 1000)
-      elapsed.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
-      if (!waiting) return
-      const quiet = Math.floor((now - lastUpdate) / 1000)
-      const age = lastSignal === undefined ? undefined : Math.floor((now - lastSignal) / 1000)
-      const connection = age === undefined ? 'Waiting for the server to respond.'
-        : age >= 45 ? `No server signal for ${age}s. Check your connection.`
-        : `Last server signal ${age}s ago. Waiting for AI output.`
-      wait.textContent = [pageStatus, quiet >= 15 ? `${connection} No new output for ${quiet}s. ${limits}` : '']
-        .filter(Boolean).join(' ')
-    }
-    const update = (info: Activity) => {
-      if (signal.aborted) return
-      const now = performance.now()
-      // A heartbeat confirms the server connection, not progress on the plan.
-      if (info.keepalive) { lastSignal = now; tick(); return }
-      if (info.detail) {
-        lastSignal = undefined
-        lastUpdate = now
-        context = info.detail
-        pageStatus = info.checkedPages === undefined ? ''
-          : `${info.checkedPages} ${info.checkedPages === 1 ? 'page' : 'pages'} checked. Only checked pages appear in the preview.`
-      } else {
-        lastSignal = now
-        if (info.characters) lastUpdate = now
+    checkButton.textContent = 'Check generation status'
+    retryButton.hidden = checkButton.hidden = true
+    let live: ReturnType<typeof livePreview> | undefined, latest = '', previewSeq = -1, reconnecting = false, errors = 0
+    current = null
+    displayedReplacement = undefined
+    const clock = window.setInterval(() => {
+      if (current && jobActive(current.status)) {
+        const seconds = Math.max(0, Math.floor((Date.now() - current.started) / 1000))
+        elapsed.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
       }
-      tick()
-      const label = info.stage ?? (!info.characters ? 'Provider connected' : plan ? 'Drafting changes' : 'Drafting structure')
-      if (stage.textContent !== label) stage.textContent = label
-      if (info.detail) { detail.textContent = info.detail; return }
-      // A transport handshake is not new section progress. Keep the feature or repair reason visible.
-      if (info.stage && !info.characters) return
-      detail.textContent = !info.characters ? 'Waiting for the first part of the plan…' : [
-        info.stage && context,
-        info.dimensions && `${info.dimensions} blocks`,
-        info.operations ? `${info.operations} build operation${info.operations === 1 ? '' : 's'}`
-          : '',
-        `${info.characters.toLocaleString()} characters received`,
-        info.material && `Latest: ${info.material}`,
-      ].filter(Boolean).join(' · ')
-    }
-    stage.textContent = plan ? 'Requesting changes' : 'Requesting a build plan'
-    detail.textContent = 'Waiting for the AI provider. This can take a few minutes.'
-    card.hidden = false
-    tick()
-    const timer = window.setInterval(tick, 1000)
-    chat.scrollTop = chat.scrollHeight
-    hideDraft()
-    const live = livePreview(base, signal)
-    if (!base) live.clear()
-    let streamed: Plan | undefined
-    const candidates: Plan[] = []
+    }, 500)
     try {
-      if (!retry || resume && !retry.ready)
-        pending = { text, base, refs: references.slice(), state: { pages: [] }, partial: resume, error: retry?.error }
-      else pending = retry
-      // A malformed plan may be impossible to render. Give the provider bounded
-      // repair context without treating unvalidated operations as committed work.
-      const raw = !staged && !resume ? retry?.candidate : undefined
-      const request = resume
-        ? `Continue this unfinished plan. Preserve existing work; supply only corrective and missing operations. Last error: ${retry?.error ?? ''}\n${text}`
-        : raw && Array.isArray(raw.ops)
-          ? `Repair the unfinished response. Return the full corrected change, preserving valid work. Last error: ${retry?.error}\nDraft excerpt: ${JSON.stringify({ size: raw.size, ops: raw.ops.slice(0, 128) }).slice(0, 12000)}\n${text}`
-          : text
-      let next = pending.ready
-      if (!next) {
-        const response = (!base && !references.length ? preset(request) : undefined) ?? await generate(providerContext(turns, references), request, references, signal, base, update, partial => {
-          streamed = partial
-          const {cells,bytes} = capacity(partial.size,partial.ops.length + (base?.ops.length ?? 0))
-          // Concurrent preview and final assembly need separate grids and geometry.
-          if (cells * 48 + partial.ops.length * 1024 < bytes) live.update(partial)
-          else if (!base && pending?.state.pages.length) {
-            // Only downsample validated pages, never imported work or the plan used for saving.
-            const scale = 4
-            const size = partial.size.map(n => Math.ceil(n / scale))
-            if (size[0] * size[1] * size[2] * 48 + cells * 12 + partial.ops.length * 1024 + 16 * 1024 ** 2 < bytes) {
-              live.update({ size, ops: partial.ops.map(([kind, block, x, y, z, X, Y, Z]) => [kind, block,
-                Math.floor(x / scale), Math.floor(y / scale), Math.floor(z / scale),
-                Math.floor(X / scale), Math.floor(Y / scale), Math.floor(Z / scale)]) }, partial.size)
+      while (!signal.aborted) {
+        try {
+          const connection = AbortSignal.any([signal, AbortSignal.timeout(75_000)])
+          const response = await fetch(`${api}?id=${model.id}&stream=1`, { signal: connection, cache: 'no-store' })
+          if (!response.ok || !response.body) throw Error('Could not connect to generation status.')
+          for await (const line of lines(response.body, 12 * 1024 * 1024)) {
+            signal.throwIfAborted()
+            const event = JSON.parse(line)
+            if (event.error) throw Error(event.error)
+            if (reconnecting && feedback.textContent?.startsWith('Reconnecting')) feedback.textContent = ''
+            reconnecting = false
+            if (event.keepalive) continue
+            const { job, active: saved, rev }: JobSnapshot = event
+            card.classList.remove('checking')
+            staleModel = model.rev !== rev
+            if (!job || !jobActive(job.status)) {
+              live?.restore()
+              live = undefined
+              current = job
+              if (job?.status === 'completed') {
+                if (model.version !== saved || staleModel) {
+                  const loaded = await loadModel(model.id, '', signal)
+                  await display(loaded.model, loaded.file, signal, true)
+                  staleModel = false
+                }
+                if (saved === job.id) note.textContent = `Saved to shared library · ${model.name}`
+                references = []
+                attachments()
+                prompt.value = ''
+              } else if (job) {
+                feedback.textContent = job.message ?? 'Generation did not finish.'
+                retryButton.hidden = staleModel
+                checkButton.hidden = !staleModel
+                if (staleModel) checkButton.textContent = 'Reopen latest Model'
+                if (!prompt.value) prompt.value = job.text
+              } else feedback.textContent = blocked
+              return
             }
-          }
-        }, pending.state)
-        candidates.push(response)
-        live.stop()
-        signal.throwIfAborted()
-        waiting = false
-        wait.textContent = ''
-        stage.textContent = 'Building schematic'
-        detail.textContent = 'Checking dimensions and placing blocks…'
-        await new Promise(resolve => setTimeout(resolve, 0))
-        signal.throwIfAborted()
-        next = await compileGenerated(response, base, async (block, choices) => {
-          signal.throwIfAborted()
-          stage.textContent = 'Choose a replacement'
-          detail.textContent = `Unsupported block: ${block}. Replace all uses in this build without regenerating.`
-          const select = document.createElement('select')
-          select.ariaLabel = 'Replacement block'
-          select.add(new Option('Choose a block…', ''))
-          for (const name of [...choices].sort()) select.add(new Option(name, name))
-          const apply = document.createElement('button')
-          apply.type = 'button'
-          apply.textContent = 'Replace and continue'
-          apply.disabled = true
-          select.onchange = () => { apply.disabled = !select.value }
-          wait.replaceChildren(select, apply)
-          chat.scrollTop = chat.scrollHeight
-          select.focus()
-          return new Promise<string>((resolve, reject) => {
-            const stop = () => reject(signal.reason)
-            signal.addEventListener('abort', stop, { once: true })
-            apply.onclick = () => {
-              signal.removeEventListener('abort', stop)
-              resolve(select.value)
+            const key = `${job.id}:${job.seq}:${rev}`
+            if (latest === key) continue
+            latest = key
+            if (current?.id !== job.id) { live?.restore(); live = undefined; previewSeq = -1 }
+            current = job
+            errors = 0
+            // Never overlay a delta on a different model revision.
+            if (staleModel || job.rev !== model.rev || job.parent !== model.active) { live?.restore(); live = undefined }
+            else if (!live) { live = livePreview(plan, signal); if (!plan) live.clear() }
+            if (job.preview && job.previewSeq !== previewSeq && live) {
+              previewSeq = job.previewSeq
+              live.update(job.preview.plan, job.preview.originalSize)
             }
-          }).finally(() => wait.replaceChildren())
-        }, signal, update)
-        if (base?.requirements && next.plan.requirements === base.requirements) next.plan.requirements = [base?.requirements, resume ? '' : text].filter(Boolean).join('\n').slice(-4000)
-        pending.ready = next
-      } else live.stop()
-      signal.throwIfAborted()
-      // Prepare a self-contained download before the click. WebKit can leave blob:
-      // downloads pending after receiving every byte. Keep the schematic local.
-      const url = await dataURL(next.file)
-      signal.throwIfAborted()
-      stage.textContent = 'Rendering 3D preview'
-      detail.textContent = `${next.plan.size.join(' × ')} blocks · ${next.plan.ops.length} operations`
-      await preview(next.file, signal, true)
-      signal.throwIfAborted()
-      cancel.hidden = true
-      stage.textContent = 'Saving to shared library…'
-      await saveVersion(next.plan, { text, references, reply: next.reply })
-      live.commit()
-      await buildDraft(draftId, null).catch(() => undefined)
-      draftId = `${model.id}:${model.active}`
-      clearDraft()
-      // Commit the conversation only once the viewer has accepted the file.
-      setDownload(next.file, url)
-      plan = next.plan
-      turns.push({ text, references, reply: next.reply })
-      const user = document.createElement('p'),
-        answer = document.createElement('p')
-      user.textContent = text || 'Use these references'
-      for (const url of references) user.append(mediaPreview(url))
-      answer.textContent = next.reply
-      history.append(user, answer)
-      el('result').hidden = false
-      references = []
-      attachments()
-      prompt.value = feedback.textContent = ''
-      prompt.placeholder = 'What should change?'
-      send.textContent = 'Refine structure'
-      note.classList.remove('warning')
-      note.textContent = `Saved to shared library · ${model.name}`
-      history.scrollTop = history.scrollHeight
-      chat.scrollTop = chat.scrollHeight
-    } catch (e) {
-      live.restore()
-      feedback.textContent = signal.aborted
-        ? 'Cancelled. Your draft is ready to retry.'
-        : e instanceof Error
-          ? e.message
-          : 'Generation failed.'
-      if (pending?.state.outline) {
-        const n = pending.state.pages.length
-        const retained = n ? `${n} validated ${n === 1 ? 'page' : 'pages'} retained. Retry resumes this build.`
-          : 'Outline retained. Retry starts at section 1, page 1.'
-        feedback.textContent = `${signal.aborted ? 'Cancelled.' : feedback.textContent} ${retained}`
-      }
-      if (pending) {
-        pending.error = feedback.textContent ?? ''
-        if (!pending.ready) {
-          if (streamed) candidates.push(streamed)
-          for (const candidate of candidates) {
-            const draft = await recoverDraft(candidate, base).catch(() => undefined)
-            if (!draft) continue
-            draft.plan.requirements ||= [base?.requirements, text].filter(Boolean).join('\n').slice(-4000)
-            pending.partial = draft
-            break
+            card.hidden = false
+            send.hidden = true
+            cancel.hidden = job.status === 'cancelling'
+            recovery.hidden = true
+            if (job.text) prompt.value = job.text
+            const info = job.activity
+            stage.textContent = job.status === 'replacement' ? 'Choose a replacement' :
+              job.status === 'cancelling' ? 'Cancelling…' : info?.stage ?? 'Generating'
+            detail.textContent = job.replacement ? `Unsupported block: ${job.replacement.block}. Replace all uses without regenerating.` :
+              [info?.detail, info?.dimensions && `${info.dimensions} blocks`, info?.operations && `${info.operations} operations`,
+                info?.checkedPages ? `${info.checkedPages} pages checked` : '', info?.characters ?
+                  `${info.characters.toLocaleString()} characters received` : ''].filter(Boolean).join(' · ')
+            reply.textContent = info?.text ?? ''
+            replacement(job)
           }
-          if (!pending.state.outline && candidates.length && !pending.partial) pending.candidate = candidates[0]
+        } catch (error) {
+          if (signal.aborted) return
+          if (++errors >= 3) throw error
         }
-        const local = await buildDraft(draftId, pending).then(() => true, () => false)
-        await showDraft(pending, local)
+        if (!signal.aborted) {
+          reconnecting = true
+          feedback.textContent = 'Reconnecting to the server. The build can continue without this tab.'
+          await new Promise(resolve => setTimeout(resolve, errors ? 900 * errors : 100))
+        }
+      }
+    } catch (error) {
+      if (!signal.aborted) {
+        feedback.textContent = `${error instanceof Error ? error.message : 'Could not check the build.'} Check status to reconnect.`
+        checkButton.hidden = false
       }
     } finally {
-      active = undefined
-      lock(false)
-      clearInterval(timer)
-      card.hidden = true
-      send.hidden = false
-      cancel.hidden = true
-      if (pending?.partial && !pending.ready && !signal.aborted && !plan) viewDraft.click()
+      if (active === viewer) {
+        live?.restore()
+        active = undefined
+        lock(false)
+        if (current && jobActive(current.status)) send.disabled = true
+        card.hidden = true
+        send.hidden = false
+        cancel.hidden = !current || !jobActive(current.status) || current.status === 'cancelling'
+        wait.replaceChildren()
+        card.classList.remove('checking')
+      }
+      clearInterval(clock)
     }
   }
   let revision = 0
   return {
     importModel,
-    cancel() { revision++; hideDraft(); abort() },
+    cancel() { revision++; hideDraft(); active?.abort() },
     update(creatures: NonNullable<Plan['creatures']>, exportFile: () => Promise<File>) {
       if (!plan) return
       plan = {...plan, creatures}
@@ -618,32 +565,4 @@ export function bindGenerator(
   }
 }
 
-// Bound only the outgoing context. Never mutate persisted turns or their media.
-export function providerContext(turns: Turn[], current: string[]) {
-  let slots = 10 - current.length, bytes = 22 * 1024 * 1024 - current.join('').length
-  return turns.slice(-10).reverse().map(turn => ({...turn, references:turn.references.filter(url => {
-    if (!slots || url.length > bytes) return false
-    slots--; bytes -= url.length; return true
-  })})).reverse()
-}
-
-export async function importedPlan(file: File) {
-  const grid = await decode(file, true)
-  const {width:w, height:h, length:d, ids, palette} = grid
-  const plan: Plan = {size:[w,h,d], ops:[]}
-  const protectedCells = await capture(grid,plan,blockState)
-  for (let i=0;i<ids.length;) {
-    const start=i, id=ids[i++], x=start%w, y=Math.floor(start/(w*d)), z=Math.floor(start/w)%d
-    if (protectedCells.has(start)) continue
-    while (i%w && ids[i]===id && !protectedCells.has(i)) i++
-    if (id) plan.ops.push(['fill',palette[id],x,y,z,x+i-start-1,y,z])
-    if (plan.ops.length % 1024 === 0) capacity(plan.size,plan.ops.length)
-  }
-  const rebuilt = await decode((await compile(plan)).file, true)
-  if (grid.pasteOffset?.join() !== rebuilt.pasteOffset?.join()) throw Error('Lossy paste offset conversion')
-  const ordered = (g:typeof grid) => [...g.planData!.records].sort((a,b)=>String(a.Pos).localeCompare(String(b.Pos)))
-  if (!await identical({blocks:ordered(grid),actors:grid.planData!.actors}, {blocks:ordered(rebuilt),actors:rebuilt.planData!.actors}))
-    throw Error('Lossy block entity conversion')
-  if (ids.some((id,i)=>palette[id]!==rebuilt.palette[rebuilt.ids[i]])) throw Error('Lossy conversion')
-  return plan
-}
+export { importedPlan, providerContext } from './generation-input.ts'

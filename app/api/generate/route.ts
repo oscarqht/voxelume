@@ -1,9 +1,9 @@
-import { checkFinish, PlanStreamError, providerIdleTimeout, providerTimeout, readPlan } from '../../../src/plan-stream'
+import { checkFinish, PlanStreamError, providerIdleTimeout, providerTimeout, readPlan } from '../../../src/plan-stream.ts'
 import { lookup } from 'node:dns/promises'
 import http from 'node:http'
 import https from 'node:https'
 import ipaddr from 'ipaddr.js'
-import { completionURL } from '../../../src/endpoint'
+import { completionURL } from '../../../src/endpoint.ts'
 
 export const runtime = 'nodejs'
 const headers = { 'Cache-Control': 'no-store' }

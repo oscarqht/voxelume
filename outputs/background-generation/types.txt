@@ -1,0 +1,1 @@
+Type check exit: 0

@@ -12,6 +12,7 @@ export interface Activity {
   dimensions?: string
   operations?: number
   material?: string
+  text?: string
 }
 
 // Only summarize complete fields of the draft. The final plan still goes through compile().
@@ -23,7 +24,10 @@ export function activity(content: string): Activity {
     operations++
     material = op[1].replaceAll('_', ' ')
   }
-  return { characters: content.length, dimensions: size?.slice(1).join(' × '), operations, material }
+  const summary = /"summary"\s*:\s*("(?:\\.|[^"\\]){0,500}")/.exec(content)?.[1]
+  let text: string | undefined
+  if (summary) try { text = JSON.parse(summary).slice(0, 300) } catch { /* Incomplete summary. */ }
+  return { characters: content.length, ...(text ? { text } : {}), dimensions: size?.slice(1).join(' × '), operations, material }
 }
 
 // Only fixed, locally authored messages may cross the provider boundary.

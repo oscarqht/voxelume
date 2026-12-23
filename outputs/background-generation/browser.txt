@@ -1,0 +1,4 @@
+[32m[1m✓[22m[39m Running next.config.mjs took 8ms
+Closed all model tabs; server advanced the same running job from 3 to 4 operations.
+Completed with no tabs open. Reopening showed one saved version, the schematic and one turn.
+Provider failure showed an enabled Retry build action, not a spinner.

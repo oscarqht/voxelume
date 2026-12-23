@@ -200,7 +200,8 @@ export function bindLibrary(
           ...payload,
         })
         d.close()
-        if (['create', 'import', 'duplicate'].includes(action)) go(result.id)
+        if (action === 'create') location.assign(`?model=${encodeURIComponent(result.id)}&startWithAI=1`)
+        else if (['import', 'duplicate'].includes(action)) go(result.id)
         else await refresh()
       },
       'primary',

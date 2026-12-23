@@ -204,8 +204,13 @@ function showPanel(show: boolean) {
   $('#expand').hidden = show
   resize()
 }
-showPanel(!mobile.matches)
-mobile.onchange = () => showPanel(!mobile.matches && controls.enabled)
+const savedViewer = !$('#ai-toggle').hidden && location.protocol !== 'file:' &&
+  Boolean(new URLSearchParams(location.search).get('model'))
+showPanel(!mobile.matches && !savedViewer)
+mobile.onchange = () => {
+  if (!savedViewer) showPanel(!mobile.matches && controls.enabled)
+  else if (mobile.matches) showPanel(false)
+}
 new ResizeObserver(resize).observe(stage)
 $('#expand').onclick = () => {
   if (mobile.matches && !$('#ai').hidden) $('#ai-close').click()

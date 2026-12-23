@@ -32,6 +32,7 @@ export async function stages(
   update: (info: Activity) => void,
   supported: (block: string) => boolean,
   draft?: (plan: Plan) => void,
+  checked?: () => void,
 ): Promise<Plan> {
   const normalized = text.replace(/(\d),(?=\d{3}(?:\b|[xX]))/g, '$1')
   const span = Number(normalized.match(/\b(\d{3,})[ -]*blocks?\b/i)?.[1] ?? 0)
@@ -91,6 +92,7 @@ export async function stages(
           issue = 'Provide 2–32 distinct nonempty section strings.'
         else {
           state.outline = { size: raw.size, design: raw.design, sections: raw.sections }
+          checked?.()
           break
         }
       } catch (e) {
@@ -165,6 +167,7 @@ ${correction && `The previous page was rejected: ${correction} Return the entire
         retained += JSON.stringify(part).length
         if (retained * 16 > bytes) throw Error('Checkpoint working memory exhausted.')
         pages.push(part)
+        checked?.()
         append(part)
         break
       } catch (e) {

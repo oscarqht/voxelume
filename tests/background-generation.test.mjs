@@ -1,0 +1,154 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { mkdtemp, rm, readFile } from 'node:fs/promises'
+import { DatabaseSync } from 'node:sqlite'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import sharp from 'sharp'
+import { GET, POST } from '../app/api/models/job/route.ts'
+import { GET as modelGet, POST as modelPost } from '../app/api/models/route.ts'
+import { decode } from '../src/schematic.ts'
+import { lines } from '../src/plan-stream.ts'
+import { fixtureProvider, until, summary } from './job-provider.mjs'
+
+const url = 'http://localhost/api/models'
+const get = (id, part = '') => modelGet(new Request(`${url}?id=${id}${part}`))
+const state = async (id) => (await GET(new Request(`${url}/job?id=${id}`))).json()
+const status = (id, expected) => until(async () => {
+  const { job } = await state(id)
+  if (job && ['completed', 'failed', 'cancelled', 'interrupted', 'replacement'].includes(job.status) && job.status !== expected)
+    assert.fail(`Expected ${expected}, got ${job.status}: ${job.message ?? job.replacement?.block}`)
+  return job?.status === expected && job
+})
+async function post(handler, body, code = 200, signal) {
+  const res = await handler(new Request(url, { method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }))
+  const result = await res.json()
+  assert.equal(res.status, code, JSON.stringify(result))
+  return result
+}
+
+test('Durable model jobs exercise the real transport, validation and SQLite save', async t => {
+  const dir = process.env.VOXELUME_BUILD_DIR = await mkdtemp(join(tmpdir(), 'voxelume-jobs-'))
+  const fixture = await fixtureProvider()
+  t.after(async () => { await fixture.close(); await rm(dir, { recursive: true }) })
+  async function model() {
+    const id = crypto.randomUUID()
+    await post(modelPost, { action: 'create', id, name: 'Fixture' })
+    return id
+  }
+  const begin = (id, text, rev = 1, signal) => post(POST, { action: 'start', id, rev, text, references: [] }, 202, signal)
+  const build = async id => get(id).json()
+  const called = text => until(() => fixture.calls.find(c => c.text.includes(text)))
+  await t.test('detaches, replays the latest snapshot only, and saves one version without a viewer', async () => {
+    const id = await model(), controller = new AbortController()
+    const starts = await Promise.all([begin(id, 'build an arch', 1, controller.signal), begin(id, 'build an arch')])
+    const result = starts.find(start => !start.attached)
+    assert.ok(result)
+    assert.deepEqual(starts.filter(start => start.attached), [{ id: result.id, attached: true }])
+    controller.abort()
+    const call = await called('build an arch')
+    const stream = async () => {
+      const response = await GET(new Request(`${url}/job?id=${id}&stream=1`))
+      return lines(response.body, 2 ** 20)
+    }
+    const reader = await stream()
+    const first = JSON.parse((await reader.next()).value)
+    const preview = await until(async () => {
+      const { job } = await state(id)
+      return job.preview && job
+    })
+    assert.equal(preview.activity.text, summary)
+    assert.equal(preview.preview.plan.ops.length, 3)
+    await reader.return()
+    call.advance()
+    const later = await until(async () => {
+      const { job } = await state(id)
+      return job.preview?.plan.ops.length === 4 && job
+    })
+    const reconnected = await stream()
+    const caughtUp = JSON.parse((await reconnected.next()).value).job
+    assert.equal(caughtUp.seq, later.seq)
+    assert.ok(caughtUp.seq >= first.job.seq)
+    assert.equal(caughtUp.preview.plan.ops.length, 4)
+    await reconnected.return()
+    call.finish()
+    await status(id, 'completed')
+    const row = await build(id)
+    assert.equal(row.active, result.id)
+    assert.equal(row.versions.length, 1)
+    assert.deepEqual(row.turns, [{ text: 'build an arch', references: [], reply: summary }])
+    assert.equal(fixture.calls.length, 1)
+    assert.equal((await decode(await get(result.id, '&part=file').blob())).count > 100, true)
+    const thumbnail = await sharp(Buffer.from(await get(result.id, '&part=image').arrayBuffer())).metadata()
+    assert.equal(thumbnail.format, 'jpeg')
+    assert.equal(thumbnail.width, 320)
+  })
+  await t.test('explicit cancel closes the provider and never adds a version', async () => {
+    const id = await model(), result = await begin(id, 'cancel fixture')
+    const call = await called('cancel fixture')
+    await post(POST, { action: 'cancel', id, job: result.id })
+    await status(id, 'cancelled')
+    await call.closed
+    assert.equal((await build(id)).versions.length, 0)
+  })
+  await t.test('failure and revision conflict preserve the last saved version and turn', async () => {
+    const id = await model(), previous = await begin(id, 'seed fixture')
+    ;(await called('seed fixture')).finish()
+    await status(id, 'completed')
+    await begin(id, 'outage fixture', 2)
+    assert.match((await status(id, 'failed')).message, /503/)
+    assert.equal((await build(id)).active, previous.id)
+    await begin(id, 'add a conflicting detail', 2)
+    const call = await called('add a conflicting detail')
+    await post(modelPost, { action: 'rename', id, rev: 2, name: 'Updated title' })
+    call.finish()
+    assert.match((await status(id, 'failed')).message, /changed during generation/)
+    const row = await build(id)
+    assert.equal(row.active, previous.id)
+    assert.equal(row.versions.length, 1)
+    assert.equal(row.turns.length, 1)
+  })
+  await t.test('persisted replacement accepts only the current choice and does not regenerate', async () => {
+    const id = await model(), result = await begin(id, 'replacement fixture')
+    const call = await called('replacement fixture')
+    call.finish()
+    const { replacement } = await status(id, 'replacement')
+    assert.equal(replacement.block, 'unlisted_fixture_block')
+    await post(POST, { action: 'replace', id, job: result.id, token: crypto.randomUUID(), block: 'sandstone' }, 409)
+    await post(POST, { action: 'replace', id, job: result.id, token: replacement.token, block: 'sandstone' })
+    await status(id, 'completed')
+    assert.equal((await build(id)).plan.ops[0][1], 'sandstone')
+    assert.equal(fixture.calls.filter(c => c.text.includes('replacement fixture')).length, 1)
+  })
+  await t.test('retry resumes at the next validated section', async () => {
+    const id = await model(), result = await begin(id, 'multi-stage fixture')
+    await status(id, 'failed')
+    await post(POST, { action: 'retry', id, rev: 1, job: result.id }, 202)
+    await status(id, 'completed')
+    assert.equal(fixture.calls.filter(c => c.instruction.includes('ONLY section 1')).length, 1)
+    assert.equal(fixture.calls.filter(c => c.instruction.includes('ONLY section 2')).length, 2)
+    assert.equal((await build(id)).turns.length, 1)
+  })
+  await t.test('expired worker is actionable, and only explicit retry starts another job', async () => {
+    const id = await model(), result = await begin(id, 'lost worker fixture')
+    await called('lost worker fixture')
+    const db = new DatabaseSync(join(dir, 'models.sqlite'))
+    try { db.prepare('UPDATE model_jobs SET lease=0 WHERE model=?').run(id) } finally { db.close() }
+    assert.match((await status(id, 'interrupted')).message, /Retry/)
+    assert.equal(fixture.calls.filter(c => c.text.includes('lost worker fixture')).length, 1)
+    const retry = await post(POST, { action: 'retry', id, rev: 1, job: result.id }, 202)
+    assert.notEqual(retry.id, result.id)
+    const call = await until(() => fixture.calls.filter(c => c.text.includes('lost worker fixture'))[1])
+    call.finish()
+    assert.equal((await status(id, 'completed')).id, retry.id)
+  })
+  await t.test('import sharing must be confirmed on the server', async () => {
+    const id = crypto.randomUUID()
+    const file = await readFile(new URL('../public/Sakura%20Cottage.schem', import.meta.url))
+    const image = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#abc' } }).jpeg().toBuffer()
+    await post(modelPost, { action: 'import', id, version: crypto.randomUUID(), name: 'Import',
+      file: file.toString('base64'), image: image.toString('base64') })
+    await post(POST, { action: 'start', id, rev: 2, text: 'without consent', references: [] }, 403)
+    assert.equal((await state(id)).job, null)
+  })
+})

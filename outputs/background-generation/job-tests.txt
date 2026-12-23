@@ -1,0 +1,18 @@
+▶ Durable model jobs exercise the real transport, validation and SQLite save
+  ✔ detaches, replays the latest snapshot only, and saves one version without a viewer (1125.506291ms)
+  ✔ explicit cancel closes the provider and never adds a version (161.336ms)
+  ✔ failure and revision conflict preserve the last saved version and turn (401.981792ms)
+  ✔ persisted replacement accepts only the current choice and does not regenerate (396.973792ms)
+  ✔ retry resumes at the next validated section (160.383167ms)
+  ✔ expired worker is actionable, and only explicit retry starts another job (241.624417ms)
+  ✔ import sharing must be confirmed on the server (7.845292ms)
+Generation stream failed: Provider connection interrupted. Retry or check the server network.
+✔ Durable model jobs exercise the real transport, validation and SQLite save (2502.652875ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2743.684958

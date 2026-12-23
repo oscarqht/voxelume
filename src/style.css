@@ -1315,6 +1315,19 @@ body:not(.exploring) #overview,
 @media (prefers-reduced-motion: no-preference) {
   #build-stage::before { animation: build-pulse 1s ease-in-out infinite alternate; }
 }
+#build-progress.checking #build-stage::before {
+  width: 10px;
+  height: 10px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  background: transparent;
+  animation: build-spin .7s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  #build-progress.checking #build-stage::before { animation: none; }
+}
+@keyframes build-spin { to { transform: rotate(360deg); } }
+#build-reply:not(:empty) { margin-top: 6px; }
 @keyframes build-pulse { to { opacity: 0.3; } }
 #elapsed {
   font-variant-numeric: tabular-nums;

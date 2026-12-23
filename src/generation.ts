@@ -89,7 +89,7 @@ export async function compile(raw: unknown, previous?: Plan,
 // Keep strict compilation unchanged for imports and saves. Generation alone can
 // propose additions, and only the fully recompiled candidate leaves this loop.
 export async function compileGenerated(raw: Plan, previous: Plan | undefined,
-  replace: Parameters<typeof compile>[2], signal: AbortSignal, update: (info: Activity) => void,
+  replace: Parameters<typeof compile>[2], signal: AbortSignal, update: (info: Activity) => void, request: PlanRequest = requestPlan,
 ) {
   // Reversed corners still describe the same cuboid. Never clamp out-of-bounds
   // coordinates or modify a previous plan to make an invalid edit fit.
@@ -137,7 +137,7 @@ export async function compileGenerated(raw: Plan, previous: Plan | undefined,
           { role: 'user', content: JSON.stringify({ issue: error.message, targets: error.targets,
             size: candidate.size, recent: candidate.ops.slice(-24), rejected }) },
         ]
-        const patch = await requestPlan(messages, signal, info => update({ ...info, stage }))
+        const patch = await request(messages, signal, info => update({ ...info, stage }))
         signal.throwIfAborted()
         const op = patch?.ops?.[0]
         if (!Array.isArray(patch?.ops) || patch.ops.length !== 1 || !validOperation(op, candidate.size) ||
@@ -414,6 +414,8 @@ export async function generate(
   update: (info: Activity) => void,
   draft?: (plan: Plan) => void,
   checkpoint: Checkpoint = { pages: [] },
+  request: PlanRequest = requestPlan,
+  checked?: () => void,
 ) {
   const user = (text: string, references: string[]) => ({
     role: 'user',
@@ -442,7 +444,7 @@ ${instruction}` },
       ),
     ]
     for (let attempt = 0; ; attempt++) {
-      const result = await requestPlan(messages, signal, info => update(label ? {...info, stage:label} : info), label ? undefined : draft, planning)
+      const result = await request(messages, signal, info => update(label ? {...info, stage:label} : info), label ? undefined : draft, planning)
       signal.throwIfAborted()
       if (!result || typeof result !== 'object') return result
       if ('preserved' in result) throw Error('Unexpected import data from provider.')
@@ -455,8 +457,11 @@ ${instruction}` },
       update({ characters: 0, stage: 'Correcting edit', detail: issue })
       messages[0].content += `\nCorrect the rejected edit: ${issue} Regenerate the requested delta from the unchanged original.`
     }
-  }, update, block => !!blockState(block) || /^floating_(water|lava)$/.test(block), draft)
+  }, update, block => !!blockState(block) || /^floating_(water|lava)$/.test(block), draft, checked)
 }
+
+export type PlanRequest = (messages: unknown[], signal: AbortSignal, update: (info: Activity) => void,
+  draft?: (plan: Plan) => void, planning?: boolean) => Promise<Plan>
 
 async function requestPlan(messages: unknown[], signal: AbortSignal, update:(info:Activity)=>void, draft?: (plan:Plan)=>void, planning = false) {
   signal.throwIfAborted()
@@ -471,6 +476,10 @@ async function requestPlan(messages: unknown[], signal: AbortSignal, update:(inf
   }).catch(() => {
     throw Error('Cannot reach the Voxelume server. Check your connection and retry.')
   })
+  return consumePlan(response, update, draft)
+}
+
+export async function consumePlan(response: Response, update: (info: Activity) => void, draft?: (plan: Plan) => void, signal?: AbortSignal) {
   if (!response.ok) {
     const result = await response.json().catch(() => null)
     throw Error(result?.error || `Voxelume server error ${response.status}. Check the server and retry.`)
@@ -479,6 +488,7 @@ async function requestPlan(messages: unknown[], signal: AbortSignal, update:(inf
   if (response.body && response.headers.get('content-type')?.includes('application/x-ndjson')) {
     const ops: Op[] = []
     for await (const line of lines(response.body, 8 * 1024 * 1024)) {
+      signal?.throwIfAborted()
       const event = JSON.parse(line)
       if (event.error) throw Error(event.error)
       if (event.keepalive) update({ characters: 0, keepalive: true })

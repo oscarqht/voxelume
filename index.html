@@ -369,6 +369,11 @@
         <button id="save" disabled>Export PNG<small>Current view</small></button>
         <button id="download-schem" hidden>Download .schem<small>Minecraft schematic</small></button>
       </fieldset>
+      <fieldset><legend>Looping rotation</legend>
+        <button value="video" aria-describedby="rotation-note">Video<small id="rotation-video-format">MP4 or WebM · loop in your player</small></button>
+        <button value="gif" aria-describedby="rotation-note">GIF<small>Repeats automatically</small></button>
+        <p id="rotation-note">Orbit mode · one 4-second turn · encoded on this device</p>
+      </fieldset>
       <fieldset><legend>3D applications</legend>
         <button value="glb">GLB<small>Single textured file</small></button>
         <button value="gltf">glTF<small>ZIP · JSON, BIN &amp; PNG</small></button>
@@ -384,7 +389,10 @@
         <label>Longest side (mm) <input type="number" min="1" max="5000" step="any" value="120" required /></label>
         <p id="dimensions"></p><p id="print-notes"></p><p id="print-warnings"></p>
       </section>
-      <p role="status"></p><button id="export-file"></button>
+      <p role="status"></p>
+      <progress id="rotation-progress" aria-label="Rotation export progress" hidden></progress>
+      <button id="export-file"></button>
+      <button id="rotation-cancel" hidden>Cancel export</button>
     </dialog>
     <dialog id="vr-info">
       <div class="heading">

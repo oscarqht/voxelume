@@ -20,6 +20,7 @@ import { surfaces, type Pack } from './textures.ts'
 import { simulate } from './fluids.ts'
 import { ghostExterior } from './xray.ts'
 import { mesh, stride, type Batch } from './mesh.ts'
+import { orbitCapture, rotationSize } from './orbit-capture.ts'
 
 // The directional camera spans 72 units across and 235 in depth, regardless
 // of orbit/walk scale. Keep hardware depth comparisons and the existing map.
@@ -314,22 +315,23 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   let gridWorld: World | undefined, draftWorld: World | undefined
   const ghost = ghostExterior(model, materials[2])
   let xray = false
-  function renderScene(normal = false) {
+  function renderScene(normal = false, pipeline = composer, renderPass = pass) {
     const world = saved ? draftWorld : simulation?.world ?? gridWorld
     ghost(xray && !normal ? world : undefined)
-    sky.frame(pass.camera, world, materials[2], false)
+    sky.frame(renderPass.camera, world, materials[2], false)
     const wet = sky.submerged.value
     const active = wet || (model.children.length < 32 && model.children.some(m => (m as T.Mesh).material === materials[2]))
-    optics.prepare(pass.camera, materials[2], model.scale.x, wet, active)
+    optics.prepare(renderPass.camera, materials[2], model.scale.x, wet, active)
     // The submerged pass reuses its depth capture instead of rendering twice.
-    pass.enabled = !optics.underwater.enabled
-    sunlight.prepare(pass.camera, composer.readBuffer.depthTexture)
-    composer.render()
+    renderPass.enabled = !optics.underwater.enabled
+    sunlight.prepare(renderPass.camera, pipeline.readBuffer.depthTexture)
+    pipeline.render()
   }
+  let capturing = false
   renderer.setAnimationLoop((time, frame) => {
     const dt = T.MathUtils.clamp((time - last) / 1000, 0, 0.08)
     last = time
-    if (!saved && (hasWind || leaves)) {
+    if (!capturing && !saved && (hasWind || leaves)) {
       leafTime += dt
       if (dirty || explore.presenting || leafTime >= 1 / 30) {
         windTime.value += leafTime
@@ -338,7 +340,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         invalidate()
       }
     }
-    if (!saved && time >= nextWave && (simulation || model.children.some(m => (m as T.Mesh).material === materials[2]))) {
+    if (!capturing && !saved && time >= nextWave && (simulation || model.children.some(m => (m as T.Mesh).material === materials[2]))) {
       clock.value = time / 1000
       nextWave = time + (simulation ? 50 : 100)
       if (simulation && time >= nextTick) {
@@ -349,7 +351,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     }
     if (controls.enabled) controls.update(dt)
     else if (explore.update(dt, frame)) invalidate()
-    if (doors?.step(dt, explore.pos)) {
+    if (!capturing && doors?.step(dt, explore.pos)) {
       renderer.shadowMap.needsUpdate = true
       invalidate()
     }
@@ -721,9 +723,69 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     })
     offset()
   }
+  const exportSize = () => rotationSize(canvas.width, canvas.height)
+  function captureRotation() {
+    if (!gridWorld || saved || explore.mode !== 'orbit' || explore.presenting || capturing)
+      throw Error('A loaded model in Orbit mode is required.')
+    const original = gridWorld
+    const orbit = orbitCapture(camera, controls.target)
+    const [width, height] = exportSize()
+    const pixels = new Uint8Array(width * height * 4)
+    const hdr = new T.WebGLRenderTarget(width, height, {
+      type: T.HalfFloatType, samples: 2, depthTexture: new T.DepthTexture(width, height),
+    })
+    const rgba = new T.WebGLRenderTarget(width, height, { depthBuffer: false })
+    const pipeline = new EffectComposer(renderer, hdr)
+    pipeline.renderToScreen = false
+    pipeline.setPixelRatio(1)
+    const renderPass = new RenderPass(scene, orbit.camera)
+    const glow = new UnrealBloomPass(new T.Vector2(width, height), bloom.strength, bloom.radius, bloom.threshold)
+    glow.enabled = bloom.enabled
+    const output = new OutputPass()
+    pipeline.addPass(renderPass)
+    pipeline.addPass(optics.underwater)
+    pipeline.addPass(sunlight.pass)
+    pipeline.addPass(glow)
+    // Freeze simulation and effects during sampling, not the live controls.
+    capturing = true
+    let closed = false, image: ImageData | undefined
+    return {
+      width, height,
+      frame(index: number, context: CanvasRenderingContext2D) {
+        if (closed || renderer.getContext().isContextLost()) throw Error('The 3D view is unavailable.')
+        if (saved || gridWorld !== original) throw Error('The model changed during export.')
+        const previous = renderer.getRenderTarget()
+        try {
+          orbit.frame(index)
+          renderScene(false, pipeline, renderPass)
+          output.render(renderer, rgba, pipeline.readBuffer, 0, false)
+          renderer.readRenderTargetPixels(rgba, 0, 0, width, height, pixels)
+          image ??= context.createImageData(width, height)
+          const row = width * 4
+          for (let y = 0; y < height; y++)
+            image.data.set(pixels.subarray((height - 1 - y) * row, (height - y) * row), y * row)
+          return image
+        } finally {
+          renderer.setRenderTarget(previous)
+        }
+      },
+      close() {
+        if (closed) return
+        closed = true
+        capturing = false
+        pipeline.dispose()
+        rgba.dispose()
+        glow.dispose()
+        output.dispose()
+        invalidate()
+      },
+    }
+  }
   lighting()
   return {
     creatures,
+    exportSize,
+    captureRotation,
     setXray(enabled: boolean) { xray = enabled; invalidate() },
     get texturePack() { return pack },
     get tiles() { return tiles },

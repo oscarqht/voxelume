@@ -1,0 +1,101 @@
+Voxelume looping rotation export — verification
+
+Unit tests — npm test
+✔ Java models have no overlapping coplanar faces pointing the same way (57.820667ms)
+✔ walls, glass and roof fade without flooding a doorway or open courtyard (0.71575ms)
+✔ repeated toggles restore indices and materials without changing schematic or water (1.850917ms)
+ℹ tests 167
+ℹ suites 0
+ℹ pass 167
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3762.930083
+
+Types — tsc --noEmit
+tsc --noEmit: passed
+
+Production and offline build — npm run build
+> voxelume@1.0.0 build
+> next build --webpack && npm run build:offline
+
+▲ Next.js 16.5.2 (webpack)
+✓ Running next.config.mjs took 11ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 12.3s
+  Running TypeScript ...
+  Finished TypeScript in 511ms ...
+  Collecting page data using 9 workers ...
+  Generating static pages using 9 workers (0/8) ...
+  Generating static pages using 9 workers (2/8) 
+  Generating static pages using 9 workers (4/8) 
+  Generating static pages using 9 workers (6/8) 
+✓ Generating static pages using 9 workers (8/8) in 292ms
+  Finalizing page optimization ...
+  Collecting build traces ...
+
+Route (app)
+┌ ƒ /
+├ ○ /_not-found
+├ ƒ /api/builds
+├ ƒ /api/generate
+├ ƒ /api/generate/readiness
+├ ƒ /api/models
+└ ƒ /api/models/job
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+
+> voxelume@1.0.0 build:offline
+> vite build && node scripts/offline.mjs
+
+vite v8.4.3 building client environment for production...
+transforming...
+✓ 2383 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/assets/inter-vietnamese-wght-normal-DhWuCktV.woff2       10.30 kB
+dist/assets/inter-greek-ext-wght-normal-B3KD7d9_.woff2        11.33 kB
+dist/assets/inter-cyrillic-wght-normal-2agz58b6.woff2         18.78 kB
+dist/assets/inter-greek-wght-normal-Cya7PFu9.woff2            18.90 kB
+dist/index.html                                               21.59 kB │ gzip:   6.01 kB
+dist/assets/inter-cyrillic-ext-wght-normal-msQlbvh4.woff2     25.98 kB
+dist/assets/inter-latin-wght-normal-B-_oQOMI.woff2            48.36 kB
+dist/assets/inter-latin-ext-wght-normal-D1UEuuI2.woff2        85.16 kB
+dist/assets/index-B0zyODNN.css                                35.72 kB │ gzip:   8.69 kB
+dist/assets/index-DA0GJXwu.js                              1,347.48 kB │ gzip: 381.10 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 411ms
+
+Chrome — production fixture and offline HTML with networking disabled
+✓ Running next.config.mjs took 9ms
+hosted-rotation-gif.gif: first frame RGB difference from live scene 5.70 vs quarter turn 27.58
+hosted-rotation-gif.gif: 480×332, 80 frames, 50 ms each, repeats; decoded seam 11.77 vs adjacent 11.54
+Hosted: replacing the loaded model cancelled capture without a stale download
+Hosted: cancellation released controls; Walk blocks rotation; legacy GLB and PNG downloaded
+hosted-rotation-video.mp4: first frame RGB difference from pre-click live scene 5.98
+hosted-rotation-video.mp4: browser decoded 480×332, duration 4s, player loop wrapped
+hosted: non-default orbit, idle camera unchanged, live auto-rotate continued, no uploads or page errors
+offline-rotation-gif.gif: first frame RGB difference from live scene 5.62 vs quarter turn 27.68
+offline-rotation-gif.gif: 480×332, 80 frames, 50 ms each, repeats; decoded seam 11.69 vs adjacent 11.51
+offline-rotation-video.mp4: first frame RGB difference from pre-click live scene 5.50
+offline-rotation-video.mp4: browser decoded 480×332, duration 4s, player loop wrapped
+offline: non-default orbit, idle camera unchanged, live auto-rotate continued, no uploads or page errors
+No encoder: Video blocked with explanation; GIF remains available
+Forced encoder failure: error announced and export controls recovered
+fallback-rotation-video.webm: browser decoded 480×332, duration 4s, player loop wrapped
+
+FFprobe and FFmpeg — decoded video cadence and seam
+hosted-rotation-video.mp4: h264, 480×332, 80 frames at 50 ms, timestamps 0.00–3.95s, decoded seam 11.47 vs adjacent 11.39
+offline-rotation-video.mp4: h264, 480×332, 80 frames at 50 ms, timestamps 0.00–3.95s, decoded seam 11.46 vs adjacent 11.32
+fallback-rotation-video.webm: vp9, 480×332, 80 frames at 50 ms, timestamps 0.00–3.95s, decoded seam 9.34 vs adjacent 8.99
+

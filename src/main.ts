@@ -411,7 +411,7 @@ stage.addEventListener('modechange', () => {
 let worker: Worker | undefined,
   request = 0
 const save = $<HTMLButtonElement>('#save')
-const setExportModel = exportPanel(save, () => app.texturePack)
+const setExportModel = exportPanel(save, () => app.texturePack, app, stage)
 type Finish = (error?: string) => void
 let pending: Finish | undefined
 // One worker job in flight and one latest prefix; never queue a replay.

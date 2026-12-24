@@ -4,7 +4,7 @@ import type { Schematic } from './schematic.ts'
 import type { Batch } from './mesh.ts'
 import type { Pack } from './textures.ts'
 import type { viewer } from './viewer.ts'
-import { rotationFrames } from './orbit-capture.ts'
+import type { RotationPath } from './orbit-capture.ts'
 import { encodeRotation, rotationVideo } from './rotation-export.ts'
 
 export function exportPanel(
@@ -20,6 +20,17 @@ export function exportPanel(
     size = panel.querySelector('input')!
   const printing = panel.querySelector('section')!
   const note = panel.querySelector('#rotation-note')!
+  const settings = panel.querySelector<HTMLElement>('#rotation-settings')!
+  const select = (id: string) => settings.querySelector<HTMLSelectElement>(`#rotation-${id}`)!
+  const path = select('path'), duration = select('length'), resolution = select('size'), smoothness = select('fps')
+  const pathNote = settings.querySelector('#rotation-path-note')!
+  const describePath = () => {
+    pathNote.textContent = path.value === 'sway' ? 'Sweep left, then right, and return to your view.'
+      : path.value === 'figure-eight' ? 'Sweep side to side while rising and dipping.'
+      : 'Make one full turn around the model.'
+  }
+  describePath()
+  path.onchange = describePath
   const videoLabel = panel.querySelector('#rotation-video-format')!
   const progress = panel.querySelector<HTMLProgressElement>('#rotation-progress')!
   const cancel = panel.querySelector<HTMLButtonElement>('#rotation-cancel')!
@@ -41,7 +52,7 @@ export function exportPanel(
   function showRotationAvailability() {
     const compatible = orbit()
     note.textContent = compatible
-      ? 'One 4-second turn from your current view · encoded on this device'
+      ? 'Starts from your current view · encoded on this device'
       : 'Switch to Orbit mode to download a looping rotation.'
     videoLabel.textContent = checking ? 'Checking video encoder…' : video
       ? `${video.label}${video.extension === 'webm' ? ' fallback' : ''} · loop in your player`
@@ -54,12 +65,14 @@ export function exportPanel(
     const current = ++probe
     checking = true
     showRotationAvailability()
-    const available = await rotationVideo(...app.exportSize())
+    const available = await rotationVideo(...app.exportSize(Number(resolution.value)), Number(smoothness.value))
     if (current !== probe) return
     checking = false
     video = available
     showRotationAvailability()
   }
+  resolution.onchange = smoothness.onchange = () => { void checkVideo() }
+  window.addEventListener('resize', () => { if (panel.open && !busy) void checkVideo() })
   stage.addEventListener('modechange', () => {
     if (!orbit()) rotation?.abort()
     if (panel.open) showRotationAvailability()
@@ -72,6 +85,7 @@ export function exportPanel(
     for (const button of options) button.setAttribute('aria-pressed', String(button.value === format))
     submit.textContent = `Download ${format === 'gltf' ? 'glTF' : format.toUpperCase()}${['gltf', 'obj'].includes(format) ? ' ZIP' : ''}`
     printing.hidden = !['3mf', 'stl'].includes(format)
+    settings.hidden = !isRotation()
     if (isRotation()) showRotationAvailability()
     if (printing.hidden || !model) return
     const dims = panel.querySelector('#dimensions')!,
@@ -124,7 +138,7 @@ export function exportPanel(
     const controller = new AbortController()
     if (looping) rotation = controller
     const original = model, filename = name
-    const controls = Array.from(panel.querySelectorAll<HTMLButtonElement | HTMLInputElement>('button:not(:disabled):not(#rotation-cancel),input:not(:disabled)'))
+    const controls = Array.from(panel.querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement>('button:not(:disabled):not(#rotation-cancel),input:not(:disabled),select:not(:disabled)'))
     busy = true
     sync()
     controls.forEach((c) => (c.disabled = true))
@@ -135,19 +149,20 @@ export function exportPanel(
       let blob: Blob, extension = format + (['gltf', 'obj'].includes(format) ? '.zip' : '')
       if (looping) {
         // Capture before awaiting capability checks, layout, or rendering.
-        capture = app.captureRotation()
-        progress.max = rotationFrames
+        const fps = Number(smoothness.value), frames = Number(duration.value) * fps
+        capture = app.captureRotation(path.value as RotationPath, Number(resolution.value))
+        progress.max = frames
         progress.value = 0
         progress.hidden = cancel.hidden = false
         cancel.focus()
-        const selected = format === 'video' ? await rotationVideo(capture.width, capture.height) : undefined
+        const selected = format === 'video' ? await rotationVideo(capture.width, capture.height, fps) : undefined
         if (format === 'video' && !selected) throw Error('No supported video encoder. Choose GIF instead.')
         extension = selected?.extension ?? 'gif'
         const label = selected?.label ?? 'GIF'
         status.textContent = `Rendering ${label} rotation…`
-        blob = await encodeRotation(capture, selected, controller.signal, (frame) => {
+        blob = await encodeRotation(capture, selected, controller.signal, frames, fps, (frame) => {
           progress.value = frame
-          if (frame === rotationFrames) status.textContent = `Finishing ${label}…`
+          if (frame === frames) status.textContent = `Finishing ${label}…`
         })
       } else {
         await new Promise((resolve) => setTimeout(resolve, 50))

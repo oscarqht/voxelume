@@ -63,7 +63,7 @@ async function checkGif(name, live) {
   assert.ok(seam > 0.1 && seam < adjacent * 2.5, `seam ${seam} vs adjacent ${adjacent}`)
   console.log(`${name}: ${width}×${pageHeight}, ${pages} frames, 50 ms each, repeats; decoded seam ${seam.toFixed(2)} vs adjacent ${adjacent.toFixed(2)}`)
 }
-async function playback(page, gif, video, live) {
+async function playback(page, gif, video, live, duration = 4, size = 480) {
   const data = async (name, mime) => `data:${mime};base64,${(await readFile(join(out, name))).toString('base64')}`
   const gifData = await data(gif, 'image/gif'), videoData = await data(video, video.endsWith('.mp4') ? 'video/mp4' : 'video/webm')
   await page.goto('about:blank')
@@ -103,7 +103,8 @@ async function playback(page, gif, video, live) {
     return { wraps, duration: video.duration, width: video.videoWidth, height: video.videoHeight }
   })
   assert.equal(result.wraps, 1)
-  assert.ok(Math.abs(result.duration - 4) < .06)
+  assert.equal(Math.max(result.width, result.height), size)
+  assert.ok(Math.abs(result.duration - duration) < .06)
   console.log(`${video}: browser decoded ${result.width}×${result.height}, duration ${result.duration}s, player loop wrapped`)
 }
 try {
@@ -138,15 +139,33 @@ try {
     assert.ok(Math.abs(await nav() - initial) < .002, 'stationary pose did not change beyond damping tolerance')
     assert.equal(await page.getAttribute('#spin', 'aria-pressed'), 'false')
     await checkGif(gif, live)
+    await page.selectOption('#rotation-path', 'figure-eight')
+    await page.selectOption('#rotation-length', '2')
+    await page.selectOption('#rotation-size', '320')
+    await page.selectOption('#rotation-fps', '25')
+    await screenshot(page, `${kind}-loop-settings`)
+    const figureEight = await download(page, '#export-file', `${kind}-figure-eight`)
+    const settings = await sharp(join(out, figureEight), { animated: true }).metadata()
+    assert.equal(Math.max(settings.width, settings.pageHeight), 320)
+    assert.equal(settings.pages, 50)
+    assert.equal(settings.loop, 0)
+    assert.deepEqual(settings.delay, Array(50).fill(40))
+    console.log(`${figureEight}: 320 px, 50 frames at 40 ms, 2s, repeats`)
+
     await page.getByRole('button', { name: 'Close export' }).click()
     await page.click('#spin')
     await page.click('#export-model')
     await page.click(format('video'))
     await page.waitForSelector('#export-file:enabled')
+    await page.selectOption('#rotation-path', 'sway')
+    await page.selectOption('#rotation-length', '6')
+    await page.selectOption('#rotation-size', '720')
+    await page.selectOption('#rotation-fps', '10')
+    await page.waitForSelector('#export-file:enabled')
     const spinning = await page.locator('#stage').screenshot({
       style: 'header, #stage ~ *, #export-panel, #export-panel::backdrop { visibility: hidden !important; }',
     })
-    const video = await download(page, '#export-file', kind + '-rotation-video')
+    const video = await download(page, '#export-file', kind + '-sway')
     assert.equal(await page.getAttribute('#spin', 'aria-pressed'), 'true')
     const before = await nav()
     await page.waitForTimeout(400)
@@ -187,7 +206,7 @@ try {
       await screenshot(page, '04-orbit-required')
       console.log('Hosted: cancellation released controls; Walk blocks rotation; legacy GLB and PNG downloaded')
     }
-    await playback(page, gif, video, spinning)
+    await playback(page, gif, video, spinning, 6, 720)
     await context.close()
     if (recording) await recording.saveAs(join(out, 'export-flow.webm'))
     console.log(`${kind}: non-default orbit, idle camera unchanged, live auto-rotate continued, no uploads or page errors`)

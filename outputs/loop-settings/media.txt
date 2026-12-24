@@ -1,0 +1,2 @@
+hosted-sway.mp4: 720×500, 10 fps, 60 decoded frames, 6 seconds
+offline-sway.mp4: 720×500, 10 fps, 60 decoded frames, 6 seconds

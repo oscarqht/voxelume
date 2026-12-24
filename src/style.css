@@ -1446,6 +1446,10 @@ body:not(.exploring) #overview,
 #export-panel input { width: 92px; background: light-dark(#193b4d12, #ffffff12); border: 1px solid light-dark(#193b4d40, #ffffff40); border-radius: 7px; color: light-dark(#192a32, white); padding: 6px; margin-left: 8px; }
 #export-panel #print-warnings { color: light-dark(#925308, #ffce94); }
 #export-panel [role=status] { color: var(--mint); }
+#export-panel [role=status][data-error] { color: light-dark(#925308, #ffce94); }
+#rotation-note { grid-column: 1 / -1; }
+#rotation-progress { width: 100%; accent-color: var(--mint); }
+#rotation-cancel { width: 100%; margin-top: 7px; }
 #export-file { background: var(--mint); color: var(--on-mint); width: 100%; padding: 12px; margin-top: 10px; border-radius: 12px; }
 @media (max-width: 740px) { #export-model span { display: none; } }
 @media (max-width: 480px) {

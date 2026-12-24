@@ -1,0 +1,3 @@
+hosted-rotation-video.mp4: h264, 480×332, 80 frames at 50 ms, timestamps 0.00–3.95s, decoded seam 11.47 vs adjacent 11.39
+offline-rotation-video.mp4: h264, 480×332, 80 frames at 50 ms, timestamps 0.00–3.95s, decoded seam 11.46 vs adjacent 11.32
+fallback-rotation-video.webm: vp9, 480×332, 80 frames at 50 ms, timestamps 0.00–3.95s, decoded seam 9.34 vs adjacent 8.99

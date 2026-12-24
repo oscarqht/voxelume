@@ -3,15 +3,31 @@ import { visualFile } from './visual-model.ts'
 import type { Schematic } from './schematic.ts'
 import type { Batch } from './mesh.ts'
 import type { Pack } from './textures.ts'
+import type { viewer } from './viewer.ts'
+import { rotationFrames } from './orbit-capture.ts'
+import { encodeRotation, rotationVideo } from './rotation-export.ts'
 
-export function exportPanel(save: HTMLButtonElement, pack: () => Pack) {
+export function exportPanel(
+  save: HTMLButtonElement, pack: () => Pack,
+  app: Pick<ReturnType<typeof viewer>, 'explore' | 'exportSize' | 'captureRotation'>,
+  stage: HTMLCanvasElement,
+) {
   const open = document.querySelector<HTMLButtonElement>('#export-model')!
   const panel = document.querySelector<HTMLDialogElement>('#export-panel')!
   const options = panel.querySelectorAll<HTMLButtonElement>('fieldset button[value]')
   const submit = panel.querySelector<HTMLButtonElement>('#export-file')!
-  const status = panel.querySelector('[role=status]')!,
+  const status = panel.querySelector<HTMLElement>('[role=status]')!,
     size = panel.querySelector('input')!
   const printing = panel.querySelector('section')!
+  const note = panel.querySelector('#rotation-note')!
+  const videoLabel = panel.querySelector('#rotation-video-format')!
+  const progress = panel.querySelector<HTMLProgressElement>('#rotation-progress')!
+  const cancel = panel.querySelector<HTMLButtonElement>('#rotation-cancel')!
+  let rotation: AbortController | undefined
+  let video: Awaited<ReturnType<typeof rotationVideo>>
+  let checking = false, probe = 0
+  const isRotation = () => format === 'video' || format === 'gif'
+  const orbit = () => app.explore.mode === 'orbit' && !app.explore.presenting
   let model: (Schematic & { batches: Batch[] }) | undefined,
     name = '',
     format = 'glb',
@@ -22,12 +38,41 @@ export function exportPanel(save: HTMLButtonElement, pack: () => Pack) {
     open.disabled = !model || save.disabled || busy
   }
   new MutationObserver(sync).observe(save, { attributes: true, attributeFilter: ['disabled'] })
+  function showRotationAvailability() {
+    const compatible = orbit()
+    note.textContent = compatible
+      ? 'One 4-second turn from your current view · encoded on this device'
+      : 'Switch to Orbit mode to download a looping rotation.'
+    videoLabel.textContent = checking ? 'Checking video encoder…' : video
+      ? `${video.label}${video.extension === 'webm' ? ' fallback' : ''} · loop in your player`
+      : 'Requires a supported video encoder'
+    if (!isRotation() || busy) return
+    submit.textContent = format === 'gif' ? 'Download GIF' : `Download ${video?.label ?? 'Video'}`
+    submit.disabled = !compatible || (format === 'video' && (checking || !video))
+  }
+  async function checkVideo() {
+    const current = ++probe
+    checking = true
+    showRotationAvailability()
+    const available = await rotationVideo(...app.exportSize())
+    if (current !== probe) return
+    checking = false
+    video = available
+    showRotationAvailability()
+  }
+  stage.addEventListener('modechange', () => {
+    if (!orbit()) rotation?.abort()
+    if (panel.open) showRotationAvailability()
+  })
+  stage.addEventListener('webglcontextlost', () => rotation?.abort())
   function update() {
     status.textContent = ''
+    delete status.dataset.error
     submit.disabled = false
     for (const button of options) button.setAttribute('aria-pressed', String(button.value === format))
     submit.textContent = `Download ${format === 'gltf' ? 'glTF' : format.toUpperCase()}${['gltf', 'obj'].includes(format) ? ' ZIP' : ''}`
     printing.hidden = !['3mf', 'stl'].includes(format)
+    if (isRotation()) showRotationAvailability()
     if (printing.hidden || !model) return
     const dims = panel.querySelector('#dimensions')!,
       warnings = panel.querySelector('#print-warnings')!
@@ -59,6 +104,7 @@ export function exportPanel(save: HTMLButtonElement, pack: () => Pack) {
   open.onclick = () => {
     update()
     panel.showModal()
+    void checkVideo()
   }
   for (const action of panel.querySelectorAll('#save, #download-schem')) {
     action.addEventListener('click', () => panel.close())
@@ -66,35 +112,81 @@ export function exportPanel(save: HTMLButtonElement, pack: () => Pack) {
   panel.onclose = () => {
     solid = undefined
   }
+  cancel.onclick = () => rotation?.abort()
   panel.oncancel = (e) => {
     if (busy) e.preventDefault()
+    rotation?.abort()
   }
   submit.onclick = async () => {
-    if (!model || busy) return
+    if (!model || save.disabled || busy || submit.disabled) return
+    const looping = isRotation()
+    if (looping && !orbit()) return
+    const controller = new AbortController()
+    if (looping) rotation = controller
+    const original = model, filename = name
+    const controls = Array.from(panel.querySelectorAll<HTMLButtonElement | HTMLInputElement>('button:not(:disabled):not(#rotation-cancel),input:not(:disabled)'))
     busy = true
-    const controls = panel.querySelectorAll<HTMLButtonElement | HTMLInputElement>('button,input')
+    sync()
     controls.forEach((c) => (c.disabled = true))
-    status.textContent = 'Preparing model…'
+    delete status.dataset.error
+    status.textContent = looping ? 'Preparing rotation…' : 'Preparing model…'
+    let capture: ReturnType<typeof app.captureRotation> | undefined
     try {
-      await new Promise((resolve) => setTimeout(resolve, 50))
-      const bytes = printing.hidden
-        ? await visualFile(model.batches, pack(), format)
-        : printFile(solid!, scale, format === 'stl')
+      let blob: Blob, extension = format + (['gltf', 'obj'].includes(format) ? '.zip' : '')
+      if (looping) {
+        // Capture before awaiting capability checks, layout, or rendering.
+        capture = app.captureRotation()
+        progress.max = rotationFrames
+        progress.value = 0
+        progress.hidden = cancel.hidden = false
+        cancel.focus()
+        const selected = format === 'video' ? await rotationVideo(capture.width, capture.height) : undefined
+        if (format === 'video' && !selected) throw Error('No supported video encoder. Choose GIF instead.')
+        extension = selected?.extension ?? 'gif'
+        const label = selected?.label ?? 'GIF'
+        status.textContent = `Rendering ${label} rotation…`
+        blob = await encodeRotation(capture, selected, controller.signal, (frame) => {
+          progress.value = frame
+          if (frame === rotationFrames) status.textContent = `Finishing ${label}…`
+        })
+      } else {
+        await new Promise((resolve) => setTimeout(resolve, 50))
+        if (original !== model) return
+        const bytes = printing.hidden
+          ? await visualFile(original.batches, pack(), format)
+          : printFile(solid!, scale, format === 'stl')
+        blob = new Blob([new Uint8Array(bytes)])
+      }
+      controller.signal.throwIfAborted()
+      if (original !== model) return
       const link = document.createElement('a')
-      link.href = URL.createObjectURL(new Blob([new Uint8Array(bytes)]))
-      link.download = `${name}.${format}${['gltf', 'obj'].includes(format) ? '.zip' : ''}`
+      link.href = URL.createObjectURL(blob)
+      link.download = `${filename}.${extension}`
       link.click()
       setTimeout(() => URL.revokeObjectURL(link.href), 30000)
       status.textContent = `Download started · ${link.download}`
     } catch (error) {
-      status.textContent = `${error instanceof Error ? error.message : 'Export failed.'} Try a smaller model or another format.`
+      if (controller.signal.aborted) status.textContent = 'Rotation export cancelled.'
+      else {
+        status.dataset.error = ''
+        status.textContent = `${error instanceof Error ? error.message : 'Export failed.'}${looping ? '' : ' Try a smaller model or another format.'}`
+      }
     } finally {
+      capture?.close()
+      rotation = undefined
       busy = false
+      progress.hidden = cancel.hidden = true
       controls.forEach((c) => (c.disabled = false))
       sync()
+      if (looping && panel.open) {
+        showRotationAvailability()
+        if (!submit.disabled) submit.focus()
+        else panel.querySelector<HTMLButtonElement>(`button[value="${format}"]`)?.focus()
+      }
     }
   }
   return (data?: typeof model, title = '') => {
+    rotation?.abort()
     model = data
     name = title.replace(/\.schem$/i, '') || 'Voxelume'
     panel.querySelector('#export-name')!.textContent = name

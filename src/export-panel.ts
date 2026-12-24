@@ -22,7 +22,13 @@ export function exportPanel(
   const note = panel.querySelector('#rotation-note')!
   const settings = panel.querySelector<HTMLElement>('#rotation-settings')!
   const select = (id: string) => settings.querySelector<HTMLSelectElement>(`#rotation-${id}`)!
-  const path = select('path'), duration = select('length'), resolution = select('size'), smoothness = select('fps')
+  const path = select('path'), duration = select('length'), gifSize = select('size'), smoothness = select('fps')
+  const videoSize = select('video-resolution')
+  const videoDimensions = () => {
+    const height = Number(videoSize.value)
+    return [height * 16 / 9, height] as const
+  }
+  const videoUnavailable = 'Requires a supported video encoder at this size and smoothness. Try a smaller size or GIF.'
   const pathNote = settings.querySelector('#rotation-path-note')!
   const describePath = () => {
     pathNote.textContent = path.value === 'sway' ? 'Sweep left, then right, and return to your view.'
@@ -56,7 +62,7 @@ export function exportPanel(
       : 'Switch to Orbit mode to download a looping rotation.'
     videoLabel.textContent = checking ? 'Checking video encoder…' : video
       ? `${video.label}${video.extension === 'webm' ? ' fallback' : ''} · loop in your player`
-      : 'Requires a supported video encoder'
+      : videoUnavailable
     if (!isRotation() || busy) return
     submit.textContent = format === 'gif' ? 'Download GIF' : `Download ${video?.label ?? 'Video'}`
     submit.disabled = !compatible || (format === 'video' && (checking || !video))
@@ -65,14 +71,13 @@ export function exportPanel(
     const current = ++probe
     checking = true
     showRotationAvailability()
-    const available = await rotationVideo(...app.exportSize(Number(resolution.value)), Number(smoothness.value))
+    const available = await rotationVideo(...videoDimensions(), Number(smoothness.value))
     if (current !== probe) return
     checking = false
     video = available
     showRotationAvailability()
   }
-  resolution.onchange = smoothness.onchange = () => { void checkVideo() }
-  window.addEventListener('resize', () => { if (panel.open && !busy) void checkVideo() })
+  videoSize.onchange = smoothness.onchange = () => { void checkVideo() }
   stage.addEventListener('modechange', () => {
     if (!orbit()) rotation?.abort()
     if (panel.open) showRotationAvailability()
@@ -86,6 +91,10 @@ export function exportPanel(
     submit.textContent = `Download ${format === 'gltf' ? 'glTF' : format.toUpperCase()}${['gltf', 'obj'].includes(format) ? ' ZIP' : ''}`
     printing.hidden = !['3mf', 'stl'].includes(format)
     settings.hidden = !isRotation()
+    for (const id of ['#rotation-gif-size', '#rotation-gif-size-note'])
+      settings.querySelector<HTMLElement>(id)!.hidden = format === 'video'
+    for (const id of ['#rotation-video-size', '#rotation-video-size-note'])
+      settings.querySelector<HTMLElement>(id)!.hidden = format !== 'video'
     if (isRotation()) showRotationAvailability()
     if (printing.hidden || !model) return
     const dims = panel.querySelector('#dimensions')!,
@@ -150,13 +159,15 @@ export function exportPanel(
       if (looping) {
         // Capture before awaiting capability checks, layout, or rendering.
         const fps = Number(smoothness.value), frames = Number(duration.value) * fps
-        capture = app.captureRotation(path.value as RotationPath, Number(resolution.value))
+        const isVideo = format === 'video'
+        const dimensions = isVideo ? videoDimensions() : app.exportSize(Number(gifSize.value))
+        capture = app.captureRotation(path.value as RotationPath, dimensions, isVideo)
         progress.max = frames
         progress.value = 0
         progress.hidden = cancel.hidden = false
         cancel.focus()
         const selected = format === 'video' ? await rotationVideo(capture.width, capture.height, fps) : undefined
-        if (format === 'video' && !selected) throw Error('No supported video encoder. Choose GIF instead.')
+        if (isVideo && !selected) throw Error(videoUnavailable)
         extension = selected?.extension ?? 'gif'
         const label = selected?.label ?? 'GIF'
         status.textContent = `Rendering ${label} rotation…`

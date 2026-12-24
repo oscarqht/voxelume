@@ -8,6 +8,18 @@ export function rotationSize(width: number, height: number, longEdge: number) {
   return [even(width), even(height)] as const
 }
 
+export function fitOrbitProjection(camera: PerspectiveCamera, aspect: number) {
+  const projection = camera.projectionMatrix
+  const original = projection.elements[5] / projection.elements[0]
+  // Show more of the scene on one axis rather than stretching or cropping the click view.
+  const x = Math.min(1, original / aspect), y = Math.min(1, aspect / original)
+  projection.elements[0] *= x
+  projection.elements[5] *= y
+  projection.elements[8] *= x
+  projection.elements[9] *= y
+  camera.projectionMatrixInverse.copy(projection).invert()
+}
+
 export function orbitCapture(camera: PerspectiveCamera, target: Vector3, path: RotationPath) {
   const output = camera.clone(), center = target.clone()
   const start = output.position.clone().sub(center), orientation = output.quaternion.clone()

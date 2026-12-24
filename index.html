@@ -386,10 +386,15 @@
               <option value="6">6 seconds</option><option value="8">8 seconds</option>
             </select>
           </label>
-          <label>Size
-            <select id="rotation-size">
+          <label id="rotation-gif-size">Size
+            <select id="rotation-size" aria-describedby="rotation-gif-size-note">
               <option value="320">Small (320 px)</option><option value="480" selected>Standard (480 px)</option>
               <option value="720">Large (720 px)</option>
+            </select>
+          </label>
+          <label id="rotation-video-size" hidden>Size
+            <select id="rotation-video-resolution" aria-describedby="rotation-video-size-note">
+              <option value="720">720p</option><option value="1080">1080p</option><option value="2160">4K</option>
             </select>
           </label>
           <label>Smoothness
@@ -399,7 +404,8 @@
             </select>
           </label>
           <p id="rotation-path-note"></p>
-          <small>Size is measured on the longest side. Larger or smoother exports take longer.</small>
+          <small id="rotation-gif-size-note">Size is measured on the longest side. Larger or smoother exports take longer.</small>
+          <small id="rotation-video-size-note" hidden>Video is widescreen. Larger sizes take longer.</small>
         </div>
       </fieldset>
       <fieldset><legend>3D applications</legend>

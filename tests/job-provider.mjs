@@ -23,17 +23,26 @@ export async function fixtureProvider(beforeResponse) {
     const call = { text, instruction, path: req.url, auth: req.headers.authorization }
     calls.push(call)
     if (beforeResponse) await beforeResponse(call)
+    if (instruction.startsWith('Choose a replacement')) {
+      const { block, allowed } = JSON.parse(text)
+      if (block === 'weathered_trim' && allowed.includes('copper_block')) return sendJSON({ block: 'copper_block' })
+      return sendJSON({ block: block === 'missing_sandstone' ? 'sandstone' : 'not_supported' })
+    }
+    if (text.includes('invalid geometry')) return sendJSON({ size, ops: [...foundation, ['fill', 'stone', 0, 0, 0, 99, 0, 0]] })
     if (text.includes('outage')) { res.writeHead(503).end(); return }
-    if (text.includes('multi-stage')) {
+    if (!text.startsWith('Current plan:') && text.includes('multi-stage')) {
       if (instruction.startsWith('Plan a Minecraft')) return sendJSON({ size, design: 'sandstone and copper', sections: ['Foundation', 'Crown'] })
       if (instruction.includes('ONLY section 1')) return sendJSON({ size, section: 1, page: 1, more: false, summary: 'Foundation', ops: foundation })
       if (!calls.some(c => c !== call && c.instruction.includes('ONLY section 2'))) { res.writeHead(503).end(); return }
-      return sendJSON({ size, section: 2, page: 1, more: false, summary: 'Crown', ops: top })
+      return sendJSON({ size, section: 2, page: 1, more: false, summary: 'Crown',
+        ops: text.includes('copper trim') ? [top[0], ['fill', 'weathered_trim', ...top[1].slice(2)]] : top })
     }
     res.writeHead(200, { 'Content-Type': 'text/event-stream' })
     const send = content => res.write(`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`)
     const edit = text.startsWith('Current plan:')
-    const ops = edit ? [['fill', 'gold_block', 0, 1, 0, 0, 1, 0]] : text.includes('replacement') ? [['fill', 'unlisted_fixture_block', 0, 0, 0, 12, 0, 4], ...foundation.slice(1)] : foundation
+    const material = text.includes('automatic replacement') ? 'missing_sandstone' : 'unlisted_fixture_block'
+    const ops = edit ? [['fill', 'gold_block', 0, 1, 0, 0, 1, 0]] : text.includes('replacement')
+      ? [['fill', material, 0, 0, 0, 12, 0, 4], ...foundation.slice(1)] : foundation
     send(`{"size":[13,10,5],"summary":${JSON.stringify(summary)},"ops":[${ops.map(x => JSON.stringify(x)).join(',')}`)
     call.advance = () => send(',' + JSON.stringify(top[0]))
     call.finish = () => {

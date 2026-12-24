@@ -1,6 +1,6 @@
 import { resolveProvider } from '../../generate/settings.ts'
 import { setTimeout as pause } from 'node:timers/promises'
-import { jobAction, snapshot, startJob, type BuildInput } from '../jobs.ts'
+import { discardJob, jobAction, snapshot, startJob, type BuildInput } from '../jobs.ts'
 import { json, valid } from '../storage.ts'
 import { jobActive, type JobSnapshot } from '../../../../src/model-job.ts'
 
@@ -77,6 +77,7 @@ export async function POST(request: Request) {
   if (action === 'replace' && valid(job) && valid(body.token) && typeof body.block === 'string' && body.block.length <= 160)
     return jobAction(id, job, action, body.token, body.block)
   if (!Number.isSafeInteger(rev)) return bad()
+  if (action === 'discard' && valid(job)) return discardJob(id, job, rev)
   if (action === 'retry' && valid(job)) {
     const provider = await resolveProvider(body.provider)
     if ('error' in provider) return json({ error: provider.error }, provider.status)

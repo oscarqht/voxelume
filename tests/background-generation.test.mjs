@@ -90,8 +90,10 @@ test('Durable model jobs exercise the real transport, validation and SQLite save
   await t.test('explicit cancel closes the provider and never adds a version', async () => {
     const id = await model(), result = await begin(id, 'cancel fixture')
     const call = await called('cancel fixture')
+    await until(async () => (await state(id)).job.preview)
+    await post(POST, { action: 'discard', id, job: result.id, rev: 1 }, 409)
     await post(POST, { action: 'cancel', id, job: result.id })
-    await status(id, 'cancelled')
+    assert.ok((await status(id, 'cancelled')).preview.plan.ops.length)
     await call.closed
     assert.equal((await build(id)).versions.length, 0)
   })
@@ -99,8 +101,15 @@ test('Durable model jobs exercise the real transport, validation and SQLite save
     const id = await model(), previous = await begin(id, 'seed fixture')
     ;(await called('seed fixture')).finish()
     await status(id, 'completed')
-    await begin(id, 'outage fixture', 2)
+    const outage = await begin(id, 'outage fixture', 2)
     assert.match((await status(id, 'failed')).message, /503/)
+    assert.equal((await build(id)).active, previous.id)
+    const discard = { action: 'discard', id, rev: 2, job: outage.id }
+    await post(POST, { action: 'start', id, rev: 2, text: 'overwrite', references: [] }, 409)
+    await post(POST, { ...discard, rev: 1 }, 409)
+    await post(POST, { ...discard, job: previous.id }, 409)
+    await post(POST, discard)
+    assert.equal((await state(id)).job, null)
     assert.equal((await build(id)).active, previous.id)
     await begin(id, 'add a conflicting detail', 2)
     const call = await called('add a conflicting detail')
@@ -112,12 +121,44 @@ test('Durable model jobs exercise the real transport, validation and SQLite save
     assert.equal(row.versions.length, 1)
     assert.equal(row.turns.length, 1)
   })
+  await t.test('validation failure keeps usable geometry without saving an invalid operation', async () => {
+    const id = await model(), result = await begin(id, 'invalid geometry')
+    const failed = await status(id, 'failed')
+    assert.equal(failed.preview.plan.ops.length, 3)
+    assert.equal(failed.text, 'invalid geometry')
+    assert.equal((await build(id)).versions.length, 0)
+    await post(POST, { action: 'discard', id, rev: 1, job: result.id })
+    assert.equal((await state(id)).job, null)
+  })
+  await t.test('automatic replacement survives a failed save without requesting geometry again', async () => {
+    const id = await model(), db = new DatabaseSync(join(dir, 'models.sqlite'))
+    const result = await begin(id, 'automatic replacement')
+    try {
+      db.exec("CREATE TRIGGER fail_save BEFORE INSERT ON versions BEGIN SELECT RAISE(ABORT, 'save unavailable'); END")
+      ;(await called('automatic replacement')).finish()
+      const failed = await status(id, 'failed')
+      assert.match(failed.message, /job storage/)
+      assert.equal(failed.preview.plan.ops[0][1], 'sandstone')
+      assert.equal((await build(id)).versions.length, 0)
+    } finally {
+      db.exec('DROP TRIGGER IF EXISTS fail_save')
+      db.close()
+    }
+    const count = fixture.calls.length
+    await post(POST, { action: 'retry', id, rev: 1, job: result.id }, 202)
+    await status(id, 'completed')
+    assert.equal(fixture.calls.length, count)
+    assert.equal((await build(id)).versions.length, 1)
+  })
   await t.test('persisted replacement accepts only the current choice and does not regenerate', async () => {
     const id = await model(), result = await begin(id, 'replacement fixture')
     const call = await called('replacement fixture')
     call.finish()
     const { replacement } = await status(id, 'replacement')
     assert.equal(replacement.block, 'unlisted_fixture_block')
+    assert.equal((await build(id)).versions.length, 0)
+    assert.ok((await state(id)).job.preview.plan.ops.length)
+    await post(POST, { action: 'replace', id, job: result.id, token: replacement.token, block: 'not_supported' }, 409)
     await post(POST, { action: 'replace', id, job: result.id, token: crypto.randomUUID(), block: 'sandstone' }, 409)
     await post(POST, { action: 'replace', id, job: result.id, token: replacement.token, block: 'sandstone' })
     await status(id, 'completed')
@@ -133,7 +174,8 @@ test('Durable model jobs exercise the real transport, validation and SQLite save
     process.env.VOXELUME_API_ENDPOINT = process.env.VOXELUME_PRIVATE_ENDPOINT = endpoint + '/next'
     releaseOutline()
     try {
-      await status(id, 'failed')
+      const failed = await status(id, 'failed')
+      assert.ok(failed.preview?.plan.ops.length, 'Missing accepted foundation after provider failure')
       const original = fixture.calls.filter(c => c.text.includes('multi-stage'))
       assert.equal(original.length, 3)
       assert.ok(original.every(c => c.path === '/v1/chat/completions' && c.auth === 'Bearer fixture-initial'))

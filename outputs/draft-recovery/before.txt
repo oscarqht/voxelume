@@ -1,0 +1,55 @@
+▶ Durable model jobs exercise the real transport, validation and SQLite save
+  ✔ detaches, replays the latest snapshot only, and saves one version without a viewer (1270.4545ms)
+  ✔ explicit cancel closes the provider and never adds a version (162.686541ms)
+  ✔ failure and revision conflict preserve the last saved version and turn (404.067166ms)
+  ✖ automatic replacement survives a failed save without requesting geometry again (176.596084ms)
+  ✔ persisted replacement accepts only the current choice and does not regenerate (412.868708ms)
+  ✖ a run retains its provider; explicit retry resumes with current settings (161.15425ms)
+  ✔ expired worker is actionable, and only explicit retry starts another job (243.333583ms)
+  ✔ import sharing must be confirmed on the server (16.181209ms)
+Generation stream failed: Provider connection interrupted. Retry or check the server network.
+✖ Durable model jobs exercise the real transport, validation and SQLite save (2862.541291ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 6
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4393.632917
+
+✖ failing tests:
+
+test at tests/background-generation.test.mjs:115:11
+✖ automatic replacement survives a failed save without requesting geometry again (176.596084ms)
+  AssertionError [ERR_ASSERTION]: Expected failed, got replacement: unlisted_fixture_block
+      at file:///Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-preserve-generation-drafts/tests/background-generation.test.mjs:20:12
+      at async until (file:///Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-preserve-generation-drafts/tests/job-provider.mjs:56:19)
+      at async TestContext.<anonymous> (file:///Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-preserve-generation-drafts/tests/background-generation.test.mjs:121:22)
+      at async Test.run (node:internal/test_runner/test:1453:7)
+      at async TestContext.<anonymous> (file:///Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-preserve-generation-drafts/tests/background-generation.test.mjs:115:3)
+      at async Test.run (node:internal/test_runner/test:1453:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:363:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at tests/background-generation.test.mjs:147:11
+✖ a run retains its provider; explicit retry resumes with current settings (161.15425ms)
+  AssertionError [ERR_ASSERTION]: Missing accepted foundation after provider failure
+      at TestContext.<anonymous> (file:///Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-preserve-generation-drafts/tests/background-generation.test.mjs:157:14)
+      at async Test.run (node:internal/test_runner/test:1453:7)
+      at async TestContext.<anonymous> (file:///Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-preserve-generation-drafts/tests/background-generation.test.mjs:147:3)
+      at async Test.run (node:internal/test_runner/test:1453:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:363:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

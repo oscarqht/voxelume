@@ -60,7 +60,12 @@ Optional top-level entities array: one object per configured cell, never raw NBT
 Use ONLY these exact block strings (Java properties allowed): floating_water floating_lava ${blocks.join(' ')}`
 
 type Op = ['fill' | 'shell', string, number, number, number, number, number, number]
-function validOperation(op: Op, size: number[]) {
+const circuitBlock = /piston|redstone|repeater|comparator|button|lever|pressure_plate|observer|command_block|copper_bulb/i
+function replaceable(block: string) {
+  return !circuitBlock.test(block) && /^[a-z0-9_:,= \[\]-]{1,160}$/i.test(block) && !!block.trim()
+}
+
+export function validOperation(op: Op, size: number[]) {
   if (!Array.isArray(op) || op.length !== 8) return false
   const [kind, block, x, y, z, X, Y, Z] = op
   return (kind === 'fill' || kind === 'shell') && typeof block === 'string' && block.length <= 160 &&
@@ -215,9 +220,9 @@ async function assemblePlan(raw: unknown, previous: Plan | undefined,
     let state = floating?.[1] ?? blockState(block) ?? replacements.get(block)
     if (!state) {
       if (optional) continue
-      if (/piston|redstone|repeater|comparator|button|lever|pressure_plate|observer|command_block|copper_bulb/i.test(block))
+      if (circuitBlock.test(block))
         throw new CircuitError(`Unsupported circuit state: ${block}. No decorative replacement was made.`)
-      if (!/^[a-z0-9_:,= \[\]-]+$/i.test(block) || !block.trim()) throw invalid
+      if (!replaceable(block)) throw invalid
       if (!replace) throw Error(`Unsupported block “${block}” in operation ${index + 1}.`)
       state = await replace(block, blocks)
       if (!blocks.includes(state)) throw invalid
@@ -416,6 +421,7 @@ export async function generate(
   checkpoint: Checkpoint = { pages: [] },
   request: PlanRequest = requestPlan,
   checked?: () => void,
+  replace?: Parameters<typeof compile>[2],
 ) {
   const user = (text: string, references: string[]) => ({
     role: 'user',
@@ -448,6 +454,15 @@ ${instruction}` },
       signal.throwIfAborted()
       if (!result || typeof result !== 'object') return result
       if ('preserved' in result) throw Error('Unexpected import data from provider.')
+      // Correct only the material before page validation, never replace accepted pages.
+      if (replace && 'section' in result && Array.isArray(result.ops)) {
+        for (const op of result.ops) {
+          if (!Array.isArray(op) || op.length !== 8 || typeof op[1] !== 'string') continue
+          const block = op[1]
+          if (blockState(block) || /^floating_(water|lava)$/.test(block) || !replaceable(block)) continue
+          op[1] = await replace(block, blocks)
+        }
+      }
       if (!previous || label || 'sections' in result || 'section' in result || ('more' in result && result.more)) return result
       // An omitted size means no resize, never infer an expansion or override an explicit size.
       const edit = result.size === undefined ? { ...result, size: previous.size.slice() } : result

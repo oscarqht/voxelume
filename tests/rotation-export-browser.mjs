@@ -63,13 +63,13 @@ async function checkGif(name, live) {
   assert.ok(seam > 0.1 && seam < adjacent * 2.5, `seam ${seam} vs adjacent ${adjacent}`)
   console.log(`${name}: ${width}×${pageHeight}, ${pages} frames, 50 ms each, repeats; decoded seam ${seam.toFixed(2)} vs adjacent ${adjacent.toFixed(2)}`)
 }
-async function playback(page, gif, video, live, duration = 4, size = 480) {
+async function playback(page, gif, video, live, duration = 4, size = [1280, 720]) {
   const data = async (name, mime) => `data:${mime};base64,${(await readFile(join(out, name))).toString('base64')}`
   const gifData = await data(gif, 'image/gif'), videoData = await data(video, video.endsWith('.mp4') ? 'video/mp4' : 'video/webm')
   await page.goto('about:blank')
   await page.setContent(`<style>body{margin:0;padding:56px;background:#14202a;color:#fff;font:20px system-ui}main{display:flex;gap:28px}img,video{width:480px;border-radius:10px}</style>
     <h1>Voxelume · Looping rotation</h1><main><section><h2>GIF · repeats automatically</h2><img alt="Animated rotation" src="${gifData}"></section>
-    <section><h2>${video.endsWith('.mp4') ? 'MP4' : 'WebM'} · player loop enabled</h2><video src="${videoData}" autoplay muted loop controls></video></section></main>`)
+    <section><h2>${video.endsWith('.mp4') ? 'MP4' : 'WebM'} · player loop enabled</h2><video src="${videoData}" muted loop controls></video></section></main>`)
   assert.ok(await page.locator('img').evaluate(img => img.complete && img.naturalWidth > 0))
   if (live) {
     const opening = await page.locator('video').evaluate(async video => {
@@ -85,8 +85,11 @@ async function playback(page, gif, video, live, duration = 4, size = 480) {
     })
     const image = sharp(Buffer.from(opening, 'base64'))
     const { width, height } = await image.metadata()
-    const reference = await sharp(live).resize(width, height, { fit: 'fill' }).removeAlpha().raw().toBuffer()
-    const rgb = await image.removeAlpha().raw().toBuffer()
+    const source = await sharp(live).metadata()
+    const scale = Math.min(width / source.width, height / source.height)
+    const w = Math.round(source.width * scale), h = Math.round(source.height * scale)
+    const reference = await sharp(live).resize(w, h, { fit: 'fill' }).removeAlpha().raw().toBuffer()
+    const rgb = await image.extract({ left: Math.floor((width - w) / 2), top: Math.floor((height - h) / 2), width: w, height: h }).removeAlpha().raw().toBuffer()
     const first = reference.reduce((sum, pixel, i) => sum + Math.abs(pixel - rgb[i]), 0) / rgb.length
     assert.ok(first < 14, `video frame starts near the live auto-rotating view: ${first}`)
     console.log(`${video}: first frame RGB difference from pre-click live scene ${first.toFixed(2)}`)
@@ -103,7 +106,7 @@ async function playback(page, gif, video, live, duration = 4, size = 480) {
     return { wraps, duration: video.duration, width: video.videoWidth, height: video.videoHeight }
   })
   assert.equal(result.wraps, 1)
-  assert.equal(Math.max(result.width, result.height), size)
+  assert.deepEqual([result.width, result.height], size)
   assert.ok(Math.abs(result.duration - duration) < .06)
   console.log(`${video}: browser decoded ${result.width}×${result.height}, duration ${result.duration}s, player loop wrapped`)
 }
@@ -141,6 +144,8 @@ try {
     await checkGif(gif, live)
     await page.selectOption('#rotation-path', 'figure-eight')
     await page.selectOption('#rotation-length', '2')
+    assert.deepEqual(await page.locator('#rotation-size option').evaluateAll(opts => opts.map(o => o.value)), ['320', '480', '720'])
+    assert.ok(await page.isHidden('#rotation-video-resolution'))
     await page.selectOption('#rotation-size', '320')
     await page.selectOption('#rotation-fps', '25')
     await screenshot(page, `${kind}-loop-settings`)
@@ -159,7 +164,10 @@ try {
     await page.waitForSelector('#export-file:enabled')
     await page.selectOption('#rotation-path', 'sway')
     await page.selectOption('#rotation-length', '6')
-    await page.selectOption('#rotation-size', '720')
+    assert.ok(await page.isHidden('#rotation-size'))
+    assert.deepEqual(await page.locator('#rotation-video-resolution option').allTextContents(), ['720p', '1080p', '4K'])
+    assert.equal(await page.inputValue('#rotation-video-resolution'), '720')
+    await screenshot(page, `${kind}-video-presets`)
     await page.selectOption('#rotation-fps', '10')
     await page.waitForSelector('#export-file:enabled')
     const spinning = await page.locator('#stage').screenshot({
@@ -170,6 +178,13 @@ try {
     const before = await nav()
     await page.waitForTimeout(400)
     assert.notEqual(await nav(), before)
+    const highRes = []
+    await page.selectOption('#rotation-length', '2')
+    for (const [height, width, label] of [[1080, 1920, '1080p'], [2160, 3840, '4k']]) {
+      await page.selectOption('#rotation-video-resolution', String(height))
+      await page.waitForSelector('#export-file:enabled')
+      highRes.push([await download(page, '#export-file', `${kind}-${label}`), [width, height]])
+    }
     assert.deepEqual(uploads, [])
     assert.deepEqual(errors, [])
     if (!offline) {
@@ -206,7 +221,8 @@ try {
       await screenshot(page, '04-orbit-required')
       console.log('Hosted: cancellation released controls; Walk blocks rotation; legacy GLB and PNG downloaded')
     }
-    await playback(page, gif, video, spinning, 6, 720)
+    await playback(page, gif, video, spinning, 6)
+    for (const [file, size] of highRes) await playback(page, gif, file, undefined, 2, size)
     await context.close()
     if (recording) await recording.saveAs(join(out, 'export-flow.webm'))
     console.log(`${kind}: non-default orbit, idle camera unchanged, live auto-rotate continued, no uploads or page errors`)

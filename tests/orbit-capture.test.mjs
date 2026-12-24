@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PerspectiveCamera, Vector3 } from 'three'
-import { orbitCapture, rotationSize } from '../src/orbit-capture.ts'
+import { fitOrbitProjection, orbitCapture, rotationSize } from '../src/orbit-capture.ts'
 
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, `${a} != ${b}`)
 
@@ -75,3 +75,16 @@ for (const path of ['sway', 'figure-eight']) {
     assert.ok(outgoing.length() > 1 && incoming.distanceTo(outgoing) / outgoing.length() < .001)
   })
 }
+
+test('widescreen footage expands the click view without stretching or altering the live camera', () => {
+  for (const aspect of [1, 2]) {
+    const live = new PerspectiveCamera(35, aspect)
+    const capture = orbitCapture(live, new Vector3(), 'circle').camera
+    fitOrbitProjection(capture, 16 / 9)
+    const [x, y] = [0, 5].map(i => capture.projectionMatrix.elements[i])
+    const [liveX, liveY] = [0, 5].map(i => live.projectionMatrix.elements[i])
+    close(y / x, 16 / 9)
+    close(liveY / liveX, aspect)
+    assert.ok(x <= liveX && y <= liveY && (x === liveX || y === liveY))
+  }
+})

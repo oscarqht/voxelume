@@ -20,7 +20,7 @@ import { surfaces, type Pack } from './textures.ts'
 import { simulate } from './fluids.ts'
 import { ghostExterior } from './xray.ts'
 import { mesh, stride, type Batch } from './mesh.ts'
-import { orbitCapture, rotationSize, type RotationPath } from './orbit-capture.ts'
+import { fitOrbitProjection, orbitCapture, rotationSize, type RotationPath } from './orbit-capture.ts'
 
 // The directional camera spans 72 units across and 235 in depth, regardless
 // of orbit/walk scale. Keep hardware depth comparisons and the existing map.
@@ -724,15 +724,19 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     offset()
   }
   const exportSize = (longEdge: number) => rotationSize(canvas.width, canvas.height, longEdge)
-  function captureRotation(path: RotationPath, longEdge: number) {
+  function captureRotation(path: RotationPath, [width, height]: readonly [number, number], widescreen: boolean) {
     if (!gridWorld || saved || explore.mode !== 'orbit' || explore.presenting || capturing)
       throw Error('A loaded model in Orbit mode is required.')
     const original = gridWorld
     const orbit = orbitCapture(camera, controls.target, path)
-    const [width, height] = exportSize(longEdge)
+    const gl = renderer.getContext()
+    const limit = Math.min(renderer.capabilities.maxTextureSize, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE))
+    if (Math.max(width, height) > limit) throw Error('This device cannot render that size. Choose a smaller size.')
+    if (widescreen) fitOrbitProjection(orbit.camera, width / height)
     const pixels = new Uint8Array(width * height * 4)
     const hdr = new T.WebGLRenderTarget(width, height, {
-      type: T.HalfFloatType, samples: 2, depthTexture: new T.DepthTexture(width, height),
+      // At 4K, multisampling both HDR buffers greatly increases GPU memory use.
+      type: T.HalfFloatType, samples: height > 1080 ? 0 : 2, depthTexture: new T.DepthTexture(width, height),
     })
     const rgba = new T.WebGLRenderTarget(width, height, { depthBuffer: false })
     const pipeline = new EffectComposer(renderer, hdr)

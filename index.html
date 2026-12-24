@@ -372,7 +372,35 @@
       <fieldset><legend>Looping rotation</legend>
         <button value="video" aria-describedby="rotation-note">Video<small id="rotation-video-format">MP4 or WebM · loop in your player</small></button>
         <button value="gif" aria-describedby="rotation-note">GIF<small>Repeats automatically</small></button>
-        <p id="rotation-note">Orbit mode · one 4-second turn · encoded on this device</p>
+        <p id="rotation-note">Orbit mode · starts from your current view</p>
+        <div id="rotation-settings" role="group" aria-label="Loop settings" hidden>
+          <label>Camera path
+            <select id="rotation-path" aria-describedby="rotation-path-note">
+              <option value="circle">Circle</option><option value="sway">Sway</option>
+              <option value="figure-eight">Figure eight (∞)</option>
+            </select>
+          </label>
+          <label>Duration
+            <select id="rotation-length">
+              <option value="2">2 seconds</option><option value="4" selected>4 seconds</option>
+              <option value="6">6 seconds</option><option value="8">8 seconds</option>
+            </select>
+          </label>
+          <label>Size
+            <select id="rotation-size">
+              <option value="320">Small (320 px)</option><option value="480" selected>Standard (480 px)</option>
+              <option value="720">Large (720 px)</option>
+            </select>
+          </label>
+          <label>Smoothness
+            <select id="rotation-fps">
+              <option value="10">Light (10 fps)</option><option value="20" selected>Standard (20 fps)</option>
+              <option value="25">Smooth (25 fps)</option>
+            </select>
+          </label>
+          <p id="rotation-path-note"></p>
+          <small>Size is measured on the longest side. Larger or smoother exports take longer.</small>
+        </div>
       </fieldset>
       <fieldset><legend>3D applications</legend>
         <button value="glb">GLB<small>Single textured file</small></button>

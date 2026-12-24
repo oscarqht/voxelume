@@ -1,0 +1,18 @@
+[32m[1m✓[22m[39m Running next.config.mjs took 8ms
+hosted-rotation-gif.gif: first frame RGB difference from live scene 5.68 vs quarter turn 27.54
+hosted-rotation-gif.gif: 480×332, 80 frames, 50 ms each, repeats; decoded seam 11.79 vs adjacent 11.52
+hosted-figure-eight.gif: 320 px, 50 frames at 40 ms, 2s, repeats
+Hosted: replacing the loaded model cancelled capture without a stale download
+Hosted: cancellation released controls; Walk blocks rotation; legacy GLB and PNG downloaded
+hosted-sway.mp4: first frame RGB difference from pre-click live scene 6.35
+hosted-sway.mp4: browser decoded 720×500, duration 6s, player loop wrapped
+hosted: non-default orbit, idle camera unchanged, live auto-rotate continued, no uploads or page errors
+offline-rotation-gif.gif: first frame RGB difference from live scene 5.61 vs quarter turn 27.58
+offline-rotation-gif.gif: 480×332, 80 frames, 50 ms each, repeats; decoded seam 11.75 vs adjacent 11.60
+offline-figure-eight.gif: 320 px, 50 frames at 40 ms, 2s, repeats
+offline-sway.mp4: first frame RGB difference from pre-click live scene 6.76
+offline-sway.mp4: browser decoded 720×500, duration 6s, player loop wrapped
+offline: non-default orbit, idle camera unchanged, live auto-rotate continued, no uploads or page errors
+No encoder: Video blocked with explanation; GIF remains available
+Forced encoder failure: error announced and export controls recovered
+fallback-rotation-video.webm: browser decoded 480×332, duration 4s, player loop wrapped

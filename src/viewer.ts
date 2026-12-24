@@ -20,7 +20,7 @@ import { surfaces, type Pack } from './textures.ts'
 import { simulate } from './fluids.ts'
 import { ghostExterior } from './xray.ts'
 import { mesh, stride, type Batch } from './mesh.ts'
-import { orbitCapture, rotationSize } from './orbit-capture.ts'
+import { orbitCapture, rotationSize, type RotationPath } from './orbit-capture.ts'
 
 // The directional camera spans 72 units across and 235 in depth, regardless
 // of orbit/walk scale. Keep hardware depth comparisons and the existing map.
@@ -723,13 +723,13 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     })
     offset()
   }
-  const exportSize = () => rotationSize(canvas.width, canvas.height)
-  function captureRotation() {
+  const exportSize = (longEdge: number) => rotationSize(canvas.width, canvas.height, longEdge)
+  function captureRotation(path: RotationPath, longEdge: number) {
     if (!gridWorld || saved || explore.mode !== 'orbit' || explore.presenting || capturing)
       throw Error('A loaded model in Orbit mode is required.')
     const original = gridWorld
-    const orbit = orbitCapture(camera, controls.target)
-    const [width, height] = exportSize()
+    const orbit = orbitCapture(camera, controls.target, path)
+    const [width, height] = exportSize(longEdge)
     const pixels = new Uint8Array(width * height * 4)
     const hdr = new T.WebGLRenderTarget(width, height, {
       type: T.HalfFloatType, samples: 2, depthTexture: new T.DepthTexture(width, height),
@@ -751,12 +751,12 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     let closed = false, image: ImageData | undefined
     return {
       width, height,
-      frame(index: number, context: CanvasRenderingContext2D) {
+      frame(progress: number, context: CanvasRenderingContext2D) {
         if (closed || renderer.getContext().isContextLost()) throw Error('The 3D view is unavailable.')
         if (saved || gridWorld !== original) throw Error('The model changed during export.')
         const previous = renderer.getRenderTarget()
         try {
-          orbit.frame(index)
+          orbit.frame(progress)
           renderScene(false, pipeline, renderPass)
           output.render(renderer, rgba, pipeline.readBuffer, 0, false)
           renderer.readRenderTargetPixels(rgba, 0, 0, width, height, pixels)

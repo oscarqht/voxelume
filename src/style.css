@@ -1447,7 +1447,11 @@ body:not(.exploring) #overview,
 #export-panel #print-warnings { color: light-dark(#925308, #ffce94); }
 #export-panel [role=status] { color: var(--mint); }
 #export-panel [role=status][data-error] { color: light-dark(#925308, #ffce94); }
-#rotation-note { grid-column: 1 / -1; }
+#rotation-note, #rotation-settings { grid-column: 1 / -1; }
+#rotation-settings:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+#rotation-settings label { display: grid; gap: 4px; }
+#rotation-settings select { width: 100%; font: inherit; color: inherit; background: light-dark(#edf2f4, #24343a); border: 1px solid light-dark(#193b4d40, #ffffff40); border-radius: 7px; padding: 6px; }
+#rotation-settings p, #rotation-settings small { grid-column: 1 / -1; }
 #rotation-progress { width: 100%; accent-color: var(--mint); }
 #rotation-cancel { width: 100%; margin-top: 7px; }
 #export-file { background: var(--mint); color: var(--on-mint); width: 100%; padding: 12px; margin-top: 10px; border-radius: 12px; }

@@ -1,3 +1,4 @@
+import { resolveProvider } from '../../generate/settings.ts'
 import { setTimeout as pause } from 'node:timers/promises'
 import { jobAction, snapshot, startJob, type BuildInput } from '../jobs.ts'
 import { json, valid } from '../storage.ts'
@@ -76,7 +77,11 @@ export async function POST(request: Request) {
   if (action === 'replace' && valid(job) && valid(body.token) && typeof body.block === 'string' && body.block.length <= 160)
     return jobAction(id, job, action, body.token, body.block)
   if (!Number.isSafeInteger(rev)) return bad()
-  if (action === 'retry' && valid(job)) return startJob(id, rev, consent === true, undefined, job)
+  if (action === 'retry' && valid(job)) {
+    const provider = await resolveProvider(body.provider)
+    if ('error' in provider) return json({ error: provider.error }, provider.status)
+    return startJob(id, rev, consent === true, provider, undefined, job)
+  }
   if (action !== 'start') return bad()
   const { text, references }: BuildInput = body
   if (typeof text !== 'string' || text.length > 4000 || !Array.isArray(references) || references.length > 10 ||
@@ -84,5 +89,7 @@ export async function POST(request: Request) {
         !/^data:(image\/(png|jpeg|webp)|video\/(mp4|webm));base64,[A-Za-z0-9+/]+=*$/.test(ref) ||
         (ref.startsWith('data:video/') && ref.length > 4 * Math.ceil(16 * 1024 * 1024 / 3) + 23)) ||
       references.reduce((n, ref) => n + ref.length, 0) > 22 * 1024 * 1024) return bad()
-  return startJob(id, rev, consent === true, { text: text.trim(), references })
+  const provider = await resolveProvider(body.provider)
+  if ('error' in provider) return json({ error: provider.error }, provider.status)
+  return startJob(id, rev, consent === true, provider, { text: text.trim(), references })
 }

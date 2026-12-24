@@ -8,7 +8,7 @@ const foundation = [
   ['fill', 'cut_sandstone', 9, 1, 1, 11, 7, 3],
 ]
 const top = [['fill', 'cut_sandstone', 3, 7, 1, 9, 8, 3], ['fill', 'copper_block', 6, 9, 2, 6, 9, 2]]
-export async function fixtureProvider() {
+export async function fixtureProvider(beforeResponse) {
   const calls = []
   const server = createServer(async (req, res) => {
     const chunks = []
@@ -20,8 +20,9 @@ export async function fixtureProvider() {
       choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(content) } }],
     }))
     const size = [13, 10, 5]
-    const call = { text, instruction }
+    const call = { text, instruction, path: req.url, auth: req.headers.authorization }
     calls.push(call)
+    if (beforeResponse) await beforeResponse(call)
     if (text.includes('outage')) { res.writeHead(503).end(); return }
     if (text.includes('multi-stage')) {
       if (instruction.startsWith('Plan a Minecraft')) return sendJSON({ size, design: 'sandstone and copper', sections: ['Foundation', 'Crown'] })
@@ -46,7 +47,7 @@ export async function fixtureProvider() {
   const endpoint = `http://127.0.0.1:${server.address().port}/v1`
   process.env.VOXELUME_API_ENDPOINT = process.env.VOXELUME_PRIVATE_ENDPOINT = endpoint
   process.env.VOXELUME_API_KEY = 'fixture-only'
-  return { calls, close: async () => { server.closeAllConnections(); await server[Symbol.asyncDispose]() } }
+  return { calls, endpoint, close: async () => { server.closeAllConnections(); await server[Symbol.asyncDispose]() } }
 }
 export async function until(fn, timeout = 12000) {
   const expires = Date.now() + timeout

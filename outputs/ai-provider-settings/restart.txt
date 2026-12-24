@@ -1,0 +1,4 @@
+[32m[1m✓[22m[39m Running next.config.mjs took 14ms
+[32m[1m✓[22m[39m Running next.config.mjs took 8ms
+Killed the Next.js process during an open provider response. On restart, the saved job became interrupted without a new provider call.
+Explicit retry started one new provider call and saved exactly one version and turn.

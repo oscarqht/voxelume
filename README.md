@@ -6,14 +6,18 @@ Open **[Voxelume.html](outputs/Voxelume.html)** directly in a modern WebGL 2 bro
 
 ## AI Generate
 
-Set both server variables in `.env.local` at the project root or in your deployment environment, then restart Next.js and open **AI Generate** (sparkles on mobile):
+Open **AI Generate → Provider settings** (sparkles on mobile) to save a masked API key and an optional OpenAI-compatible base URL or full Chat Completions URL. Use **Clear key** or **Clear endpoint** to remove either saved value. Both values are stored in this browser’s local storage for this site and survive reloads. Scripts on this site can read the key, so don’t save it on a shared device.
+
+Browser settings take precedence over `VOXELUME_API_KEY` and `VOXELUME_API_ENDPOINT` independently. If no endpoint is set, Voxelume uses `https://api.openai.com/v1`. The server key is only used for the server’s effective endpoint (after normalizing the URL). Selecting a different endpoint requires a browser key, even if the server has a key. Without usable settings, you can still view or cancel existing jobs, but cannot start, refine or retry a build. Readiness checks configuration and endpoint policy, not whether the provider will accept a key.
+
+Optional server defaults can be set in `.env.local` or the deployment environment; restart Next.js after changing them:
 
 ```dotenv
 VOXELUME_API_ENDPOINT=https://ai.alpha.insea.io/openai/v1
 VOXELUME_API_KEY=replace-with-your-key
 ```
 
-Use Alpha as shown, OpenAI (`https://api.openai.com/v1`) or a trusted OpenAI-compatible HTTPS base URL or full Chat Completions URL. Never prefix these variables with `NEXT_PUBLIC_`. The browser sends prompts, reference media and explicit actions to the same-origin Model job API. Next.js prepares messages and talks to the provider; provider CORS headers are not required. The offline HTML is for viewing only.
+Never prefix these variables with `NEXT_PUBLIC_`. The browser sends provider overrides, prompts, reference media and generation actions to Voxelume’s same-origin backend. Only the backend contacts the provider. It holds the resolved settings in memory for the run, does not store keys in job records, and never returns the server key. An explicit retry uses current settings. The offline HTML is for viewing only.
 
 Generation and refinement use GPT-6.3 Astra with high reasoning. The server sends `gpt-6.3-astra`. For Alpha and custom providers, a model or ambiguous 404 triggers one retry with `openai::gpt-6.3-astra`. Model overrides are not supported. No model list is fetched.
 

@@ -1,0 +1,52 @@
+[1m[38;2;173;127;168m▲ Next.js 16.5.2[39m[22m (webpack)
+[32m[1m✓[22m[39m Running next.config.mjs took 13ms
+
+[37m[1m [22m[39m Creating an optimized production build ...
+[32m[1m✓[22m[39m Compiled successfully in 3.5s
+[37m[1m [22m[39m Running TypeScript ...
+[37m[1m [22m[39m Finished TypeScript in 342ms ...
+[37m[1m [22m[39m Collecting page data using 9 workers ...
+[37m[1m [22m[39m Generating static pages using 9 workers (0/8) ...
+[37m[1m [22m[39m Generating static pages using 9 workers (2/8) 
+[37m[1m [22m[39m Generating static pages using 9 workers (4/8) 
+[37m[1m [22m[39m Generating static pages using 9 workers (6/8) 
+[32m[1m✓[22m[39m Generating static pages using 9 workers (8/8) in 161ms
+[37m[1m [22m[39m Finalizing page optimization ...
+[37m[1m [22m[39m Collecting build traces ...
+
+[4mRoute (app)[24m
+┌ ƒ /
+├ ○ /_not-found
+├ ƒ /api/builds
+├ ƒ /api/generate
+├ ƒ /api/generate/readiness
+├ ƒ /api/models
+└ ƒ /api/models/job
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+[36mvite v8.4.3 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 2309 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/assets/inter-vietnamese-wght-normal-DhWuCktV.woff2       10.30 kB
+dist/assets/inter-greek-ext-wght-normal-B3KD7d9_.woff2        11.33 kB
+dist/assets/inter-cyrillic-wght-normal-2agz58b6.woff2         18.78 kB
+dist/assets/inter-greek-wght-normal-Cya7PFu9.woff2            18.90 kB
+dist/index.html                                               20.93 kB │ gzip:   5.84 kB
+dist/assets/inter-cyrillic-ext-wght-normal-msQlbvh4.woff2     25.98 kB
+dist/assets/inter-latin-wght-normal-B-_oQOMI.woff2            48.36 kB
+dist/assets/inter-latin-ext-wght-normal-D1UEuuI2.woff2        85.16 kB
+dist/assets/index-DM9L23pk.css                                35.48 kB │ gzip:   8.65 kB
+dist/assets/index-TOKKGGkF.js                              1,092.85 kB │ gzip: 312.20 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 430ms[39m
+Offline HTML built in isolated directory.

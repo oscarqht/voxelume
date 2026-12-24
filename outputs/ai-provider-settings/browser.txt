@@ -1,0 +1,2 @@
+[32m[1m✓[22m[39m Running next.config.mjs took 10ms
+PASS: masked settings; missing/custom-key gating; save, reload and clear; same-origin background generation and retry with a changed key.

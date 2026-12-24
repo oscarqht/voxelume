@@ -1226,6 +1226,42 @@ body:not(.exploring) #overview,
   filter: brightness(1.12);
   border-color: var(--mint);
 }
+#ai .provider-settings {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+}
+#provider-settings summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 650;
+  color: light-dark(#192a32, white);
+}
+#provider-form {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+#provider-form label { font-weight: 600; }
+#provider-form label span { font-weight: normal; }
+#provider-form p { margin: 3px 0; }
+#provider-form .provider-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+}
+#provider-form input {
+  min-width: 0;
+  background: light-dark(#f3f7fa, #101319);
+  color: light-dark(#192a32, white);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px;
+  font: inherit;
+}
+#provider-status { margin-top: 4px; }
+#provider-status[data-ready=true] { color: light-dark(#176956, #69edbf); }
+#provider-save-status:empty { display: none; }
 #ai #attach {
   border-style: dashed;
 }

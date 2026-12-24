@@ -7,7 +7,8 @@ import { capacity } from '../../../src/capacity.ts'
 import { type Activity } from '../../../src/plan-stream.ts'
 import { jobActive, type JobSnapshot, type JobStatus, type ModelJob } from '../../../src/model-job.ts'
 import type { Checkpoint } from '../../../src/sections.ts'
-import { POST as provider } from '../generate/route.ts'
+import { generateResponse } from '../generate/provider.ts'
+import type { ResolvedProvider } from '../generate/settings.ts'
 import { json, transaction } from './storage.ts'
 import { modelThumbnail } from './job-thumbnail.ts'
 
@@ -55,7 +56,7 @@ export function snapshot(id: string, cursor?: { id: string; previewSeq: number }
   })
 }
 
-export function startJob(id: string, rev: number, consent: boolean, input?: BuildInput, retry?: string) {
+export function startJob(id: string, rev: number, consent: boolean, provider: ResolvedProvider, input?: BuildInput, retry?: string) {
   let work: Row | undefined
   const response = transaction(db => {
     expire(db)
@@ -84,7 +85,7 @@ export function startJob(id: string, rev: number, consent: boolean, input?: Buil
     const job = work, controller = new AbortController()
     workers.set(job.id, controller)
     // This task owns its own abort signal. No incoming Request is retained.
-    setImmediate(() => void runJob(id, job, controller))
+    setImmediate(() => void runJob(id, job, controller, provider))
   }
   return response
 }
@@ -109,17 +110,18 @@ export function jobAction(id: string, job: string, action: 'cancel' | 'replace',
   return response
 }
 
-const requestPlan: PlanRequest = async (messages, signal, update, draft, planning) => {
+const planRequester = (provider: ResolvedProvider): PlanRequest => async (messages, signal, update, draft, planning) => {
   signal.throwIfAborted()
-  const response = await provider(new Request('http://voxelume.internal/', {
+  const response = await generateResponse(new Request('http://voxelume.internal/', {
     method: 'POST', signal, body: JSON.stringify({ messages }),
     headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson',
       ...(planning ? { 'X-Voxelume-Phase': 'outline' } : {}) },
-  }))
+  }), provider)
   return consumePlan(response, update, draft, signal)
 }
 
-async function runJob(model: string, job: Row, controller: AbortController) {
+async function runJob(model: string, job: Row, controller: AbortController, provider: ResolvedProvider) {
+  const requestPlan = planRequester(provider)
   const deadline = AbortSignal.timeout(90 * 60_000)
   const signal = AbortSignal.any([controller.signal, deadline])
   const owned = (work: (db: DatabaseSync) => void) => {

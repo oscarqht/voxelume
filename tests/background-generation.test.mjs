@@ -29,7 +29,11 @@ async function post(handler, body, code = 200, signal) {
 
 test('Durable model jobs exercise the real transport, validation and SQLite save', async t => {
   const dir = process.env.VOXELUME_BUILD_DIR = await mkdtemp(join(tmpdir(), 'voxelume-jobs-'))
-  const fixture = await fixtureProvider()
+  let releaseOutline
+  const outlineGate = new Promise(resolve => { releaseOutline = resolve })
+  const fixture = await fixtureProvider(call => {
+    if (call.text.includes('multi-stage') && call.instruction.startsWith('Plan a Minecraft')) return outlineGate
+  })
   t.after(async () => { await fixture.close(); await rm(dir, { recursive: true }) })
   async function model() {
     const id = crypto.randomUUID()
@@ -120,14 +124,37 @@ test('Durable model jobs exercise the real transport, validation and SQLite save
     assert.equal((await build(id)).plan.ops[0][1], 'sandstone')
     assert.equal(fixture.calls.filter(c => c.text.includes('replacement fixture')).length, 1)
   })
-  await t.test('retry resumes at the next validated section', async () => {
-    const id = await model(), result = await begin(id, 'multi-stage fixture')
-    await status(id, 'failed')
-    await post(POST, { action: 'retry', id, rev: 1, job: result.id }, 202)
-    await status(id, 'completed')
-    assert.equal(fixture.calls.filter(c => c.instruction.includes('ONLY section 1')).length, 1)
-    assert.equal(fixture.calls.filter(c => c.instruction.includes('ONLY section 2')).length, 2)
-    assert.equal((await build(id)).turns.length, 1)
+  await t.test('a run retains its provider; explicit retry resumes with current settings', async () => {
+    const id = await model(), endpoint = fixture.endpoint
+    const result = await post(POST, { action: 'start', id, rev: 1, text: 'multi-stage fixture', references: [],
+      provider: { key: 'fixture-initial' } }, 202)
+    await called('multi-stage fixture')
+    process.env.VOXELUME_API_KEY = ''
+    process.env.VOXELUME_API_ENDPOINT = process.env.VOXELUME_PRIVATE_ENDPOINT = endpoint + '/next'
+    releaseOutline()
+    try {
+      await status(id, 'failed')
+      const original = fixture.calls.filter(c => c.text.includes('multi-stage'))
+      assert.equal(original.length, 3)
+      assert.ok(original.every(c => c.path === '/v1/chat/completions' && c.auth === 'Bearer fixture-initial'))
+      const retry = { action: 'retry', id, rev: 1, job: result.id }
+      await post(POST, retry, 503)
+      assert.equal((await state(id)).job.id, result.id)
+      await post(POST, { ...retry, provider: { key: 'fixture-retry' } }, 202)
+      await status(id, 'completed')
+      assert.equal(fixture.calls.filter(c => c.instruction.includes('ONLY section 1')).length, 1)
+      assert.equal(fixture.calls.filter(c => c.instruction.includes('ONLY section 2')).length, 2)
+      assert.equal(fixture.calls.at(-1).path, '/v1/next/chat/completions')
+      assert.equal(fixture.calls.at(-1).auth, 'Bearer fixture-retry')
+      assert.equal((await build(id)).turns.length, 1)
+      assert.doesNotMatch(JSON.stringify(await state(id)), /fixture-(initial|retry)/)
+      const db = new DatabaseSync(join(dir, 'models.sqlite'))
+      try { assert.doesNotMatch(JSON.stringify(db.prepare('SELECT * FROM model_jobs WHERE model=?').get(id)), /fixture-(initial|retry)/) }
+      finally { db.close() }
+    } finally {
+      process.env.VOXELUME_API_KEY = 'fixture-only'
+      process.env.VOXELUME_API_ENDPOINT = process.env.VOXELUME_PRIVATE_ENDPOINT = endpoint
+    }
   })
   await t.test('expired worker is actionable, and only explicit retry starts another job', async () => {
     const id = await model(), result = await begin(id, 'lost worker fixture')

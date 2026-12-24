@@ -1,3 +1,4 @@
+import { bindProviderSettings } from './provider-settings.ts'
 import { importedPlan } from './generation-input.ts'
 import { buildDraft, type BuildDraft } from './build-drafts.ts'
 import { bindSave } from './save-schematic.ts'
@@ -102,15 +103,10 @@ export function bindGenerator(
     toggle.ariaExpanded = String(on)
     onChatChange(on)
     chat.scrollTop = 0
+    if (on) void provider?.check()
   }
   toggle.onclick = () => open(Boolean(panel.hidden))
   el('ai-close').onclick = () => open(false)
-  // Discard credentials saved by earlier versions without reading them.
-  try {
-    localStorage.removeItem('voxelume.provider')
-  } catch {
-    // Storage may be disabled; generation no longer needs it.
-  }
   function attachments() {
     el('attachments').replaceChildren(
       ...references.map((url, i) => {
@@ -132,7 +128,8 @@ export function bindGenerator(
   }
   function updateSharing() {
     const needsConsent = model?.imported && !sharePlan.checked
-    send.disabled = el<HTMLButtonElement>('draft-continue').disabled = !!active || library.disabled || !!needsConsent || !!blocked
+    send.disabled = el<HTMLButtonElement>('draft-continue').disabled = !!active || library.disabled || !!needsConsent || !!blocked || !provider?.ready ||
+      !!(current && jobActive(current.status))
     retryButton.disabled = send.disabled
     if (staleModel) send.disabled = retryButton.disabled = true
   }
@@ -143,7 +140,7 @@ export function bindGenerator(
     for (const control of panel.querySelectorAll<
       HTMLInputElement | HTMLSelectElement | HTMLButtonElement | HTMLTextAreaElement
     >('input,select,button,textarea'))
-      if (control !== cancel && control.id !== 'ai-close' && control.id !== 'job-check' && !control.closest('.ml-tools')) control.disabled = value
+      if (control !== cancel && control.id !== 'ai-close' && control.id !== 'job-check' && !control.closest('.ml-tools, #provider-settings')) control.disabled = value
     updateSharing()
   }
   el('attach').onclick = () => picker.click()
@@ -289,6 +286,7 @@ export function bindGenerator(
   let current: ModelJob | null = null, staleModel = false, actionPending = false
   let displayedReplacement: string | undefined
   const api = '/api/models/job'
+  const provider = !toggle.hidden && location.protocol !== 'file:' ? bindProviderSettings(updateSharing) : undefined
   const checking = () => {
     card.hidden = false
     card.classList.add('checking')
@@ -365,7 +363,7 @@ export function bindGenerator(
     model.active = model.version = version
   }
   async function postJob(body: object) {
-    const response = await fetch(api, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    const response = await fetch(api, { method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/json' },
       signal: AbortSignal.timeout(30_000), body: JSON.stringify({ ...body, id: model?.id }) })
     const value = await response.json()
     if (!response.ok) throw Error(value.error || 'Generation request failed.')
@@ -388,7 +386,7 @@ export function bindGenerator(
   send.onclick = () => void run(false)
   retryButton.onclick = () => void run(true)
   async function run(retry: boolean) {
-    if (!model || blocked || active || actionPending || (model.imported && !sharePlan.checked)) return
+    if (!model || !provider?.ready || blocked || active || actionPending || (model.imported && !sharePlan.checked)) return
     const text = prompt.value.trim()
     if (!retry && !text && !references.length) {
       feedback.textContent = 'Describe a structure or change, or attach an image or video.'
@@ -397,7 +395,7 @@ export function bindGenerator(
     if (retry && (!current || staleModel)) return
     lock(true)
     note.textContent = ''
-    await sendAction({ rev: model.rev, consent: sharePlan.checked, ...(retry
+    await sendAction({ rev: model.rev, consent: sharePlan.checked, provider: provider.saved, ...(retry
       ? { action: 'retry', job: current!.id } : { action: 'start', text, references }) }, () => {
       sharePlan.checked = false
       hideDraft()
@@ -539,7 +537,6 @@ export function bindGenerator(
         live?.restore()
         active = undefined
         lock(false)
-        if (current && jobActive(current.status)) send.disabled = true
         card.hidden = true
         send.hidden = false
         cancel.hidden = !current || !jobActive(current.status) || current.status === 'cancelling'

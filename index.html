@@ -218,6 +218,27 @@
             </button>
           </div>
           <section>
+            <div class="provider-settings">
+              <details id="provider-settings">
+                <summary>Provider settings</summary>
+                <form id="provider-form" autocomplete="off">
+                  <label for="provider-key">API key</label>
+                  <div class="provider-field">
+                    <input id="provider-key" type="password" autocomplete="new-password" spellcheck="false" maxlength="4096" placeholder="Use server key if available" />
+                    <button type="button" id="provider-clear-key">Clear key</button>
+                  </div>
+                  <label for="provider-endpoint">OpenAI-compatible endpoint <span>(optional)</span></label>
+                  <div class="provider-field">
+                    <input id="provider-endpoint" type="text" inputmode="url" spellcheck="false" maxlength="2048" placeholder="Use server default or OpenAI" />
+                    <button type="button" id="provider-clear-endpoint">Clear endpoint</button>
+                  </div>
+                  <p>Settings are saved in this browser. Scripts on this site can read your saved key; do not save it on a shared device. A different endpoint requires its own key.</p>
+                  <button type="submit">Save settings</button>
+                  <div id="provider-save-status" role="status"></div>
+                </form>
+              </details>
+              <div id="provider-status" role="status">Checking AI provider settings…</div>
+            </div>
             <div id="history" role="log"></div>
             <div id="result" hidden>
               <a id="schem" download="Voxelume.schem"
@@ -265,7 +286,7 @@
             </div>
             <button id="job-check" hidden>Check generation status</button>
             <button id="job-retry" hidden>Retry build</button>
-            <button id="send">Generate structure</button>
+            <button id="send" disabled>Generate structure</button>
             <button id="cancel" hidden>Cancel</button>
           </section>
         </div>

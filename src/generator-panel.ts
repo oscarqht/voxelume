@@ -131,6 +131,7 @@ export function bindGenerator(
     send.disabled = el<HTMLButtonElement>('draft-continue').disabled = !!active || library.disabled || !!needsConsent || !!blocked || !provider?.ready ||
       !!(current && jobActive(current.status))
     retryButton.disabled = send.disabled
+    if (current && current.status !== 'completed') send.disabled = el<HTMLButtonElement>('draft-continue').disabled = true
     if (staleModel) send.disabled = retryButton.disabled = true
   }
   sharePlan.onchange = updateSharing
@@ -282,6 +283,12 @@ export function bindGenerator(
   }
   const card = el('build-progress'), stage = el('build-stage'), detail = el('build-detail')
   const wait = el('build-wait'), elapsed = el('elapsed'), reply = el('build-reply')
+  const discardButton = el<HTMLButtonElement>('job-discard')
+  let live: ReturnType<typeof livePreview> | undefined
+  function restoreSaved() {
+    live?.restore()
+    live = undefined
+  }
   const retryButton = el<HTMLButtonElement>('job-retry'), checkButton = el<HTMLButtonElement>('job-check')
   let current: ModelJob | null = null, staleModel = false, actionPending = false
   let displayedReplacement: string | undefined
@@ -341,6 +348,8 @@ export function bindGenerator(
       lock(true)
     }
     importModel = bindLibrary(library, thumbnail, async (row, file) => {
+      restoreSaved()
+      current = null
       active = new AbortController()
       try {
         await display(row, file, active.signal)
@@ -384,10 +393,22 @@ export function bindGenerator(
   }
   checkButton.onclick = () => { if (staleModel || active) location.reload(); else void watch() }
   send.onclick = () => void run(false)
+  discardButton.onclick = () => {
+    if (!model || !current || active || actionPending || !confirm('Discard this generation draft? Saved versions will not change.')) return
+    void sendAction({ action: 'discard', job: current.id, rev: model.rev }, () => {
+      restoreSaved()
+      prompt.value = ''
+      references = []
+      attachments()
+      current = null
+      void watch()
+    })
+  }
   retryButton.onclick = () => void run(true)
   async function run(retry: boolean) {
     if (!model || !provider?.ready || blocked || active || actionPending || (model.imported && !sharePlan.checked)) return
     const text = prompt.value.trim()
+    if (!retry && current && current.status !== 'completed') return
     if (!retry && !text && !references.length) {
       feedback.textContent = 'Describe a structure or change, or attach an image or video.'
       return
@@ -440,9 +461,8 @@ export function bindGenerator(
     checking()
     feedback.textContent = ''
     checkButton.textContent = 'Check generation status'
-    retryButton.hidden = checkButton.hidden = true
-    let live: ReturnType<typeof livePreview> | undefined, latest = '', previewSeq = -1, reconnecting = false, errors = 0
-    current = null
+    discardButton.hidden = retryButton.hidden = checkButton.hidden = true
+    let latest = '', previewSeq = -1, reconnecting = false, errors = 0
     displayedReplacement = undefined
     const clock = window.setInterval(() => {
       if (current && jobActive(current.status)) {
@@ -466,42 +486,48 @@ export function bindGenerator(
             const { job, active: saved, rev }: JobSnapshot = event
             card.classList.remove('checking')
             staleModel = model.rev !== rev
+            const compatible = job && !staleModel && job.rev === model.rev && job.parent === model.active
+            if (!job || (job.status !== 'completed' && !compatible)) restoreSaved()
+            if (compatible && job.preview && (current?.id !== job.id || previewSeq !== job.previewSeq)) {
+              hideDraft()
+              if (!live) {
+                live = livePreview(plan, signal)
+                if (!plan) live.clear()
+              }
+              previewSeq = job.previewSeq
+              live.update(job.preview.plan, job.preview.originalSize)
+            }
             if (!job || !jobActive(job.status)) {
-              live?.restore()
-              live = undefined
               current = job
               if (job?.status === 'completed') {
                 if (model.version !== saved || staleModel) {
                   const loaded = await loadModel(model.id, '', signal)
+                  live?.stop()
                   await display(loaded.model, loaded.file, signal, true)
                   staleModel = false
                 }
+                live?.commit()
+                live = undefined
                 if (saved === job.id) note.textContent = `Saved to shared library · ${model.name}`
                 references = []
                 attachments()
                 prompt.value = ''
               } else if (job) {
                 feedback.textContent = job.message ?? 'Generation did not finish.'
-                retryButton.hidden = staleModel
+                discardButton.hidden = staleModel
+                retryButton.hidden = !compatible
+                if (!compatible && !staleModel) feedback.textContent += ' The model changed. Discard this draft to start again.'
                 checkButton.hidden = !staleModel
                 if (staleModel) checkButton.textContent = 'Reopen latest Model'
-                if (!prompt.value) prompt.value = job.text
+                prompt.value = job.text
               } else feedback.textContent = blocked
               return
             }
             const key = `${job.id}:${job.seq}:${rev}`
             if (latest === key) continue
             latest = key
-            if (current?.id !== job.id) { live?.restore(); live = undefined; previewSeq = -1 }
             current = job
             errors = 0
-            // Never overlay a delta on a different model revision.
-            if (staleModel || job.rev !== model.rev || job.parent !== model.active) { live?.restore(); live = undefined }
-            else if (!live) { live = livePreview(plan, signal); if (!plan) live.clear() }
-            if (job.preview && job.previewSeq !== previewSeq && live) {
-              previewSeq = job.previewSeq
-              live.update(job.preview.plan, job.preview.originalSize)
-            }
             card.hidden = false
             send.hidden = true
             cancel.hidden = job.status === 'cancelling'
@@ -534,11 +560,11 @@ export function bindGenerator(
       }
     } finally {
       if (active === viewer) {
-        live?.restore()
         active = undefined
         lock(false)
         card.hidden = true
-        send.hidden = false
+        send.hidden = !!current && current.status !== 'completed'
+        prompt.readOnly = send.hidden
         cancel.hidden = !current || !jobActive(current.status) || current.status === 'cancelling'
         wait.replaceChildren()
         card.classList.remove('checking')
@@ -549,7 +575,7 @@ export function bindGenerator(
   let revision = 0
   return {
     importModel,
-    cancel() { revision++; hideDraft(); active?.abort() },
+    cancel() { revision++; restoreSaved(); hideDraft(); active?.abort() },
     update(creatures: NonNullable<Plan['creatures']>, exportFile: () => Promise<File>) {
       if (!plan) return
       plan = {...plan, creatures}

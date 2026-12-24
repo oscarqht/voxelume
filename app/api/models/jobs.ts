@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { setTimeout as pause } from 'node:timers/promises'
-import { compileGenerated, consumePlan, generate, type Plan, type PlanRequest, type Turn } from '../../../src/generation.ts'
+import { blockState, validOperation, compileGenerated, consumePlan, generate, type Plan, type PlanRequest, type Turn } from '../../../src/generation.ts'
 import { importedPlan, providerContext } from '../../../src/generation-input.ts'
 import { preset } from '../../../src/interview.ts'
 import { capacity } from '../../../src/capacity.ts'
@@ -48,7 +48,7 @@ export function snapshot(id: string, cursor?: { id: string; previewSeq: number }
       text: row.text ?? '', activity: parse(String(row.activity ?? ''), null), previewSeq: row.preview_seq,
       replacement: parse(String(row.replacement ?? ''), null), message: row.message,
     } as ModelJob : null
-    if (job && jobActive(job.status) && (cursor?.id !== job.id || cursor.previewSeq !== job.previewSeq)) {
+    if (job && job.status !== 'completed' && (cursor?.id !== job.id || cursor.previewSeq !== job.previewSeq)) {
       const preview = db.prepare('SELECT preview FROM model_jobs WHERE model=?').get(id)?.preview as string | null
       job.preview = parse(preview, null)
     }
@@ -63,21 +63,25 @@ export function startJob(id: string, rev: number, consent: boolean, provider: Re
     const model = findModel(db, id)
     if (!model) return missing()
     const old = findJob(db, id)
-    if (old && jobActive(old.status)) return json({ id: old.id, attached: true }, 202)
     if (model.rev !== rev) return conflict()
     if (model.imported && !consent) return json({ error: 'Confirm sharing this imported plan with AI for this request.' }, 403)
-    if (retry && (!old || old.id !== retry || !old.input || old.status === 'completed')) return conflict('This job is no longer available to retry.')
+    if (old && jobActive(old.status)) return retry ? conflict() : json({ id: old.id, attached: true }, 202)
+    if (!retry && old && old.status !== 'completed') return conflict('Retry or discard the current draft first.')
+    if (retry && (!old || old.rev !== rev || old.parent !== model.active || old.id !== retry || !old.input || old.status === 'completed')) return conflict('This job is no longer available to retry.')
     if (Number(db.prepare(`SELECT count(*) AS n FROM model_jobs WHERE status IN ${activeSQL}`).get()?.n) >= maxJobs)
       return json({ error: 'The server has two active builds. Retry after one finishes.' }, 429)
-    const same = retry && old?.rev === model.rev
-    const checkpoint = same ? old.checkpoint : null
-    const candidate = same && old.status !== 'failed' ? old.candidate : null
     const now = Date.now(), job = crypto.randomUUID()
-    db.prepare('DELETE FROM model_jobs WHERE model=?').run(id)
-    db.prepare(`INSERT INTO model_jobs(model,id,rev,parent,status,started,lease,input,text,activity,checkpoint,candidate,choices)
-      VALUES(?,?,?,?,'running',?,?,?,?,?,?,?,?)`).run(id, job, rev, model.active, now, now + leaseMs,
-      retry ? old!.input : JSON.stringify(input), retry ? parse<BuildInput>(old!.input, {text: '', references: []}).text : input!.text, JSON.stringify({ characters: 0, stage: 'Preparing build' }),
-      checkpoint, candidate, candidate ? old!.choices : null)
+    const activity = JSON.stringify({ characters: 0, stage: 'Preparing build' })
+    if (retry) {
+      // Rotate the worker identity, not the draft. Late writes from the old run cannot match.
+      db.prepare(`UPDATE model_jobs SET id=?,status='running',started=?,lease=?,activity=?,message=NULL,
+        replacement=NULL,selected=NULL,seq=seq+1 WHERE model=? AND id=?`).run(job, now, now + leaseMs, activity, id, retry)
+    } else {
+      db.prepare('DELETE FROM model_jobs WHERE model=?').run(id)
+      db.prepare(`INSERT INTO model_jobs(model,id,rev,parent,status,started,lease,input,text,activity)
+        VALUES(?,?,?,?,'running',?,?,?,?,?)`).run(id, job, rev, model.active, now, now + leaseMs,
+        JSON.stringify(input), input!.text, activity)
+    }
     work = findJob(db, id)
     return json({ id: job }, 202)
   })
@@ -88,6 +92,17 @@ export function startJob(id: string, rev: number, consent: boolean, provider: Re
     setImmediate(() => void runJob(id, job, controller, provider))
   }
   return response
+}
+
+export function discardJob(id: string, job: string, rev: number) {
+  return transaction(db => {
+    expire(db)
+    const row = findJob(db, id)
+    if (findModel(db, id)?.rev !== rev || !row || row.id !== job || jobActive(row.status) || row.status === 'completed')
+      return conflict('Check the current draft before discarding.')
+    db.prepare('DELETE FROM model_jobs WHERE model=? AND id=?').run(id, job)
+    return json({ ok: true })
+  })
 }
 
 export function jobAction(id: string, job: string, action: 'cancel' | 'replace', token?: string, block?: string) {
@@ -102,7 +117,10 @@ export function jobAction(id: string, job: string, action: 'cancel' | 'replace',
       const choice = parse<ModelJob['replacement']>(row.replacement, null)
       if (row.status !== 'replacement' || !choice || choice.token !== token || !block || !choice.choices.includes(block))
         return conflict('This block replacement is no longer available.')
-      db.prepare(`UPDATE model_jobs SET status='running', replacement=NULL, selected=?,seq=seq+1 WHERE id=?`).run(block, job)
+      const choices = new Map(parse<[string, string][]>(row.choices, []))
+      choices.set(choice.block, block)
+      db.prepare(`UPDATE model_jobs SET status='running',replacement=NULL,selected=?,choices=?,seq=seq+1 WHERE id=?`)
+        .run(block, JSON.stringify([...choices]), job)
     }
     return json({ ok: true })
   })
@@ -186,7 +204,10 @@ async function runJob(model: string, job: Row, controller: AbortController, prov
     const draft = (plan: Plan) => {
       signal.throwIfAborted()
       // Keep display-only snapshots bounded independently of the full plan and checkpoint.
-      const ops = plan.ops.slice(0, 2048)
+      if (!Array.isArray(plan?.ops) || !Array.isArray(plan.size)) return
+      const ops = plan.ops.slice(0, 2048).filter(op => validOperation(op, plan.size) &&
+        (blockState(op[1]) || /^floating_(water|lava)$/.test(op[1])))
+      if (!ops.some(op => op[1] !== 'air')) return
       try {
         const { cells, bytes } = capacity(plan.size, plan.ops.length + (base?.ops.length ?? 0))
         if (cells * 48 + ops.length * 1024 < bytes) pending = { plan: { size: plan.size, ops } }
@@ -203,31 +224,58 @@ async function runJob(model: string, job: Row, controller: AbortController, prov
       if (data.length > 8 * 1024 * 1024) return
       owned(db => { db.prepare('UPDATE model_jobs SET checkpoint=? WHERE id=?').run(data, job.id) })
     }
-    let candidate = parse<Plan | undefined>(job.candidate, undefined)
-    if (!candidate) {
-      candidate = (!base && !input.references.length ? preset(input.text) : undefined) ?? await generate(
-        providerContext(turns, input.references), input.text, input.references, signal, base, update, draft, state, requestPlan, checked)
-      const data = JSON.stringify(candidate)
-      if (data.length <= 8 * 1024 * 1024) owned(db => { db.prepare('UPDATE model_jobs SET candidate=? WHERE id=?').run(data, job.id) })
-    }
-    const summary = (candidate as Plan & {summary?: unknown}).summary
-    update({ characters: 0, stage: 'Building schematic', detail: 'Checking dimensions and placing blocks…', text: typeof summary === 'string' ? summary.slice(0, 300) : undefined })
     const choices = new Map(parse<[string, string][]>(job.choices, []))
+    let repairs = 0
+    const remember = (block: string, choice: string) => {
+      choices.set(block, choice)
+      owned(db => { db.prepare('UPDATE model_jobs SET choices=?,selected=NULL WHERE id=?').run(JSON.stringify([...choices]), job.id) })
+      return choice
+    }
     const replace = async (block: string, options: readonly string[]) => {
-      if (choices.has(block)) return choices.get(block)!
+      const saved = choices.get(block)
+      if (saved && options.includes(saved)) return saved
+      if (repairs < 3) {
+        repairs++
+        const stage = `Replacing unsupported block (${repairs}/3)`
+        update({ characters: 0, stage, detail: block })
+        const allowed = options.filter(name => name !== 'air')
+        const response = await requestPlan([
+          { role: 'system', content: 'Choose a replacement for the unsupported Minecraft block from the provided list. Return only JSON {"block":"exact_name"}.' },
+          { role: 'user', content: [{ type: 'text', text: JSON.stringify({ block, allowed }) }] },
+        ], signal, info => update({ ...info, stage })).catch(() => null)
+        signal.throwIfAborted()
+        const choice = (response as { block?: unknown } | null)?.block
+        if (response && typeof choice === 'string' && allowed.includes(choice) && Object.keys(response).length === 1)
+          return remember(block, choice)
+      }
       const replacement = JSON.stringify({ token: crypto.randomUUID(), block, choices: [...options].sort() })
       owned(db => { db.prepare(`UPDATE model_jobs SET status='replacement',replacement=?,selected=NULL,seq=seq+1 WHERE id=?`).run(replacement, job.id) })
       for (;;) {
         await pause(250, undefined, { signal })
         let choice: string | undefined
         owned(db => { choice = db.prepare('SELECT selected FROM model_jobs WHERE id=?').get(job.id)?.selected as string | undefined })
-        if (!choice) continue
-        choices.set(block, choice)
-        owned(db => { db.prepare('UPDATE model_jobs SET choices=?,selected=NULL WHERE id=?').run(JSON.stringify([...choices]), job.id) })
-        return choice
+        if (choice && options.includes(choice)) return remember(block, choice)
       }
     }
+    const storeCandidate = (plan: Plan) => {
+      const data = JSON.stringify(plan)
+      if (data.length <= 8 * 1024 * 1024) owned(db => { db.prepare('UPDATE model_jobs SET candidate=? WHERE id=?').run(data, job.id) })
+    }
+    let candidate = parse<Plan | undefined>(job.candidate, undefined)
+    if (!candidate) {
+      candidate = (!base && !input.references.length ? preset(input.text) : undefined) ?? await generate(
+        providerContext(turns, input.references), input.text, input.references, signal, base, update, draft, state, requestPlan, checked, replace)
+      // A malformed response with no geometry must not trap Retry in a validation loop.
+      if (Array.isArray(candidate?.size) && Array.isArray(candidate.ops) && candidate.ops.length) storeCandidate(candidate)
+    }
+    draft(candidate)
+    const summary = (candidate as Plan & {summary?: unknown})?.summary
+    update({ characters: 0, stage: 'Building schematic', detail: 'Checking dimensions and placing blocks…', text: typeof summary === 'string' ? summary.slice(0, 300) : undefined })
     const result = await compileGenerated(candidate, base, replace, signal, update, requestPlan)
+    // Store the validated delta, including support fixes, before thumbnail or save can fail.
+    const validated = { ...candidate, ops: result.plan.ops.slice(base?.ops.length ?? 0) }
+    draft(validated)
+    storeCandidate(validated)
     if (base?.requirements && result.plan.requirements === base.requirements)
       result.plan.requirements = [base.requirements, input.text].filter(Boolean).join('\n').slice(-4000)
     update({ characters: 0, stage: 'Saving to shared library', detail: 'Preparing the saved version and thumbnail…' })
@@ -237,7 +285,7 @@ async function runJob(model: string, job: Row, controller: AbortController, prov
       const m = findModel(db, model)
       if (m?.rev !== job.rev || m.active !== job.parent) {
         db.prepare(`UPDATE model_jobs SET status='failed',message=?,seq=seq+1 WHERE id=?`).run(
-          'The Model changed during generation. The saved version was not overwritten. Retry against the latest version.', job.id)
+          'The Model changed during generation. The saved version was not overwritten. Discard the outdated draft to start a new request.', job.id)
         return
       }
       const now = Date.now()
@@ -250,6 +298,7 @@ async function runJob(model: string, job: Row, controller: AbortController, prov
     })
   } catch (error) {
     transaction(db => {
+      if (pending) db.prepare(`UPDATE model_jobs SET preview=?,preview_seq=preview_seq+1 WHERE id=? AND status IN ${activeSQL}`).run(JSON.stringify(pending), job.id)
       db.prepare(`UPDATE model_jobs SET status=CASE WHEN status='cancelling' THEN 'cancelled' ELSE 'failed' END,
         message=CASE WHEN status='cancelling' THEN 'Cancelled. The saved Model is unchanged.' ELSE ? END,
         replacement=NULL,selected=NULL,seq=seq+1 WHERE id=? AND status IN ${activeSQL}`).run(

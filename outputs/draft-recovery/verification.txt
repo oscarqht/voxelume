@@ -1,0 +1,270 @@
+
+=== suite ===
+
+> voxelume@1.0.0 test
+> node --test tests/*.test.mjs
+
+✔ output limit switches to a shared manifest, paginates, retries and joins without replay (157.751041ms)
+✔ cancel during second section, resume only that section (0.769833ms)
+✔ wrong, repeated and out of bounds pages never complete, retry bounded (0.379583ms)
+✔ batch adaptation precedes refusal; repeated overlays and impossible dimensions guarded (125.86275ms)
+✔ large draft stream and cumulative refinements round-trip without truncating earlier edits (519.847209ms)
+✔ chunked gzip supports multibyte VarInts across chunk boundaries (565.421541ms)
+✔ tower outline at the limit passes, one character over needs a fresh valid outline (0.550708ms)
+✔ invalid outlines never enter checkpoints; capacity and cancellation are not retried (0.419167ms)
+✔ first page normalizes harmless omissions and reversed corners, then reaches lantern repair (101.022792ms)
+✔ provider receives the failing operation and retries only the rejected page (1.476375ms)
+✔ missing completion flag never silently finishes; retry retains outline and validates coordinates (0.262667ms)
+✔ empty earlier creature list does not block a later populated section on resume (66.223167ms)
+✔ malformed optional records are corrected before checkpointing (0.949041ms)
+✔ long Z axis and grouped dimensions trigger planning and missing size is retried (0.407292ms)
+✔ Appearance validation, atomic ZIP replacement, revision isolation and cascading cleanup (140.275417ms)
+✔ sunlight follows the active camera, depth buffer and daytime shadow direction (43.112458ms)
+✔ cloud coverage decreases from the model center toward the edges (8.175667ms)
+✔ cloud underside stays at Java world Y across orbit scales and elevations (43.799125ms)
+✔ cloud patches have closed outer edges, matching normals and no internal walls (51.942209ms)
+✔ solar cycle wraps, reverses at night and preserves altitude when rotated (0.21375ms)
+✔ water depth follows contiguous cells without changing source blocks (5.397167ms)
+▶ Durable model jobs exercise the real transport, validation and SQLite save
+  ✔ detaches, replays the latest snapshot only, and saves one version without a viewer (1258.5585ms)
+  ✔ explicit cancel closes the provider and never adds a version (177.121084ms)
+  ✔ failure and revision conflict preserve the last saved version and turn (411.4835ms)
+  ✔ validation failure keeps usable geometry without saving an invalid operation (84.152167ms)
+  ✔ automatic replacement survives a failed save without requesting geometry again (237.484625ms)
+  ✔ persisted replacement accepts only the current choice and does not regenerate (392.698792ms)
+  ✔ a run retains its provider; explicit retry resumes with current settings (237.56125ms)
+  ✔ expired worker is actionable, and only explicit retry starts another job (238.381583ms)
+  ✔ import sharing must be confirmed on the server (7.793333ms)
+Generation stream failed: Provider connection interrupted. Retry or check the server network.
+✔ Durable model jobs exercise the real transport, validation and SQLite save (3057.67425ms)
+✔ trapped pairs combine inventories but never join ordinary or ender chests (175.246084ms)
+✔ all bed colors and shulker variants survive a multibyte palette (22.32825ms)
+✔ doors preserve hinges and reject conflicts, overflow and mismatched partners (6.182917ms)
+✔ panes, fences, walls and gates connect only on matching sides after overlays (21.425958ms)
+✔ inner and outer stair quarters respect half and adjacent runs (94.534ms)
+✔ lanterns hang from vertical chains and closed bottom trapdoors (8.710042ms)
+✔ wall attachments face outward and lanterns hang only on the ceiling side (7.567917ms)
+✔ distinguishes a blocked lane, build edge, and 13th block; allows exactly 12 (5.615833ms)
+✔ repairs an invalid draft, rejecting a lamp substituted for the pistons (16.775375ms)
+✔ stops after two bad repairs, without retrying provider or cancellation errors (2.061458ms)
+✔ unfinished drafts keep usable operations but cannot bypass completed circuit checks (2.030541ms)
+✔ all creature poses survive library JSON, compile, decode, refinement and removal (54.7205ms)
+✔ manual edit preserves unrelated records, typed block data and custom fields (35.032292ms)
+✔ bad AI placements fail safely and floating feet settle on the floor (12.547958ms)
+✔ different creature colors never share overlapping outward faces (5.444417ms)
+✔ floating sources share barriers, respect terrain and outlets, and coexist with falls (25.399667ms)
+✔ barriers prevent flow and support a player without rendering or hiding source faces (4.883084ms)
+✔ falls precede lateral flow; lava advances every sixth tick; original survives (83.499292ms)
+✔ source, flowing and descending lava react differently (55.633459ms)
+✔ dry models and oversized previews skip simulation (81.103042ms)
+✔ repairs the reported lantern and hanging lights in a single pass without changing the source (343.94075ms)
+✔ resuming a draft keeps occupied cells and the original download intact (8.300625ms)
+✔ requests a targeted provider correction and strictly validates the merged result (25.674959ms)
+✔ rejects a destructive provider response and leaves the original recoverable (12.203625ms)
+✔ cancelling repair stops before the provider request or commit (5.761833ms)
+✔ repairs reversed bounds without clipping or changing the source (3.164875ms)
+✔ a provider correction that fails strict validation is not saved (5.193667ms)
+✔ Sponge v3 hollow room and targeted door patch round-trip (42.294917ms)
+✔ reject malformed, oversized, invalid states and out-of-bounds edits (1.078125ms)
+✔ base and full completion URL validation (0.225375ms)
+✔ pasted models URL is normalized to chat without losing query parameters (0.051542ms)
+✔ Alpha gateway shortcuts and full URL resolve to the same chat route (0.09275ms)
+✔ single blocks, flat designs and long spans retain their dimensions (14.975584ms)
+✔ common Java block variants survive export and refinement (19.107208ms)
+✔ unknown blocks require an explicit valid choice once per material (19.98625ms)
+✔ swing endpoints match collision shapes in all directions, including initially open blocks (21.983625ms)
+✔ iron_door: passage, safe closing and restored obstruction (2.256209ms)
+✔ cherry_fence_gate: passage, safe closing and restored obstruction (1.868334ms)
+✔ trapdoor supports feet, releases them, and restores support (0.50025ms)
+✔ nearest visible panel only; reload and visual export inputs stay original (5.341667ms)
+✔ interior states round-trip and only final containers have empty Sponge v3 entities (29.248292ms)
+✔ reject invalid interior states and unpaired double chests (1.055625ms)
+✔ interior shapes and textures distinguish fronts, lids and work surfaces (1.559792ms)
+✔ side-by-side chests pair in all four directions without crossing rows (43.619791ms)
+✔ stocked chest halves use Java stack tags, retain edits and split cleanly (11.565917ms)
+✔ reject misplaced inventories, duplicate slots, invalid IDs and excessive counts (2.885375ms)
+65536 canopy columns: 900 CPU updates in 33.1 ms
+✔ low foliage sways without particles, with shared corners pinned against logs (3.537584ms)
+✔ no particles without foliage or room below the canopy (0.286292ms)
+✔ leaves match the exposed block, fade above ground and dispose without editing voxels (25.152ms)
+✔ dense canopy reuses a single bounded instance buffer (39.762459ms)
+✔ 16383 glass quads avoid the Uint16 primitive restart index (270.525042ms)
+✔ 16384 glass quads avoid the Uint16 primitive restart index (72.630541ms)
+✔ 16385 glass quads avoid the Uint16 primitive restart index (17.400875ms)
+✔ opaque quads survive multiple full batches and a partial tail (51.256792ms)
+✔ print union removes shared faces and retains closed partial blocks (4.844417ms)
+✔ warn on disconnected, dropped and non-manifold details (1.068167ms)
+✔ 3MF has standard color resources and STL contains only scaled geometry (15.2085ms)
+✔ Import, version recovery, stale writes, independent copy, shared media, confirmed clear and Project removal (196.215417ms)
+✔ Legacy group keeps versions and metadata without fabricating messages (21.499084ms)
+✔ Provider limits do not trim storage (0.39075ms)
+✔ editable imports retain named inventory stacks and protect unknown container tags (24.540917ms)
+✔ editable imports preserve lectern pages and both faces of a waxed sign (15.809458ms)
+✔ Group moves check all revisions before changing Project membership (32.198ms)
+✔ Model covers survive saves and restores without changing version images or edit revisions (103.981625ms)
+✔ Walk collides with glass; free flight goes through and can land again (2.295333ms)
+✔ Half steps, stairs and head clearance (0.541792ms)
+✔ Gravity, jumping, respawn and floor selection under plants (66.654875ms)
+✔ Head-relative movement normalizes diagonal speed (0.217459ms)
+✔ WebXR thumbstick deadzone, handedness, trigger and grip mapping (0.161709ms)
+✔ Walk uses the visible base above empty padding, while flight can pass below it (1.343417ms)
+✔ Water-only builds do not trap the visitor in a respawn loop (0.298542ms)
+✔ walk inherits the scaled Orbit eye and direction before physics (8.63ms)
+✔ walk boost normalizes diagonals and replaces sprint (0.145792ms)
+✔ fly inherits the scaled Orbit eye and direction before physics (0.793625ms)
+✔ fly boost normalizes diagonals and replaces sprint (0.066458ms)
+✔ boosted Walk cannot tunnel through glass (0.117625ms)
+✔ fragmented stream keeps UTF-8 content and ignores non-output fields (3.141541ms)
+✔ draft activity counts complete operations only and strips block states (0.683833ms)
+✔ incomplete, failed and oversized responses cannot produce a plan (2.766625ms)
+✔ provider framing can exceed 4 MiB without losing a small plan (46.173708ms)
+✔ stop includes the last delta and does not wait for transport shutdown (0.170375ms)
+✔ DONE cannot turn a filtered response into a successful plan (0.968584ms)
+✔ the plan budget still applies to UTF-8 bytes, not character count (10.7575ms)
+✔ byte-split SSE emits only complete operations in order before DONE (18.05625ms)
+✔ workshop and decorative settings survive editable import, refinement and save (87.399125ms)
+✔ opaque records keep typed data through resizing, recovery and repeated edits (58.849584ms)
+✔ actor identities, equipment, passengers and trades survive edits without duplicate entities (97.740916ms)
+✔ literal beds and hanging lanterns survive edits without generating halves or supports (29.1755ms)
+✔ provider readiness, precedence, endpoint policy and redirect handling (104.949958ms)
+✔ interview: ordinary, specified, contextual and delegated requests (7.059292ms)
+✔ static builds have no circuit (21.671708ms)
+✔ 2×4 Sponge round trip: all cells retract, latch and return through alternating controls (72.148792ms)
+✔ 2×5 Sponge round trip: all cells retract, latch and return through alternating controls (55.260833ms)
+✔ 2×6 Sponge round trip: all cells retract, latch and return through alternating controls (325.751791ms)
+✔ same collision grid allows falling to the cellar and walking back up without jumping (21.636542ms)
+✔ delayed lever, button, pressure plate and two-high doorway (9.387209ms)
+✔ reject missing support, obstruction, disconnected dust, unsupported timing and states (1.232542ms)
+✔ recommended wall entrance opens both cells, and ordinary door and lamp route locally (4.510459ms)
+✔ refinement cannot obstruct a sliding deck or desynchronize the banks (8.099416ms)
+✔ custom torch inverter retains requirements on refinement (3.560542ms)
+✔ existing build: supply unchanged size for a delta, preserve all 945 operations and ignore empty moves (458.440042ms)
+✔ reject shrink and request a corrected delta against the unchanged build (21.234166ms)
+✔ invalid coordinates never commit or trigger more than one correction (1.089625ms)
+✔ cancel before correction stops the second request (0.619ms)
+✔ Sponge 1: sparse palette and multibyte VarInts (4.206917ms)
+✔ Sponge 2: sparse palette and multibyte VarInts (45.694208ms)
+✔ Sponge 3: sparse palette and multibyte VarInts (3.745334ms)
+✔ Reject broken and oversized schematics (6.712292ms)
+✔ Sakura Cottage has solids, glass, water, lights, occlusion and spill (361.808625ms)
+✔ WorldEdit v1: player is at clipboard origin, independent of source coordinates (1.397667ms)
+✔ WorldEdit v2: player is at clipboard origin, independent of source coordinates (0.259125ms)
+✔ WorldEdit v3: player is at clipboard origin, independent of source coordinates (0.169375ms)
+✔ Missing offsets use the WorldEdit corner default; corrupt ones do not invent an origin (0.362417ms)
+✔ An occupied head block warns without moving the reference player (0.148208ms)
+✔ Occupied guides follow edits inside an unchanged padded volume (1.032416ms)
+✔ Facing only changes the way fixed world offsets are described (0.146542ms)
+✔ requested mechanisms survive provider streaming and draft recovery (133.888041ms)
+✔ production requires external storage across releases (1066.676417ms)
+✔ grass, horizontal logs, facing and partial block mappings (1.702875ms)
+✔ slabs crop side UVs rather than squeezing a whole tile (11.426042ms)
+✔ original tiles are distinct, deterministic and preserve cutouts and translucent glass (181.760208ms)
+✔ built-in wall pigments and vertex brightness do not mark block boundaries (9.343583ms)
+✔ reject oversized and malformed packs before decoding images (1.179ms)
+✔ beacon renders separate glass, obsidian and emissive crystal surfaces in one cell (1.30625ms)
+✔ beacon beam starts at the crystal only with a complete mineral base and open sky (2.013333ms)
+✔ workshop, utility, terrain and architectural families compile with Java states (109.406458ms)
+✔ rail curves, grades and crops derive from the final unsupported or supported cells (4.61225ms)
+✔ sign faces, banner patterns and books survive raw export and safe display (3.412167ms)
+✔ machine capacities, furnace shorts, brewing fields, disabled slots and mob data (2.921084ms)
+✔ configuration-only changes retain other records and overlays discard stale settings (3.689916ms)
+✔ reject illegal states, items, content and mismatched or conflicting settings (1.784459ms)
+✔ Java models have no overlapping coplanar faces pointing the same way (73.123083ms)
+✔ walls, glass and roof fade without flooding a doorway or open courtyard (0.700375ms)
+✔ repeated toggles restore indices and materials without changing schematic or water (1.840166ms)
+ℹ tests 165
+ℹ suites 0
+ℹ pass 165
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4120.205
+
+
+=== browser ===
+✓ Running next.config.mjs took 8ms
+Closed all model tabs; server advanced the same running job from 3 to 4 operations.
+Completed with no tabs open. Reopening showed one saved version, the schematic and one turn.
+Provider failure showed an enabled Retry build action, not a spinner.
+Reload retained the failed draft. Foundation requested once, crown twice, one material repair, then saved.
+Cancel retained the edit preview. Confirmed Discard restored the saved model and kept its one version.
+
+
+=== restart ===
+✓ Running next.config.mjs took 70ms
+✓ Running next.config.mjs took 19ms
+Killed the Next.js process during an open provider response. On restart, the saved job became interrupted without a new provider call.
+Explicit retry started one new provider call and saved exactly one version and turn.
+
+
+=== provider-browser ===
+Stock Chrome timed out on initial readiness. Retested with cached Chromium, longer timeout and startup wait; see next section.
+
+=== provider-chromium ===
+✓ Running next.config.mjs took 8ms
+initial readiness Add an API key in AI provider settings to generate. []
+PASS: masked settings; missing/custom-key gating; save, reload and clear; same-origin background generation and retry with a changed key.
+
+
+=== typecheck ===
+tsc --noEmit: passed
+
+
+=== build ===
+▲ Next.js 16.5.2 (webpack)
+✓ Running next.config.mjs took 36ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 13.2s
+  Running TypeScript ...
+  Finished TypeScript in 2.0s ...
+  Collecting page data using 9 workers ...
+  Generating static pages using 9 workers (0/8) ...
+  Generating static pages using 9 workers (2/8) 
+  Generating static pages using 9 workers (4/8) 
+  Generating static pages using 9 workers (6/8) 
+✓ Generating static pages using 9 workers (8/8) in 1298ms
+  Finalizing page optimization ...
+  Collecting build traces ...
+
+Route (app)
+┌ ƒ /
+├ ○ /_not-found
+├ ƒ /api/builds
+├ ƒ /api/generate
+├ ƒ /api/generate/readiness
+├ ƒ /api/models
+└ ƒ /api/models/job
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+
+
+=== offline ===
+vite v8.4.3 building client environment for production...
+transforming...
+✓ 2309 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/assets/inter-vietnamese-wght-normal-DhWuCktV.woff2       10.30 kB
+dist/assets/inter-greek-ext-wght-normal-B3KD7d9_.woff2        11.33 kB
+dist/assets/inter-cyrillic-wght-normal-2agz58b6.woff2         18.78 kB
+dist/assets/inter-greek-wght-normal-Cya7PFu9.woff2            18.90 kB
+dist/index.html                                               20.99 kB │ gzip:   5.85 kB
+dist/assets/inter-cyrillic-ext-wght-normal-msQlbvh4.woff2     25.98 kB
+dist/assets/inter-latin-wght-normal-B-_oQOMI.woff2            48.36 kB
+dist/assets/inter-latin-ext-wght-normal-D1UEuuI2.woff2        85.16 kB
+dist/assets/index-DM9L23pk.css                                35.48 kB │ gzip:   8.65 kB
+dist/assets/index-CIr3fmoO.js                              1,093.49 kB │ gzip: 312.44 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 685ms
+Offline packaging passed
+

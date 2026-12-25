@@ -21,6 +21,7 @@ export interface Turn {
 const excluded = new Set(`cave_air void_air barrier light moving_piston structure_void structure_block jigsaw
   command_block repeating_command_block chain_command_block`.split(/\s+/))
 const blocks = [...registry.keys()].filter(name => !excluded.has(name))
+const persistentBlocks = new Set(blocks.filter(name => registry.get(name)?.persistent?.includes('true')))
 
 export function blockState(input: string) {
   const state = input.trim().toLowerCase().replace(/^minecraft:/, '')
@@ -36,7 +37,7 @@ export function blockState(input: string) {
       !allowed[key].includes(value)) return
     values.set(key, value)
   }
-  if (name.endsWith('_leaves') && !values.has('persistent')) values.set('persistent', 'true')
+  if (persistentBlocks.has(name)) values.set('persistent', 'true')
   if (name.endsWith('_stairs') && !values.has('facing')) values.set('facing', 'north')
   const fields = [...values].map(([key, value]) => `${key}=${value}`).sort()
   return fields.length ? `${name}[${fields.join(',')}]` : name
@@ -232,6 +233,7 @@ async function assemblePlan(raw: unknown, previous: Plan | undefined,
       if (!replace) throw Error(`Unsupported block “${block}” in operation ${index + 1}.`)
       state = await replace(block, blocks)
       if (!blocks.includes(state)) throw invalid
+      if (persistentBlocks.has(state)) state = blockState(state)!
       replacements.set(block, state)
     }
     // Keep the exported palette and future refinement context identical.

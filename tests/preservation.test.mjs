@@ -1,15 +1,48 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { read, write, Int8, Int32, Float32 } from 'nbtify'
-import { compile, recoverDraft } from '../src/generation.ts'
+import { blockState, compile, recoverDraft } from '../src/generation.ts'
 import { importedPlan } from '../src/generator-panel.ts'
-import { context } from '../src/sections.ts'
+import { context, previewOps } from '../src/sections.ts'
 import { importContext } from '../src/preservation.ts'
 
 const put = (block,x) => ['fill',block,x,0,0,x,0,0]
 const raw = async file => (await read(new Uint8Array(await file.arrayBuffer()))).data.Schematic
 const fileOf = async Schematic => new File([await write({Schematic},{compression:'gzip'})],'test.schem')
 const save = plan => compile(JSON.parse(JSON.stringify(plan)))
+
+test('generated leaves stay persistent through staged preview, recovery, edit and Sponge export', async () => {
+  const size = [3,1,1]
+  const ops = [put('minecraft:cherry_leaves[waterlogged=true,persistent=false,distance=7]',0), put('azalea_leaves',1)]
+  const expected = ['cherry_leaves[distance=7,persistent=true,waterlogged=true]', 'azalea_leaves[persistent=true]']
+  const stage = await compile({size,ops:previewOps([],ops.slice(0,1))})
+  const full = await compile({size,ops})
+  const edit = await compile({size,ops:[put('flowering_azalea_leaves[persistent=false]',2)]},full.plan)
+  for (const [result, states] of [[stage,expected.slice(0,1)], [await recoverDraft({size,ops}),expected],
+    [full,expected], [edit,[...expected,'flowering_azalea_leaves[persistent=true]']]]) {
+    assert.deepEqual(result.plan.ops.map(op=>op[1]),states)
+    const {Palette,Data} = (await raw(result.file)).Blocks
+    const names = Object.keys(Palette)
+    assert.deepEqual(states.map((_,i)=>names.find(name=>Number(Palette[name])===Data[i])),states.map(s=>'minecraft:'+s))
+  }
+  assert.equal(blockState('vine'), 'vine')
+  assert.equal(blockState('stone[persistent=true]'), undefined)
+})
+
+test('replacement leaves are persistent while imported leaves keep their original state', async () => {
+  const size = [2,1,1]
+  const result = await compile({size,ops:[put('unknown_foliage',0)]},undefined,async ()=>'oak_leaves')
+  assert.equal(result.plan.ops[0][1], 'oak_leaves[persistent=true]')
+  const source = await raw(result.file)
+  const palette = source.Blocks.Palette
+  palette['minecraft:oak_leaves[persistent=false]'] = palette['minecraft:oak_leaves[persistent=true]']
+  delete palette['minecraft:oak_leaves[persistent=true]']
+  const imported = await importedPlan(await fileOf(source))
+  const edit = await compile({size,ops:[put('oak_leaves[persistent=false]',1)]},imported)
+  const {Palette,Data} = (await raw(edit.file)).Blocks
+  assert.equal(Number(Palette['minecraft:oak_leaves[persistent=false]']),Data[0])
+  assert.equal(Number(Palette['minecraft:oak_leaves[persistent=true]']),Data[1])
+})
 
 test('workshop and decorative settings survive editable import, refinement and save', async () => {
   const machines = [

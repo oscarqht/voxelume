@@ -67,11 +67,13 @@ export class SupportError extends Error {
 }
 
 // Derive only after overlays, leaving the editable plan free of stale connections.
-export function resolvePlacement(ids: Uint16Array, palette: Map<string, number>, w: number, d: number, draft: boolean, protectedCells?: ReadonlyMap<number, unknown>) {
+export function resolvePlacement(ids: Uint16Array, palette: Map<string, number>, w: number, d: number, draft: boolean,
+  protectedCells?: ReadonlyMap<number, unknown>, pairDoors = false) {
   const cells = [...palette.keys()].map(describe)
   const layer = w * d
   const position = (i: number): [number, number, number] => [i % w, Math.floor(i / layer), Math.floor((i % layer) / w)]
   let fixtures: SupportError | undefined
+  let pairedDoors = false
   function support(message: string, i: number, ...targets: number[]) {
     const error = new SupportError(`${message} At (${position(i).join(', ')}).`)
     error.targets = targets.filter(j => ids[j] === 0).map(position)
@@ -120,7 +122,25 @@ export function resolvePlacement(ids: Uint16Array, palette: Map<string, number>,
     if (!ids[i]) continue
     const a = get(i), p = a.p
     const at = (dir: number) => get(side(i, dir))
-    if (a.name.endsWith('rail')) {
+    if (pairDoors && done[i] && a.name.endsWith('_door') && p.half === 'lower') {
+      // Clockwise from facing points from the left leaf to the right leaf.
+      const matchingDoor = (j: number) => {
+        const b = get(j)
+        return b.name === a.name && b.f === a.f && b.p.half !== 'upper'
+      }
+      const right = side(i, a.f + 1)
+      if (!done[right] || !matchingDoor(right) || matchingDoor(side(i, a.f + 3)) ||
+          matchingDoor(side(right, a.f + 1))) continue
+      const assign = (lower: number, hinge: string) => {
+        const leaf = get(lower)
+        if (leaf.p.hinge === hinge) return
+        put(lower, leaf, { hinge })
+        put(lower + layer, get(lower + layer), { hinge })
+        pairedDoors = true
+      }
+      assign(i, 'left')
+      assign(right, 'right')
+    } else if (a.name.endsWith('rail')) {
       const below = get(i-layer)
       if (!draft && i >= layer && !below.full && below.p.type !== 'top' && below.p.half !== 'top')
         throw support('Rail needs a solid top surface.', i, i-layer)
@@ -195,4 +215,5 @@ export function resolvePlacement(ids: Uint16Array, palette: Map<string, number>,
     }
   }
   if (fixtures) throw fixtures
+  return pairedDoors
 }

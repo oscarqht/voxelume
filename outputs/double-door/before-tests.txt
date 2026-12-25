@@ -1,0 +1,164 @@
+TAP version 13
+# Subtest: trapped pairs combine inventories but never join ordinary or ender chests
+ok 1 - trapped pairs combine inventories but never join ordinary or ender chests
+  ---
+  duration_ms: 16.355708
+  type: 'test'
+  ...
+# Subtest: all bed colors and shulker variants survive a multibyte palette
+ok 2 - all bed colors and shulker variants survive a multibyte palette
+  ---
+  duration_ms: 8.825667
+  type: 'test'
+  ...
+# Subtest: doors preserve hinges and reject conflicts, overflow and mismatched partners
+ok 3 - doors preserve hinges and reject conflicts, overflow and mismatched partners
+  ---
+  duration_ms: 3.486792
+  type: 'test'
+  ...
+# Subtest: generated north double doors use outer hinges in both halves and preserve each leaf's state
+not ok 4 - generated north double doors use outer hinges in both halves and preserve each leaf's state
+  ---
+  duration_ms: 3.587583
+  type: 'test'
+  location: '/Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-fix-double-door-swing/tests/buildings.test.mjs:70:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'oak_door[facing=north,half=lower,hinge=left,open=true]'
+    - 'oak_door[facing=north,half=lower,hinge=right,open=true]'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'oak_door[facing=north,half=lower,hinge=right,open=true]'
+  actual: 'oak_door[facing=north,half=lower,hinge=left,open=true]'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-fix-double-door-swing/tests/buildings.test.mjs:79:16)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: generated east double doors use outer hinges in both halves and preserve each leaf's state
+not ok 5 - generated east double doors use outer hinges in both halves and preserve each leaf's state
+  ---
+  duration_ms: 2.768208
+  type: 'test'
+  location: '/Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-fix-double-door-swing/tests/buildings.test.mjs:70:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'oak_door[facing=east,half=lower,hinge=left,open=true]'
+    - 'oak_door[facing=east,half=lower,hinge=right,open=true]'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'oak_door[facing=east,half=lower,hinge=right,open=true]'
+  actual: 'oak_door[facing=east,half=lower,hinge=left,open=true]'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-fix-double-door-swing/tests/buildings.test.mjs:79:16)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: generated south double doors use outer hinges in both halves and preserve each leaf's state
+not ok 6 - generated south double doors use outer hinges in both halves and preserve each leaf's state
+  ---
+  duration_ms: 3.4135
+  type: 'test'
+  location: '/Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-fix-double-door-swing/tests/buildings.test.mjs:70:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'oak_door[facing=south,half=lower,hinge=left,open=true]'
+    - 'oak_door[facing=south,half=lower,hinge=right,open=true]'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'oak_door[facing=south,half=lower,hinge=right,open=true]'
+  actual: 'oak_door[facing=south,half=lower,hinge=left,open=true]'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-fix-double-door-swing/tests/buildings.test.mjs:79:16)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: generated west double doors use outer hinges in both halves and preserve each leaf's state
+not ok 7 - generated west double doors use outer hinges in both halves and preserve each leaf's state
+  ---
+  duration_ms: 3.557041
+  type: 'test'
+  location: '/Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-fix-double-door-swing/tests/buildings.test.mjs:70:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'oak_door[facing=west,half=lower,hinge=left,open=true]'
+    - 'oak_door[facing=west,half=lower,hinge=right,open=true]'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'oak_door[facing=west,half=lower,hinge=right,open=true]'
+  actual: 'oak_door[facing=west,half=lower,hinge=left,open=true]'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-fix-double-door-swing/tests/buildings.test.mjs:79:16)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: generated doors leave single doors, ambiguous runs and nonmatching neighbors alone
+ok 8 - generated doors leave single doors, ambiguous runs and nonmatching neighbors alone
+  ---
+  duration_ms: 2.4785
+  type: 'test'
+  ...
+# Subtest: generated pairing leaves a protected imported leaf and its neighbor alone
+ok 9 - generated pairing leaves a protected imported leaf and its neighbor alone
+  ---
+  duration_ms: 1.755542
+  type: 'test'
+  ...
+# Subtest: panes, fences, walls and gates connect only on matching sides after overlays
+ok 10 - panes, fences, walls and gates connect only on matching sides after overlays
+  ---
+  duration_ms: 2.222584
+  type: 'test'
+  ...
+# Subtest: inner and outer stair quarters respect half and adjacent runs
+ok 11 - inner and outer stair quarters respect half and adjacent runs
+  ---
+  duration_ms: 5.144416
+  type: 'test'
+  ...
+# Subtest: lanterns hang from vertical chains and closed bottom trapdoors
+ok 12 - lanterns hang from vertical chains and closed bottom trapdoors
+  ---
+  duration_ms: 1.523125
+  type: 'test'
+  ...
+# Subtest: wall attachments face outward and lanterns hang only on the ceiling side
+ok 13 - wall attachments face outward and lanterns hang only on the ceiling side
+  ---
+  duration_ms: 1.308666
+  type: 'test'
+  ...
+1..13
+# tests 13
+# suites 0
+# pass 9
+# fail 4
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 163.51975

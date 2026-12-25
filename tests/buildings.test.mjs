@@ -1,10 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { read } from 'nbtify'
-import { compile } from '../src/generation.ts'
+import { read, write } from 'nbtify'
+import { compile, compileGenerated, compileGenerationPreview, recoverDraft } from '../src/generation.ts'
 import { decode } from '../src/schematic.ts'
 import { contents } from '../src/inventories.ts'
 import { block, faceTexture } from '../src/blocks.ts'
+import { swing } from '../src/hinges.ts'
 
 const put = (name, x, y = 0, z = 0) => ['fill',name,x,y,z,x,y,z]
 const size = [6,4,6]
@@ -61,6 +62,56 @@ test('doors preserve hinges and reject conflicts, overflow and mismatched partne
   await assert.rejects(grid(put('red_bed',0,0,1),put('blue_bed[part=head]',0)),/matching/)
   for (const s of ['torch[facing=east]','oak_fence[north=low]','ender_chest[type=left]','iron_door[waterlogged=true]'])
     await assert.rejects(grid(put(s,0)),/Unsupported/)
+})
+
+const generated = (plan, previous) => compileGenerated(plan, previous, undefined, new AbortController().signal, () => {})
+const door = (facing, hinge = 'left', open = true) => `oak_door[facing=${facing},hinge=${hinge},open=${open}]`
+
+for (const [facing, x, z] of [['north',3,2], ['east',2,3], ['south',1,2], ['west',2,1]]) {
+  test(`generated ${facing} double doors use outer hinges in both halves and preserve each leaf's state`, async () => {
+    const closed = door(facing, 'left', false)
+    const raw = { size, ops: [put(door(facing), x, 1, z), put(closed, 2, 1, 2),
+      put(closed.replace(',hinge', ',half=upper,hinge'), 2, 2, 2)] }
+    const completed = await generated(raw)
+    const preview = await compileGenerationPreview(raw)
+    const recovered = await recoverDraft(raw)
+    const recompiled = await compile(JSON.parse(JSON.stringify(completed.plan)))
+    for (const {file} of [completed, preview, recovered, recompiled]) {
+      const g = await decode(file)
+      for (const [y, half] of [[1,'lower'], [2,'upper']]) {
+        assert.equal(at(g,2,y,2), closed.replace(',hinge', `,half=${half},hinge`))
+        assert.equal(at(g,x,y,z), door(facing,'right').replace(',hinge', `,half=${half},hinge`))
+      }
+      const left = swing(at(g,2,1,2),0,1)
+      const right = swing(at(g,x,1,z).replace('open=true','open=false'),0,1)
+      assert.ok(left.elements[2] * right.elements[2] < 0, 'opening rotations must have opposite signs')
+    }
+    assert.match(at(await decode((await compile(raw)).file),x,1,z), /hinge=left/)
+  })
+}
+
+test('generated doors leave single doors, ambiguous runs and nonmatching neighbors alone', async () => {
+  const north = door('north', 'right')
+  const ops = [put(north,0,0,0), put(north,1,0,0), put(north,2,0,0), put(north,3,0,0),
+    put(north,5,0,0), put(north,0,0,1), put(door('south','right'),1,0,1),
+    put(north,2,0,1), put(north.replace('oak','iron'),3,0,1), put(north,4,0,1), put(north,5,1,1)]
+  const original = await decode((await compile({size,ops})).file)
+  const actual = await decode((await generated({size,ops})).file)
+  assert.deepEqual(actual.palette, original.palette)
+  assert.deepEqual(actual.ids, original.ids)
+})
+
+test('generated pairing leaves a protected imported leaf and its neighbor alone', async () => {
+  const north = door('north')
+  const preserved = Buffer.from(await write({
+    Cells: ['lower','upper'].map((half,y) => ({ Pos: new Int32Array([2,y,2]), State: north.replace(',hinge', `,half=${half},hinge`) })),
+    Entities: [], Offset: new Int32Array([-3,0,-6]),
+  })).toString('base64')
+  const g = await decode((await generated({size,ops:[put(north,3,0,2)]}, {size,ops:[],preserved})).file)
+  for (const [y, half] of [[0,'lower'], [1,'upper']]) {
+    assert.equal(at(g,2,y,2), north.replace(',hinge', `,half=${half},hinge`))
+    assert.equal(at(g,3,y,2), north.replace(',hinge', `,half=${half},hinge`))
+  }
 })
 
 test('panes, fences, walls and gates connect only on matching sides after overlays', async () => {

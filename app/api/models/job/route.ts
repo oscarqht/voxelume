@@ -72,7 +72,7 @@ export async function POST(request: Request) {
     body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
   } catch { return bad() }
   if (!valid(body?.id)) return bad()
-  const { action, id, job, rev, consent } = body
+  const { action, id, job, rev } = body
   if (action === 'cancel' && valid(job)) return jobAction(id, job, action)
   if (action === 'replace' && valid(job) && valid(body.token) && typeof body.block === 'string' && body.block.length <= 160)
     return jobAction(id, job, action, body.token, body.block)
@@ -81,7 +81,7 @@ export async function POST(request: Request) {
   if (action === 'retry' && valid(job)) {
     const provider = await resolveProvider(body.provider)
     if ('error' in provider) return json({ error: provider.error }, provider.status)
-    return startJob(id, rev, consent === true, provider, undefined, job)
+    return startJob(id, rev, provider, undefined, job)
   }
   if (action !== 'start') return bad()
   const { text, references }: BuildInput = body
@@ -92,5 +92,5 @@ export async function POST(request: Request) {
       references.reduce((n, ref) => n + ref.length, 0) > 22 * 1024 * 1024) return bad()
   const provider = await resolveProvider(body.provider)
   if ('error' in provider) return json({ error: provider.error }, provider.status)
-  return startJob(id, rev, consent === true, provider, { text: text.trim(), references })
+  return startJob(id, rev, provider, { text: text.trim(), references })
 }

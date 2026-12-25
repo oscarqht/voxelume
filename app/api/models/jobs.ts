@@ -19,7 +19,7 @@ interface Row {
   checkpoint: string | null; candidate: string | null; choices: string | null;
   replacement: string | null; selected: string | null; message: string | null;
 }
-interface Model { rev: number; active: string | null; imported: number }
+interface Model { rev: number; active: string | null }
 const leaseMs = 15_000
 const activeSQL = "('running','replacement','cancelling')"
 const maxJobs = 2
@@ -34,7 +34,7 @@ function expire(db: DatabaseSync) {
       ELSE 'Interrupted by a server restart or lost worker. Retry when ready.' END,
     replacement=NULL,selected=NULL,seq=seq+1 WHERE status IN ${activeSQL} AND lease<=?`).run(Date.now())
 }
-const findModel = (db: DatabaseSync, id: string) => db.prepare('SELECT rev,active,imported FROM models WHERE id=?').get(id) as unknown as Model | undefined
+const findModel = (db: DatabaseSync, id: string) => db.prepare('SELECT rev,active FROM models WHERE id=?').get(id) as unknown as Model | undefined
 const findJob = (db: DatabaseSync, id: string) => db.prepare('SELECT * FROM model_jobs WHERE model=?').get(id) as unknown as Row | undefined
 export function snapshot(id: string, cursor?: { id: string; previewSeq: number }) {
   return transaction(db => {
@@ -56,7 +56,7 @@ export function snapshot(id: string, cursor?: { id: string; previewSeq: number }
   })
 }
 
-export function startJob(id: string, rev: number, consent: boolean, provider: ResolvedProvider, input?: BuildInput, retry?: string) {
+export function startJob(id: string, rev: number, provider: ResolvedProvider, input?: BuildInput, retry?: string) {
   let work: Row | undefined
   const response = transaction(db => {
     expire(db)
@@ -64,7 +64,6 @@ export function startJob(id: string, rev: number, consent: boolean, provider: Re
     if (!model) return missing()
     const old = findJob(db, id)
     if (model.rev !== rev) return conflict()
-    if (model.imported && !consent) return json({ error: 'Confirm sharing this imported plan with AI for this request.' }, 403)
     if (old && jobActive(old.status)) return retry ? conflict() : json({ id: old.id, attached: true }, 202)
     if (!retry && old && old.status !== 'completed') return conflict('Retry or discard the current draft first.')
     if (retry && (!old || old.rev !== rev || old.parent !== model.active || old.id !== retry || !old.input || old.status === 'completed')) return conflict('This job is no longer available to retry.')

@@ -159,7 +159,7 @@ export function bindLibrary(
       d.append(
         node(
           'p',
-          'The original stays on this server. AI editing needs separate consent. Unsupported data opens in view-only mode.',
+          'Submitting or retrying an AI request shares the derived plan and request context with the configured provider. The original .schem stays on this server. Unsupported data opens in view-only mode.',
         ),
       )
     d.append(node('p', privacy))

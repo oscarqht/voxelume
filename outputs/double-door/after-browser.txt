@@ -1,0 +1,15 @@
+✓ Running next.config.mjs took 11ms
+(node:89969) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+after closed live preview rendered while generation was still in progress
+after closed walk [ 4.9, 1, 8.5 ] → [ 4.9, 1, 5.3 ]
+after open live preview rendered while generation was still in progress
+after open walk [ 4.9, 1, 8.5 ] → [ 4.9, 1, 3.3 ]
+after Sponge v3 4 1 4 oak_door[facing=north,half=lower,hinge=left,open=true]
+after Sponge v3 4 2 4 oak_door[facing=north,half=upper,hinge=left,open=true]
+after Sponge v3 5 1 4 oak_door[facing=north,half=lower,hinge=right,open=true]
+after Sponge v3 5 2 4 oak_door[facing=north,half=upper,hinge=right,open=true]
+after reloaded Sponge collision at central x=5: final z 1.3416666666666603
+after GLB mesh hits at Y 1.5 {"4.08":true,"4.75":false,"5.08":false,"5.25":false,"5.92":true}
+after GLB mesh hits at Y 2.5 {"4.08":true,"4.75":false,"5.08":false,"5.25":false,"5.92":true}
+after downloaded Sponge .schem reopened in the browser

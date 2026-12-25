@@ -8,7 +8,7 @@ export type Checkpoint = { outline?: Outline; pages: Page[] }
 const manifest = `Plan a Minecraft Java schematic. Instead of operations return ONLY compact JSON: {"size":[width,height,depth],"design":"shared palette, anchors, elevations, connections and requirements","sections":["feature and global bounds", ...]}. Cover every requested feature in 2–32 distinct, ordered, manageable sections. Use one global origin. Never reduce requested scope. Aim for 3–6 sections, starting with a visible foundation or silhouette. Use strings only for design (under 600 characters) and each section (under 160). Target under 2000 characters total; hard limit ${outlineLimit}. No ops, markdown or explanation.`
 const interrupted = /output limit|too large|interrupted|before completion|incomplete JSON/i
 
-export function context({preserved, ...plan}: Plan) {
+export function context({preserved, pairedDoors, ...plan}: Plan) {
   if (plan.ops.length <= 1000 && JSON.stringify(plan).length < 48000) return plan
   const materials = new Set<string>()
   for (const op of plan.ops) if (materials.size < 100) materials.add(op[1])

@@ -54,6 +54,7 @@ Use real water and lava sources, not glass, wool or magma substitutes. For river
 For furnished interiors use real crafting_table, chest, barrel, furnace, blast_furnace and smoker blocks where appropriate. Face fronts into the room (e.g. furnace[facing=south], toward +Z). Leave clearance above chests. Two adjacent same-facing chests side by side pair automatically; use type=single to keep separate. For stocked containers add an optional top-level inventories array, e.g. [{"pos":[1,1,2],"name":"Supplies","items":[{"slot":0,"id":"bread","count":6,"name":"Rations"}]}]. Use real Java item IDs and legal stack sizes. Names optional. Slots 0–26 per chest half or barrel, 0–2 for furnaces and smokers (input, fuel, output). Only include changed inventories on edits; items:[] empties one.
 Trapped chests pair only with trapped chests. Shulker boxes hold slots 0–26, never other shulkers. Ender chests are personal; never stock them.
 Carve two clear cells for each door and bed. Place only the lower door (oak_door[facing=south,hinge=left]) or bed foot (red_bed[facing=north], head extends toward -Z). Use open=true for open doors, trapdoors or gates. Put ladders and wall torches facing away from solid backing. Place torches and lanterns on supports or use lantern[hanging=true] directly below a ceiling. Fence, pane, wall connections and stair corners are automatic; stair facing points uphill.
+For double doors, put two lower blocks of the same door type at the same Y, side by side perpendicular to their shared facing. Looking in that facing direction, give the left leaf hinge=left and the right leaf hinge=right, so the hinges are at the outer jambs. For north the right leaf is at +X from the left leaf; for east at +Z, south at -X, west at -Z. Set open for each leaf as requested.
 Use real Java 1.21.1 workstations and crops on suitable soil. Support rails from below; specify shape for junctions and slopes. Use redstone only when requested. For interactive previews connect floor-mounted lever, stone_button or stone_pressure_plate to redstone_lamp or piston via supported redstone_wire and repeaters. Other machinery exports for Minecraft, not simulation.
 Inventory slots: hopper 0–4, brewing_stand 0–2 one bottle/potion each, 3 ingredient, 4 blaze_powder, dispenser/dropper/crafter 0–8, chiseled_bookshelf 0–5 (one book per slot). written_book items require book:{title,author,pages:[plain strings]}.
 Optional top-level entities array: one object per configured cell, never raw NBT. Examples by block: sign {"pos":[1,2,3],"front":["Welcome"],"back":[],"color":"black","glowing":true,"waxed":false}, banner {"pos":[2,2,3],"patterns":[{"pattern":"cross","color":"white"}]}, lectern {"pos":[3,1,2],"book":{"title":"Guide","author":"Builder","pages":["Welcome"]},"page":0}. Also use pos plus furnace burnTime/cookTime/cookTimeTotal in ticks, brewing_stand fuel/brewTime, hopper cooldown, crafter disabledSlots:[0,1], spawner mob (e.g. zombie) and delay. Only send changed records; pos alone clears configuration.
@@ -75,6 +76,7 @@ export function validOperation(op: Op, size: number[]) {
 
 export interface Plan {
   preserved?: string
+  pairedDoors?: true
   moves?: ActorEdit[]
   creatures?: Creature[]
   entities?: Settings[]
@@ -91,8 +93,12 @@ export async function compile(raw: unknown, previous?: Plan,
   return assemblePlan(raw, previous, replace, requirePiston, false, signal)
 }
 
-// Keep strict compilation unchanged for imports and saves. Generation alone can
-// propose additions, and only the fully recompiled candidate leaves this loop.
+// Streamed generation previews use strict placement without the support repair loop.
+export function compileGenerationPreview(raw: Plan, previous?: Plan) {
+  return assemblePlan(raw, previous, undefined, false, false, undefined, true)
+}
+
+// Generation alone can propose additions. Only the fully compiled candidate leaves this loop.
 export async function compileGenerated(raw: Plan, previous: Plan | undefined,
   replace: Parameters<typeof compile>[2], signal: AbortSignal, update: (info: Activity) => void, request: PlanRequest = requestPlan,
 ) {
@@ -123,7 +129,7 @@ export async function compileGenerated(raw: Plan, previous: Plan | undefined,
   for (let attempt = 1; ; attempt++) {
     signal.throwIfAborted()
     try {
-      return await compile(candidate, previous, choose, false, signal)
+      return await assemblePlan(candidate, previous, choose, false, false, signal, true)
     } catch (error) {
       signal.throwIfAborted()
       if (!(error instanceof SupportError) || attempt > 3) throw error
@@ -164,12 +170,12 @@ export async function compileGenerated(raw: Plan, previous: Plan | undefined,
 
 // Only recovery can produce an unfinished file. Never use this path for library saves.
 export function recoverDraft(raw: Plan, previous?: Plan) {
-  return assemblePlan(raw, previous, undefined, false, true)
+  return assemblePlan(raw, previous, undefined, false, true, undefined, true)
 }
 
 async function assemblePlan(raw: unknown, previous: Plan | undefined,
   replace: ((block: string, choices: readonly string[]) => Promise<string>) | undefined,
-  requirePiston: boolean, draft: boolean, signal?: AbortSignal,
+  requirePiston: boolean, draft: boolean, signal?: AbortSignal, generated = false,
 ) {
   signal?.throwIfAborted()
   const invalid = Error(
@@ -294,7 +300,9 @@ async function assemblePlan(raw: unknown, previous: Plan | undefined,
   }
   if (!ops.length) prior = data
   pairChests(data, palette, w, d)
-  resolvePlacement(data, palette, w, d, !!draft, saved?.cells)
+  // Remember derived hinges for recompilation without rewriting the editable operations.
+  const pairDoors = generated || (raw as Plan).pairedDoors === true || previous?.pairedDoors === true
+  if (resolvePlacement(data, palette, w, d, draft, saved?.cells, pairDoors)) plan.pairedDoors = true
   const names = [...palette.keys()].map(s => s.split('[')[0])
   const stock = inventories(changes ?? [], size, i => names[data[i]],
     previous?.inventories, i => prior ? names[prior[i]] : '')

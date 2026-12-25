@@ -1,0 +1,128 @@
+Voxelume — imported plan sharing verification
+Node v22.22.2 · Next.js 16.5.2
+
+The browser tests ran against a local production build with isolated SQLite storage and an HTTP fixture provider.
+
+Verified request behavior
+- Ordinary generation submitted without an existing plan.
+- Import, open, and historical preview produced zero additional provider calls.
+- Refinement and user-triggered retry sent derived dimensions, coordinates and blocks.
+- Browser refinement forwarded the chosen image and video references. The captured request contained no original schematic bytes.
+- A view-only import produced no provider call even after a direct job API attempt. The original version remained active.
+- The original editable import was still downloadable byte for byte after refinement.
+
+$ npm test
+    ok 7 - a run retains its provider; explicit retry resumes with current settings
+    ok 9 - shares only the derived plan on explicit submission and retry
+    ok 10 - an unsupported import stays view-only without contacting the provider
+# tests 171
+# pass 171
+# fail 0
+# skipped 0
+
+$ ./node_modules/.bin/tsc --noEmit
+Exit 0.
+
+$ MODEL_BROWSER_OUTPUT=node_modules/voxelume-model-browser/ node tests/models-browser.mjs
+✓ Running next.config.mjs took 9ms
+Isolated production browser test; AI responses simulated
+(node:7527) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+empty
+create
+generate-panel
+generated
+export
+hover
+move
+import
+refine-panel
+refinement-saved
+Refinement recording: 5.98–9.24 seconds
+restored
+Second session restored image/video turn
+switcher
+isolated
+versions
+preview
+restore
+clear
+home
+search
+project
+delete-project
+delete-model
+PASS: organization, direct AI creation/refinement, session persistence, switching, preview, restore, clearing, search and deletion
+
+$ node tests/provider-settings-browser.mjs
+✓ Running next.config.mjs took 10ms
+(node:4832) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS: masked settings; missing/custom-key gating; save, reload and clear; same-origin background generation and retry with a changed key.
+
+$ npm run build
+Exit 0. Next.js production and Vite offline builds completed.
+> voxelume@1.0.0 build
+> next build --webpack && npm run build:offline
+
+▲ Next.js 16.5.2 (webpack)
+✓ Running next.config.mjs took 51ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 3.5s
+  Running TypeScript ...
+  Finished TypeScript in 240ms ...
+  Collecting page data using 9 workers ...
+(node:2974) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:2975) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  Generating static pages using 9 workers (0/8) ...
+  Generating static pages using 9 workers (2/8) 
+  Generating static pages using 9 workers (4/8) 
+  Generating static pages using 9 workers (6/8) 
+✓ Generating static pages using 9 workers (8/8) in 279ms
+(node:2976) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  Finalizing page optimization ...
+  Collecting build traces ...
+
+Route (app)
+┌ ƒ /
+├ ○ /_not-found
+├ ƒ /api/builds
+├ ƒ /api/generate
+├ ƒ /api/generate/readiness
+├ ƒ /api/models
+└ ƒ /api/models/job
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+
+> voxelume@1.0.0 build:offline
+> vite build && node scripts/offline.mjs
+
+vite v8.4.3 building client environment for production...
+transforming...
+✓ 2383 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/assets/inter-vietnamese-wght-normal-DhWuCktV.woff2       10.30 kB
+dist/assets/inter-greek-ext-wght-normal-B3KD7d9_.woff2        11.33 kB
+dist/assets/inter-cyrillic-wght-normal-2agz58b6.woff2         18.78 kB
+dist/assets/inter-greek-wght-normal-Cya7PFu9.woff2            18.90 kB
+dist/index.html                                               22.85 kB │ gzip:   6.21 kB
+dist/assets/inter-cyrillic-ext-wght-normal-msQlbvh4.woff2     25.98 kB
+dist/assets/inter-latin-wght-normal-B-_oQOMI.woff2            48.36 kB
+dist/assets/inter-latin-ext-wght-normal-D1UEuuI2.woff2        85.16 kB
+dist/assets/index-B3aGsXD6.css                                36.14 kB │ gzip:   8.73 kB
+dist/assets/index-BTUcxFYE.js                              1,348.99 kB │ gzip: 381.69 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 308ms

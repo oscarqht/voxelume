@@ -87,7 +87,6 @@ export function bindGenerator(
     chat = el('ai-panel')
   const feedback = el('feedback'),
     send = el<HTMLButtonElement>('send'),
-    sharePlan = el<HTMLInputElement>('share-plan'),
     cancel = el('cancel'),
     picker = el<HTMLInputElement>('references'),
     prompt = el<HTMLTextAreaElement>('prompt'),
@@ -126,15 +125,13 @@ export function bindGenerator(
       }),
     )
   }
-  function updateSharing() {
-    const needsConsent = model?.imported && !sharePlan.checked
-    send.disabled = el<HTMLButtonElement>('draft-continue').disabled = !!active || library.disabled || !!needsConsent || !!blocked || !provider?.ready ||
+  function updateSubmitControls() {
+    send.disabled = el<HTMLButtonElement>('draft-continue').disabled = !!active || library.disabled || !!blocked || !provider?.ready ||
       !!(current && jobActive(current.status))
     retryButton.disabled = send.disabled
     if (current && current.status !== 'completed') send.disabled = el<HTMLButtonElement>('draft-continue').disabled = true
     if (staleModel) send.disabled = retryButton.disabled = true
   }
-  sharePlan.onchange = updateSharing
   function lock(value: boolean, watching = false) {
     library.disabled = value && !watching
     updateCoverButton()
@@ -142,7 +139,7 @@ export function bindGenerator(
       HTMLInputElement | HTMLSelectElement | HTMLButtonElement | HTMLTextAreaElement
     >('input,select,button,textarea'))
       if (control !== cancel && control.id !== 'ai-close' && control.id !== 'job-check' && !control.closest('.ml-tools, #provider-settings')) control.disabled = value
-    updateSharing()
+    updateSubmitControls()
   }
   el('attach').onclick = () => picker.click()
   picker.onchange = () => {
@@ -293,7 +290,7 @@ export function bindGenerator(
   let current: ModelJob | null = null, staleModel = false, actionPending = false
   let displayedReplacement: string | undefined
   const api = '/api/models/job'
-  const provider = !toggle.hidden && location.protocol !== 'file:' ? bindProviderSettings(updateSharing) : undefined
+  const provider = !toggle.hidden && location.protocol !== 'file:' ? bindProviderSettings(updateSubmitControls) : undefined
   const checking = () => {
     card.hidden = false
     card.classList.add('checking')
@@ -322,8 +319,6 @@ export function bindGenerator(
     }
     if (model) Object.assign(model, row)
     else model = row
-    sharePlan.checked = false
-    el('import-sharing').hidden = !row.imported || !!blocked
     clearDraft()
     draftId = `${row.id}:${row.active ?? 'new'}`
     history.scrollTop = history.scrollHeight
@@ -406,7 +401,7 @@ export function bindGenerator(
   }
   retryButton.onclick = () => void run(true)
   async function run(retry: boolean) {
-    if (!model || !provider?.ready || blocked || active || actionPending || (model.imported && !sharePlan.checked)) return
+    if (!model || !provider?.ready || blocked || active || actionPending) return
     const text = prompt.value.trim()
     if (!retry && current && current.status !== 'completed') return
     if (!retry && !text && !references.length) {
@@ -416,9 +411,8 @@ export function bindGenerator(
     if (retry && (!current || staleModel)) return
     lock(true)
     note.textContent = ''
-    await sendAction({ rev: model.rev, consent: sharePlan.checked, provider: provider.saved, ...(retry
+    await sendAction({ rev: model.rev, provider: provider.saved, ...(retry
       ? { action: 'retry', job: current!.id } : { action: 'start', text, references }) }, () => {
-      sharePlan.checked = false
       hideDraft()
       void watch()
     })

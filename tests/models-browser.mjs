@@ -1,31 +1,19 @@
 import { chromium } from 'playwright'
-import { preview } from './site.mjs'
-import { mkdtemp, rm, mkdir } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { listen, preview } from './site.mjs'
+import { mkdtemp, rm, mkdir, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
 const storage = await mkdtemp(join(tmpdir(), 'model-browser-'))
 process.env.VOXELUME_BUILD_DIR = storage
-const site = await preview(),
-  browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
-const viewport = { width: 1360, height: 850 },
-  out = 'outputs/models/'
-await mkdir(out, { recursive: true })
-const page = await browser.newPage({ viewport, recordVideo: { dir: storage, size: viewport } })
-const video = page.video(),
-  calls = []
-page.setDefaultTimeout(10000)
-page.on('dialog', async (d) => {
-  console.error(d.message())
-  await d.dismiss()
-})
-page.on('pageerror', (e) => console.error(e.message))
-page.on('response', (r) => {
-  if (r.status() >= 400) console.error(r.status(), new URL(r.url()).pathname)
-})
-await page.route('**/api/generate', async (r) => {
-  const messages = r.request().postDataJSON().messages
-  calls.push(messages)
+const calls = []
+const provider = createServer(async (req, res) => {
+  const chunks = []
+  for await (const chunk of req) chunks.push(chunk)
+  const body = Buffer.concat(chunks).toString()
+  const { messages } = JSON.parse(body)
+  calls.push({ body, messages })
   const plan =
     calls.length === 1
       ? {
@@ -45,7 +33,29 @@ await page.route('**/api/generate', async (r) => {
           ops: [['fill', 'sea_lantern', 1, 1, 16, 21, 1, 16]],
           summary: 'Added a row of sea lanterns along the path.',
         }
-  await r.fulfill({ json: { content: JSON.stringify(plan) } })
+  res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+    choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(plan) } }],
+  }))
+})
+const endpoint = await listen(provider)
+process.env.VOXELUME_API_ENDPOINT = process.env.VOXELUME_PRIVATE_ENDPOINT = endpoint
+process.env.VOXELUME_API_KEY = 'fixture-only'
+const site = await preview(),
+  browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
+const viewport = { width: 1360, height: 960 },
+  out = process.env.MODEL_BROWSER_OUTPUT ?? 'outputs/models/'
+await mkdir(out, { recursive: true })
+const page = await browser.newPage({ viewport, recordVideo: { dir: storage, size: viewport } })
+const video = page.video()
+const recordingStart = performance.now()
+page.setDefaultTimeout(10000)
+page.on('dialog', async (d) => {
+  console.error(d.message())
+  await d.dismiss()
+})
+page.on('pageerror', (e) => console.error(e.message))
+page.on('response', (r) => {
+  if (r.status() >= 400) console.error(r.status(), new URL(r.url()).pathname)
 })
 const click = (name) => page.getByRole('button', { name, exact: true }).last().click()
 const shot = async (name) => {
@@ -53,7 +63,11 @@ const shot = async (name) => {
   await page.screenshot({ path: out + name + '.png' })
   console.log(name)
 }
-const ready = () => page.waitForSelector('.ml-tools button')
+const ready = async (target = page) => {
+  await target.waitForSelector('.ml-tools button', { state: 'attached' })
+  if (!(await target.isVisible('#ai'))) await target.locator('#ai-toggle').click()
+  await target.waitForSelector('.ml-tools button')
+}
 const saved = () =>
   page.waitForFunction(() => document.querySelector('#save-note')?.innerText.includes('Saved to shared'))
 try {
@@ -76,11 +90,17 @@ try {
   assert.equal(await page.isDisabled('#export-model'), true)
   assert.equal(await page.locator('#help').count(), 0)
   await page.fill('#prompt', 'Build a lantern tower with a copper roof.')
+  await page.waitForSelector('#send:enabled')
+  assert.equal(await page.locator('#import-sharing').count(), 0)
+  assert.equal(await page.getByText(/Each request sends all chat images/).count(), 0)
+  await shot('generate-panel')
   await page.click('#send')
   await saved()
+  assert.equal(calls.length, 1)
+  assert.doesNotMatch(calls[0].body, /Current plan:/)
   await shot('generated')
   await page.click('#export-model')
-  assert.equal(await page.locator('#export-panel legend').count(), 3)
+  assert.ok(await page.locator('#export-panel legend').filter({ hasText: 'Quick downloads' }).isVisible())
   assert.ok(await page.isVisible('#download-schem'))
   await shot('export')
   await page.keyboard.press('Escape')
@@ -101,27 +121,31 @@ try {
   await shot('move')
   await click('Move here')
   await page.waitForSelector('.ml-card small:text("Harbor district")')
+  const clipStart = (performance.now() - recordingStart) / 1000
   await page.setInputFiles('.models-home input[type=file]', 'outputs/Cottage.schem')
+  await page.getByText(/Submitting or retrying an AI request shares the derived plan/).waitFor()
   await shot('import')
   await click('Import Model')
   await ready()
   await page.fill('#prompt', 'Light the front path with sea lanterns.')
   await page.setInputFiles('#references', [out + 'generated.png', 'outputs/studio.mp4'])
   await page.waitForSelector('#attachments video')
-  const share = page.locator('#share-plan')
-  assert.ok(await share.isVisible())
-  assert.equal(await share.isChecked(), false)
-  assert.ok(await page.isDisabled('#send'))
-  assert.ok(await page.isDisabled('#draft-continue'))
-  await shot('consent')
-  await share.check()
+  await page.waitForSelector('#send:enabled')
+  assert.equal(await page.locator('#share-plan').count(), 0)
+  assert.equal(await page.getByText(/Each request sends all chat images/).count(), 0)
+  await shot('refine-panel')
   assert.equal(calls.length, 1)
   await page.click('#send')
   await saved()
-  assert.equal(await share.isChecked(), false)
-  assert.ok(await page.isDisabled('#send'))
+  await shot('refinement-saved')
+  const clipEnd = (performance.now() - recordingStart) / 1000
+  console.log(`Refinement recording: ${clipStart.toFixed(2)}–${clipEnd.toFixed(2)} seconds`)
   assert.equal(await page.locator('dialog[open]').count(), 0)
-  assert.match(JSON.stringify(calls[1]), /Current plan:/)
+  assert.equal(calls.length, 2)
+  const parts = calls[1].messages.at(-1).content
+  assert.match(parts[0].text, /^Current plan: .*"size":\[23,17,19\].*"grass_block"/)
+  assert.deepEqual(parts.map(part => part.type), ['text', 'image_url', 'video_url'])
+  assert.ok(!calls[1].body.includes((await readFile('outputs/Cottage.schem')).toString('base64')))
   const url = page.url()
   await page.reload()
   await ready()
@@ -130,6 +154,7 @@ try {
   await shot('restored')
   const other = await browser.newPage({ viewport })
   await other.goto(url)
+  await ready(other)
   await other.waitForSelector('#history video')
   assert.equal(await other.locator('#history p').count(), 2)
   await other.close()
@@ -137,17 +162,22 @@ try {
   await click('Cottage ▾')
   await shot('switcher')
   await click('Lantern tower')
+  await ready()
   await page.getByText('Lantern tower ▾').waitFor()
   assert.equal(await page.locator('#history video').count(), 0)
   await shot('isolated')
   await click('Lantern tower ▾')
   await click('Cottage')
+  await ready()
   await page.getByText('Cottage ▾').waitFor()
   await click('Versions')
   await page.waitForSelector('.ml-version')
   await shot('versions')
   await click('Preview')
+  await ready()
   await page.waitForSelector('.ml-tools .primary')
+  assert.equal(calls.length, 2)
+  assert.ok(await page.isDisabled('#send'))
   await shot('preview')
   await click('Versions')
   await click('Restore')
@@ -182,10 +212,8 @@ try {
   await click('Delete Model')
   await page.waitForFunction(() => document.querySelectorAll('.ml-card').length === 1)
   console.log(
-    'PASS: organization, consent, AI creation/refinement, session persistence, switching, preview, restore, clearing, search and deletion',
+    'PASS: organization, direct AI creation/refinement, session persistence, switching, preview, restore, clearing, search and deletion',
   )
-  await page.close()
-  await video.saveAs(out + 'workflow.webm')
 } catch (e) {
   console.error(
     e.message.slice(0, 450),
@@ -193,7 +221,10 @@ try {
   )
   process.exitCode = 1
 } finally {
+  await page.close()
+  await video.saveAs(out + 'workflow.webm')
   await browser.close()
   await site.close()
+  await provider[Symbol.asyncDispose]()
   await rm(storage, { recursive: true })
 }

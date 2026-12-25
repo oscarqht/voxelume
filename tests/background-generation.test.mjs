@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import sharp from 'sharp'
 import { GET, POST } from '../app/api/models/job/route.ts'
 import { GET as modelGet, POST as modelPost } from '../app/api/models/route.ts'
+import { compile } from '../src/generation.ts'
 import { decode } from '../src/schematic.ts'
 import { lines } from '../src/plan-stream.ts'
 import { fixtureProvider, until, summary } from './job-provider.mjs'
@@ -211,13 +212,52 @@ test('Durable model jobs exercise the real transport, validation and SQLite save
     call.finish()
     assert.equal((await status(id, 'completed')).id, retry.id)
   })
-  await t.test('import sharing must be confirmed on the server', async () => {
-    const id = crypto.randomUUID()
+  await t.test('shares only the derived plan on explicit submission and retry', async () => {
+    const id = crypto.randomUUID(), version = crypto.randomUUID()
+    const size = [13, 10, 5], ops = [['fill', 'stone', 0, 0, 0, 12, 0, 4]]
+    const bytes = Buffer.from(await (await compile({ size, ops })).file.arrayBuffer())
+    const image = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#abc' } }).jpeg().toBuffer()
+    const count = fixture.calls.length
+    await post(modelPost, { action: 'import', id, version, name: 'Import',
+      file: bytes.toString('base64'), image: image.toString('base64') })
+    assert.equal((await build(id)).active, version)
+    assert.equal((await get(id, `&version=${version}`).json()).plan, null)
+    assert.equal((await state(id)).job, null)
+    assert.equal(fixture.calls.length, count)
+
+    const text = 'refine the imported fixture'
+    const initial = await begin(id, text, 2)
+    const first = await called(text)
+    await post(POST, { action: 'cancel', id, job: initial.id })
+    await status(id, 'cancelled')
+    await first.closed
+    assert.equal(fixture.calls.length, count + 1)
+
+    const retry = await post(POST, { action: 'retry', id, rev: 2, job: initial.id }, 202)
+    const second = await until(() => fixture.calls[count + 1])
+    for (const call of [first, second]) {
+      const [context] = call.text.split('\n')
+      const plan = JSON.parse(context.slice('Current plan: '.length))
+      assert.deepEqual(plan.size, size)
+      assert.deepEqual(plan.ops, Array.from({ length: 5 }, (_, z) => ['fill', 'stone', 0, 0, z, 12, 0, z]))
+      assert.ok(call.text.endsWith(text))
+      assert.ok(!call.text.includes(bytes.toString('base64')))
+    }
+    second.finish()
+    assert.equal((await status(id, 'completed')).id, retry.id)
+    assert.equal(fixture.calls.length, count + 2)
+    assert.deepEqual(Buffer.from(await get(version, '&part=file').arrayBuffer()), bytes)
+  })
+  await t.test('an unsupported import stays view-only without contacting the provider', async () => {
+    const id = crypto.randomUUID(), version = crypto.randomUUID()
     const file = await readFile(new URL('../public/Sakura%20Cottage.schem', import.meta.url))
     const image = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#abc' } }).jpeg().toBuffer()
-    await post(modelPost, { action: 'import', id, version: crypto.randomUUID(), name: 'Import',
+    const count = fixture.calls.length
+    await post(modelPost, { action: 'import', id, version, name: 'View only',
       file: file.toString('base64'), image: image.toString('base64') })
-    await post(POST, { action: 'start', id, rev: 2, text: 'without consent', references: [] }, 403)
-    assert.equal((await state(id)).job, null)
+    await begin(id, 'attempt to refine a view-only import', 2)
+    assert.match((await status(id, 'failed')).message, /supporting block/)
+    assert.equal((await build(id)).active, version)
+    assert.equal(fixture.calls.length, count)
   })
 })

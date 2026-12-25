@@ -19,7 +19,7 @@ export async function fixtureProvider(beforeResponse) {
     const sendJSON = content => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
       choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(content) } }],
     }))
-    const size = [13, 10, 5]
+    const size = text.includes('oversized arch') ? [256, 256, 256] : [13, 10, 5]
     const call = { text, instruction, path: req.url, auth: req.headers.authorization }
     calls.push(call)
     if (beforeResponse) await beforeResponse(call)
@@ -32,6 +32,25 @@ export async function fixtureProvider(beforeResponse) {
     if (text.includes('outage')) { res.writeHead(503).end(); return }
     if (!text.startsWith('Current plan:') && text.includes('multi-stage')) {
       if (instruction.startsWith('Plan a Minecraft')) return sendJSON({ size, design: 'sandstone and copper', sections: ['Foundation', 'Crown'] })
+      if (text.includes('slow arch')) {
+        const section = instruction.includes('ONLY section 1') ? 1 : 2
+        const ops = section === 1 ? foundation : top
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+        const send = content => res.write(`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`)
+        send(`{"section":${section},"page":1,"size":${JSON.stringify(size)},"more":false,"ops":[`)
+        call.bulk = count => send((JSON.stringify(foundation[0]) + ',').repeat(count))
+        let index = 0
+        call.advance = () => {
+          const op = JSON.stringify(ops[index])
+          send((index++ ? ',' : '') + op.slice(0, -1))
+          send(']')
+        }
+        call.finish = (reject = false) => {
+          send(reject ? ',["fill","stone",0,0,0,99,0,0]]}' : ']}')
+          res.end('data: [DONE]\n\n')
+        }
+        return
+      }
       if (instruction.includes('ONLY section 1')) return sendJSON({ size, section: 1, page: 1, more: false, summary: 'Foundation', ops: foundation })
       if (!calls.some(c => c !== call && c.instruction.includes('ONLY section 2'))) { res.writeHead(503).end(); return }
       return sendJSON({ size, section: 2, page: 1, more: false, summary: 'Crown',

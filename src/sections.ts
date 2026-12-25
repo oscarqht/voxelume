@@ -23,15 +23,26 @@ export function context({preserved, ...plan}: Plan) {
   }
 }
 
+// Keep the foundation and the newest work in replay order, without copying
+// the entire checkpoint on each streamed operation.
+export function previewOps(accepted: Plan['ops'], incoming: Plan['ops'] = []) {
+  const limit = 8192, anchors = 1024
+  if (accepted.length + incoming.length <= limit) return accepted.concat(incoming)
+  const head = accepted.slice(0, anchors)
+  if (head.length < anchors) head.push(...incoming.slice(0, anchors - head.length))
+  const tail = limit - anchors
+  return head.concat(incoming.length < tail ? accepted.slice(incoming.length - tail) : [], incoming.slice(-tail))
+}
+
 export async function stages(
   text: string,
   previous: Plan | undefined,
   state: Checkpoint,
   signal: AbortSignal,
-  request: (instruction: string, label?: string) => Promise<Plan>,
+  request: (instruction: string, label?: string, stream?: (partial: Plan) => void) => Promise<Plan>,
   update: (info: Activity) => void,
   supported: (block: string) => boolean,
-  draft?: (plan: Plan) => void,
+  draft?: (plan: Plan, reset?: boolean) => void,
   checked?: () => void,
 ): Promise<Plan> {
   const normalized = text.replace(/(\d),(?=\d{3}(?:\b|[xX]))/g, '$1')
@@ -45,6 +56,7 @@ export async function stages(
     /\b(huge|massive|megacity|metropolis|multi-stage|entire city)\b/i.test(text) ||
     dimensions?.some(n => n >= 256) ||
     /\b\d{3,}\s*[x×]\s*\d+/i.test(normalized)
+  const resuming = !!state.outline
   if (!state.outline) {
     let result: unknown
     if (!complex) {
@@ -119,6 +131,7 @@ export async function stages(
     if (part.creatures) plan.creatures = part.creatures
   }
   pages.forEach(append)
+  if (resuming) draft?.(plan, true)
   let retained = pages.reduce((sum, p) => sum + JSON.stringify(p).length, 0)
   let requests = 0
   while (true) {
@@ -137,8 +150,14 @@ export async function stages(
 Return one JSON object with these top-level fields: {"section":${section},"page":${page},"size":[${size}],"more":false,"summary":"work done","ops":[["fill","stone",0,0,0,0,0,0]]}. Replace the example ops with actual work. Use global coordinates from [0,0,0] through [${size.map(n => n - 1)}] inclusive.
 At most ${attempt ? 60 : 180} ops; set more:true if unfinished, false only when complete. No repeats. Include any complete creature list only once. Prior page notes: ${JSON.stringify(pages.slice(-8).map((p) => p.summary.slice(0, 250)))}. Recent joins: ${JSON.stringify(plan.ops.slice(-16))}
 ${correction && `The previous page was rejected: ${correction} Return the entire corrected page, not a delta. Preserve all requested features.`}`
+      let streamed = false
+      const stream = (partial: Plan) => {
+        if (signal.aborted || partial.size?.length !== 3 || size.some((n, i) => n !== partial.size[i])) return
+        streamed = true
+        draft?.({ size, ops: previewOps(plan.ops, partial.ops) })
+      }
       try {
-        const response = await request(instruction, title)
+        const response = await request(instruction, title, draft ? stream : undefined)
         signal.throwIfAborted()
         const part = checkedPage(response, section, page, size, supported)
         if (part.creatures && plan.creatures?.length) {
@@ -172,6 +191,7 @@ ${correction && `The previous page was rejected: ${correction} Return the entire
         break
       } catch (e) {
         signal.throwIfAborted()
+        if (streamed) draft?.(plan, true)
         if (
           attempt ||
           !(

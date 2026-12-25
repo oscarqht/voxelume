@@ -1,0 +1,1060 @@
+
+> voxelume@1.0.0 test
+> node --test tests/*.test.mjs
+
+TAP version 13
+# Subtest: output limit switches to a shared manifest, paginates, retries and joins without replay
+ok 1 - output limit switches to a shared manifest, paginates, retries and joins without replay
+  ---
+  duration_ms: 33.248708
+  type: 'test'
+  ...
+# Subtest: cancel during second section, resume only that section
+ok 2 - cancel during second section, resume only that section
+  ---
+  duration_ms: 0.690375
+  type: 'test'
+  ...
+# Subtest: wrong, repeated and out of bounds pages never complete, retry bounded
+ok 3 - wrong, repeated and out of bounds pages never complete, retry bounded
+  ---
+  duration_ms: 0.838292
+  type: 'test'
+  ...
+# Subtest: batch adaptation precedes refusal; repeated overlays and impossible dimensions guarded
+ok 4 - batch adaptation precedes refusal; repeated overlays and impossible dimensions guarded
+  ---
+  duration_ms: 44.485042
+  type: 'test'
+  ...
+# Subtest: large draft stream and cumulative refinements round-trip without truncating earlier edits
+ok 5 - large draft stream and cumulative refinements round-trip without truncating earlier edits
+  ---
+  duration_ms: 508.752333
+  type: 'test'
+  ...
+# Subtest: chunked gzip supports multibyte VarInts across chunk boundaries
+ok 6 - chunked gzip supports multibyte VarInts across chunk boundaries
+  ---
+  duration_ms: 360.105125
+  type: 'test'
+  ...
+# Subtest: tower outline at the limit passes, one character over needs a fresh valid outline
+ok 7 - tower outline at the limit passes, one character over needs a fresh valid outline
+  ---
+  duration_ms: 0.484708
+  type: 'test'
+  ...
+# Subtest: invalid outlines never enter checkpoints; capacity and cancellation are not retried
+ok 8 - invalid outlines never enter checkpoints; capacity and cancellation are not retried
+  ---
+  duration_ms: 0.594667
+  type: 'test'
+  ...
+# Subtest: first page normalizes harmless omissions and reversed corners, then reaches lantern repair
+ok 9 - first page normalizes harmless omissions and reversed corners, then reaches lantern repair
+  ---
+  duration_ms: 54.313458
+  type: 'test'
+  ...
+# Subtest: provider receives the failing operation and retries only the rejected page
+ok 10 - provider receives the failing operation and retries only the rejected page
+  ---
+  duration_ms: 1.970833
+  type: 'test'
+  ...
+# Subtest: missing completion flag never silently finishes; retry retains outline and validates coordinates
+ok 11 - missing completion flag never silently finishes; retry retains outline and validates coordinates
+  ---
+  duration_ms: 0.4
+  type: 'test'
+  ...
+# Subtest: empty earlier creature list does not block a later populated section on resume
+ok 12 - empty earlier creature list does not block a later populated section on resume
+  ---
+  duration_ms: 54.444625
+  type: 'test'
+  ...
+# Subtest: malformed optional records are corrected before checkpointing
+ok 13 - malformed optional records are corrected before checkpointing
+  ---
+  duration_ms: 0.43775
+  type: 'test'
+  ...
+# Subtest: long Z axis and grouped dimensions trigger planning and missing size is retried
+ok 14 - long Z axis and grouped dimensions trigger planning and missing size is retried
+  ---
+  duration_ms: 0.235417
+  type: 'test'
+  ...
+# (node:97536) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: Appearance validation, atomic ZIP replacement, revision isolation and cascading cleanup
+ok 15 - Appearance validation, atomic ZIP replacement, revision isolation and cascading cleanup
+  ---
+  duration_ms: 104.724417
+  type: 'test'
+  ...
+# Subtest: sunlight follows the active camera, depth buffer and daytime shadow direction
+ok 16 - sunlight follows the active camera, depth buffer and daytime shadow direction
+  ---
+  duration_ms: 82.087917
+  type: 'test'
+  ...
+# Subtest: cloud coverage decreases from the model center toward the edges
+ok 17 - cloud coverage decreases from the model center toward the edges
+  ---
+  duration_ms: 1.576708
+  type: 'test'
+  ...
+# Subtest: cloud underside stays at Java world Y across orbit scales and elevations
+ok 18 - cloud underside stays at Java world Y across orbit scales and elevations
+  ---
+  duration_ms: 33.462875
+  type: 'test'
+  ...
+# Subtest: cloud patches have closed outer edges, matching normals and no internal walls
+ok 19 - cloud patches have closed outer edges, matching normals and no internal walls
+  ---
+  duration_ms: 40.104333
+  type: 'test'
+  ...
+# Subtest: solar cycle wraps, reverses at night and preserves altitude when rotated
+ok 20 - solar cycle wraps, reverses at night and preserves altitude when rotated
+  ---
+  duration_ms: 0.285375
+  type: 'test'
+  ...
+# Subtest: water depth follows contiguous cells without changing source blocks
+ok 21 - water depth follows contiguous cells without changing source blocks
+  ---
+  duration_ms: 2.635916
+  type: 'test'
+  ...
+# (node:97538) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: Durable model jobs exercise the real transport, validation and SQLite save
+    # Subtest: detaches, replays the latest snapshot only, and saves one version without a viewer
+    ok 1 - detaches, replays the latest snapshot only, and saves one version without a viewer
+      ---
+      duration_ms: 1117.257875
+      type: 'test'
+      ...
+    # Subtest: explicit cancel closes the provider and never adds a version
+    ok 2 - explicit cancel closes the provider and never adds a version
+      ---
+      duration_ms: 162.997834
+      type: 'test'
+      ...
+    # Subtest: failure and revision conflict preserve the last saved version and turn
+    ok 3 - failure and revision conflict preserve the last saved version and turn
+      ---
+      duration_ms: 398.461334
+      type: 'test'
+      ...
+    # Subtest: validation failure keeps usable geometry without saving an invalid operation
+    ok 4 - validation failure keeps usable geometry without saving an invalid operation
+      ---
+      duration_ms: 83.447792
+      type: 'test'
+      ...
+    # Subtest: automatic replacement survives a failed save without requesting geometry again
+    ok 5 - automatic replacement survives a failed save without requesting geometry again
+      ---
+      duration_ms: 238.956208
+      type: 'test'
+      ...
+    # Subtest: persisted replacement accepts only the current choice and does not regenerate
+    ok 6 - persisted replacement accepts only the current choice and does not regenerate
+      ---
+      duration_ms: 393.743583
+      type: 'test'
+      ...
+    # Subtest: a run retains its provider; explicit retry resumes with current settings
+    ok 7 - a run retains its provider; explicit retry resumes with current settings
+      ---
+      duration_ms: 237.20425
+      type: 'test'
+      ...
+    # Subtest: expired worker is actionable, and only explicit retry starts another job
+    ok 8 - expired worker is actionable, and only explicit retry starts another job
+      ---
+      duration_ms: 240.073292
+      type: 'test'
+      ...
+    # Subtest: shares only the derived plan on explicit submission and retry
+    ok 9 - shares only the derived plan on explicit submission and retry
+      ---
+      duration_ms: 320.758416
+      type: 'test'
+      ...
+    # Subtest: an unsupported import stays view-only without contacting the provider
+    ok 10 - an unsupported import stays view-only without contacting the provider
+      ---
+      duration_ms: 87.546125
+      type: 'test'
+      ...
+    # Subtest: staged SSE rolls back either page, reconnects mid-page and saves only checked geometry
+    ok 11 - staged SSE rolls back either page, reconnects mid-page and saves only checked geometry
+      ---
+      duration_ms: 3127.198333
+      type: 'test'
+      ...
+    # Subtest: oversized arch streams new visible blocks beyond both 2048 and the bounded window
+    ok 12 - oversized arch streams new visible blocks beyond both 2048 and the bounded window
+      ---
+      duration_ms: 2152.865
+      type: 'test'
+      ...
+    1..12
+ok 22 - Durable model jobs exercise the real transport, validation and SQLite save
+  ---
+  duration_ms: 8570.008584
+  type: 'test'
+  ...
+# Subtest: trapped pairs combine inventories but never join ordinary or ender chests
+ok 23 - trapped pairs combine inventories but never join ordinary or ender chests
+  ---
+  duration_ms: 50.546542
+  type: 'test'
+  ...
+# Subtest: all bed colors and shulker variants survive a multibyte palette
+ok 24 - all bed colors and shulker variants survive a multibyte palette
+  ---
+  duration_ms: 24.710291
+  type: 'test'
+  ...
+# Subtest: doors preserve hinges and reject conflicts, overflow and mismatched partners
+ok 25 - doors preserve hinges and reject conflicts, overflow and mismatched partners
+  ---
+  duration_ms: 21.751708
+  type: 'test'
+  ...
+# Subtest: panes, fences, walls and gates connect only on matching sides after overlays
+ok 26 - panes, fences, walls and gates connect only on matching sides after overlays
+  ---
+  duration_ms: 31.74175
+  type: 'test'
+  ...
+# Subtest: inner and outer stair quarters respect half and adjacent runs
+ok 27 - inner and outer stair quarters respect half and adjacent runs
+  ---
+  duration_ms: 91.328708
+  type: 'test'
+  ...
+# Subtest: lanterns hang from vertical chains and closed bottom trapdoors
+ok 28 - lanterns hang from vertical chains and closed bottom trapdoors
+  ---
+  duration_ms: 4.38275
+  type: 'test'
+  ...
+# Subtest: wall attachments face outward and lanterns hang only on the ceiling side
+ok 29 - wall attachments face outward and lanterns hang only on the ceiling side
+  ---
+  duration_ms: 9.675708
+  type: 'test'
+  ...
+# Subtest: distinguishes a blocked lane, build edge, and 13th block; allows exactly 12
+ok 30 - distinguishes a blocked lane, build edge, and 13th block; allows exactly 12
+  ---
+  duration_ms: 3.608333
+  type: 'test'
+  ...
+# Subtest: repairs an invalid draft, rejecting a lamp substituted for the pistons
+ok 31 - repairs an invalid draft, rejecting a lamp substituted for the pistons
+  ---
+  duration_ms: 46.498083
+  type: 'test'
+  ...
+# Subtest: stops after two bad repairs, without retrying provider or cancellation errors
+ok 32 - stops after two bad repairs, without retrying provider or cancellation errors
+  ---
+  duration_ms: 3.358042
+  type: 'test'
+  ...
+# Subtest: unfinished drafts keep usable operations but cannot bypass completed circuit checks
+ok 33 - unfinished drafts keep usable operations but cannot bypass completed circuit checks
+  ---
+  duration_ms: 14.834167
+  type: 'test'
+  ...
+# Subtest: all creature poses survive library JSON, compile, decode, refinement and removal
+ok 34 - all creature poses survive library JSON, compile, decode, refinement and removal
+  ---
+  duration_ms: 82.286792
+  type: 'test'
+  ...
+# Subtest: manual edit preserves unrelated records, typed block data and custom fields
+ok 35 - manual edit preserves unrelated records, typed block data and custom fields
+  ---
+  duration_ms: 71.218542
+  type: 'test'
+  ...
+# Subtest: bad AI placements fail safely and floating feet settle on the floor
+ok 36 - bad AI placements fail safely and floating feet settle on the floor
+  ---
+  duration_ms: 3.094042
+  type: 'test'
+  ...
+# Subtest: different creature colors never share overlapping outward faces
+ok 37 - different creature colors never share overlapping outward faces
+  ---
+  duration_ms: 4.5055
+  type: 'test'
+  ...
+# Subtest: floating sources share barriers, respect terrain and outlets, and coexist with falls
+ok 38 - floating sources share barriers, respect terrain and outlets, and coexist with falls
+  ---
+  duration_ms: 55.812042
+  type: 'test'
+  ...
+# Subtest: barriers prevent flow and support a player without rendering or hiding source faces
+ok 39 - barriers prevent flow and support a player without rendering or hiding source faces
+  ---
+  duration_ms: 11.93475
+  type: 'test'
+  ...
+# Subtest: falls precede lateral flow; lava advances every sixth tick; original survives
+ok 40 - falls precede lateral flow; lava advances every sixth tick; original survives
+  ---
+  duration_ms: 5.060167
+  type: 'test'
+  ...
+# Subtest: source, flowing and descending lava react differently
+ok 41 - source, flowing and descending lava react differently
+  ---
+  duration_ms: 45.991333
+  type: 'test'
+  ...
+# Subtest: dry models and oversized previews skip simulation
+ok 42 - dry models and oversized previews skip simulation
+  ---
+  duration_ms: 74.669334
+  type: 'test'
+  ...
+# Subtest: repairs the reported lantern and hanging lights in a single pass without changing the source
+ok 43 - repairs the reported lantern and hanging lights in a single pass without changing the source
+  ---
+  duration_ms: 170.958792
+  type: 'test'
+  ...
+# Subtest: resuming a draft keeps occupied cells and the original download intact
+ok 44 - resuming a draft keeps occupied cells and the original download intact
+  ---
+  duration_ms: 5.488875
+  type: 'test'
+  ...
+# Subtest: requests a targeted provider correction and strictly validates the merged result
+ok 45 - requests a targeted provider correction and strictly validates the merged result
+  ---
+  duration_ms: 16.828542
+  type: 'test'
+  ...
+# Subtest: rejects a destructive provider response and leaves the original recoverable
+ok 46 - rejects a destructive provider response and leaves the original recoverable
+  ---
+  duration_ms: 13.315834
+  type: 'test'
+  ...
+# Subtest: cancelling repair stops before the provider request or commit
+ok 47 - cancelling repair stops before the provider request or commit
+  ---
+  duration_ms: 2.101333
+  type: 'test'
+  ...
+# Subtest: repairs reversed bounds without clipping or changing the source
+ok 48 - repairs reversed bounds without clipping or changing the source
+  ---
+  duration_ms: 5.610459
+  type: 'test'
+  ...
+# Subtest: a provider correction that fails strict validation is not saved
+ok 49 - a provider correction that fails strict validation is not saved
+  ---
+  duration_ms: 2.648791
+  type: 'test'
+  ...
+# Subtest: Sponge v3 hollow room and targeted door patch round-trip
+ok 50 - Sponge v3 hollow room and targeted door patch round-trip
+  ---
+  duration_ms: 31.326541
+  type: 'test'
+  ...
+# Subtest: reject malformed, oversized, invalid states and out-of-bounds edits
+ok 51 - reject malformed, oversized, invalid states and out-of-bounds edits
+  ---
+  duration_ms: 1.02825
+  type: 'test'
+  ...
+# Subtest: base and full completion URL validation
+ok 52 - base and full completion URL validation
+  ---
+  duration_ms: 0.287709
+  type: 'test'
+  ...
+# Subtest: pasted models URL is normalized to chat without losing query parameters
+ok 53 - pasted models URL is normalized to chat without losing query parameters
+  ---
+  duration_ms: 0.068375
+  type: 'test'
+  ...
+# Subtest: Alpha gateway shortcuts and full URL resolve to the same chat route
+ok 54 - Alpha gateway shortcuts and full URL resolve to the same chat route
+  ---
+  duration_ms: 0.175833
+  type: 'test'
+  ...
+# Subtest: single blocks, flat designs and long spans retain their dimensions
+ok 55 - single blocks, flat designs and long spans retain their dimensions
+  ---
+  duration_ms: 11.956667
+  type: 'test'
+  ...
+# Subtest: common Java block variants survive export and refinement
+ok 56 - common Java block variants survive export and refinement
+  ---
+  duration_ms: 18.716292
+  type: 'test'
+  ...
+# Subtest: unknown blocks require an explicit valid choice once per material
+ok 57 - unknown blocks require an explicit valid choice once per material
+  ---
+  duration_ms: 9.719708
+  type: 'test'
+  ...
+# Subtest: swing endpoints match collision shapes in all directions, including initially open blocks
+ok 58 - swing endpoints match collision shapes in all directions, including initially open blocks
+  ---
+  duration_ms: 4.641708
+  type: 'test'
+  ...
+# Subtest: iron_door: passage, safe closing and restored obstruction
+ok 59 - iron_door: passage, safe closing and restored obstruction
+  ---
+  duration_ms: 1.205667
+  type: 'test'
+  ...
+# Subtest: cherry_fence_gate: passage, safe closing and restored obstruction
+ok 60 - cherry_fence_gate: passage, safe closing and restored obstruction
+  ---
+  duration_ms: 0.515
+  type: 'test'
+  ...
+# Subtest: trapdoor supports feet, releases them, and restores support
+ok 61 - trapdoor supports feet, releases them, and restores support
+  ---
+  duration_ms: 0.546666
+  type: 'test'
+  ...
+# Subtest: nearest visible panel only; reload and visual export inputs stay original
+ok 62 - nearest visible panel only; reload and visual export inputs stay original
+  ---
+  duration_ms: 2.5755
+  type: 'test'
+  ...
+# Subtest: interior states round-trip and only final containers have empty Sponge v3 entities
+ok 63 - interior states round-trip and only final containers have empty Sponge v3 entities
+  ---
+  duration_ms: 41.388833
+  type: 'test'
+  ...
+# Subtest: reject invalid interior states and unpaired double chests
+ok 64 - reject invalid interior states and unpaired double chests
+  ---
+  duration_ms: 1.162125
+  type: 'test'
+  ...
+# Subtest: interior shapes and textures distinguish fronts, lids and work surfaces
+ok 65 - interior shapes and textures distinguish fronts, lids and work surfaces
+  ---
+  duration_ms: 1.654125
+  type: 'test'
+  ...
+# Subtest: side-by-side chests pair in all four directions without crossing rows
+ok 66 - side-by-side chests pair in all four directions without crossing rows
+  ---
+  duration_ms: 46.033375
+  type: 'test'
+  ...
+# Subtest: stocked chest halves use Java stack tags, retain edits and split cleanly
+ok 67 - stocked chest halves use Java stack tags, retain edits and split cleanly
+  ---
+  duration_ms: 29.875667
+  type: 'test'
+  ...
+# Subtest: reject misplaced inventories, duplicate slots, invalid IDs and excessive counts
+ok 68 - reject misplaced inventories, duplicate slots, invalid IDs and excessive counts
+  ---
+  duration_ms: 0.671584
+  type: 'test'
+  ...
+# 65536 canopy columns: 900 CPU updates in 28.2 ms
+# Subtest: low foliage sways without particles, with shared corners pinned against logs
+ok 69 - low foliage sways without particles, with shared corners pinned against logs
+  ---
+  duration_ms: 4.219834
+  type: 'test'
+  ...
+# Subtest: no particles without foliage or room below the canopy
+ok 70 - no particles without foliage or room below the canopy
+  ---
+  duration_ms: 0.326875
+  type: 'test'
+  ...
+# Subtest: leaves match the exposed block, fade above ground and dispose without editing voxels
+ok 71 - leaves match the exposed block, fade above ground and dispose without editing voxels
+  ---
+  duration_ms: 7.646542
+  type: 'test'
+  ...
+# Subtest: dense canopy reuses a single bounded instance buffer
+ok 72 - dense canopy reuses a single bounded instance buffer
+  ---
+  duration_ms: 35.775583
+  type: 'test'
+  ...
+# Subtest: 16383 glass quads avoid the Uint16 primitive restart index
+ok 73 - 16383 glass quads avoid the Uint16 primitive restart index
+  ---
+  duration_ms: 74.995542
+  type: 'test'
+  ...
+# Subtest: 16384 glass quads avoid the Uint16 primitive restart index
+ok 74 - 16384 glass quads avoid the Uint16 primitive restart index
+  ---
+  duration_ms: 76.155042
+  type: 'test'
+  ...
+# Subtest: 16385 glass quads avoid the Uint16 primitive restart index
+ok 75 - 16385 glass quads avoid the Uint16 primitive restart index
+  ---
+  duration_ms: 51.375833
+  type: 'test'
+  ...
+# Subtest: opaque quads survive multiple full batches and a partial tail
+ok 76 - opaque quads survive multiple full batches and a partial tail
+  ---
+  duration_ms: 152.168083
+  type: 'test'
+  ...
+# Subtest: print union removes shared faces and retains closed partial blocks
+ok 77 - print union removes shared faces and retains closed partial blocks
+  ---
+  duration_ms: 3.972917
+  type: 'test'
+  ...
+# Subtest: warn on disconnected, dropped and non-manifold details
+ok 78 - warn on disconnected, dropped and non-manifold details
+  ---
+  duration_ms: 0.527667
+  type: 'test'
+  ...
+# Subtest: 3MF has standard color resources and STL contains only scaled geometry
+ok 79 - 3MF has standard color resources and STL contains only scaled geometry
+  ---
+  duration_ms: 9.731292
+  type: 'test'
+  ...
+# (node:97552) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: Import, version recovery, stale writes, independent copy, shared media, confirmed clear and Project removal
+ok 80 - Import, version recovery, stale writes, independent copy, shared media, confirmed clear and Project removal
+  ---
+  duration_ms: 109.831084
+  type: 'test'
+  ...
+# Subtest: Legacy group keeps versions and metadata without fabricating messages
+ok 81 - Legacy group keeps versions and metadata without fabricating messages
+  ---
+  duration_ms: 15.40575
+  type: 'test'
+  ...
+# Subtest: Provider limits do not trim storage
+ok 82 - Provider limits do not trim storage
+  ---
+  duration_ms: 0.176583
+  type: 'test'
+  ...
+# Subtest: editable imports retain named inventory stacks and protect unknown container tags
+ok 83 - editable imports retain named inventory stacks and protect unknown container tags
+  ---
+  duration_ms: 36.501166
+  type: 'test'
+  ...
+# Subtest: editable imports preserve lectern pages and both faces of a waxed sign
+ok 84 - editable imports preserve lectern pages and both faces of a waxed sign
+  ---
+  duration_ms: 11.117792
+  type: 'test'
+  ...
+# Subtest: Group moves check all revisions before changing Project membership
+ok 85 - Group moves check all revisions before changing Project membership
+  ---
+  duration_ms: 12.448333
+  type: 'test'
+  ...
+# Subtest: Model covers survive saves and restores without changing version images or edit revisions
+ok 86 - Model covers survive saves and restores without changing version images or edit revisions
+  ---
+  duration_ms: 43.847542
+  type: 'test'
+  ...
+# Subtest: Walk collides with glass; free flight goes through and can land again
+ok 87 - Walk collides with glass; free flight goes through and can land again
+  ---
+  duration_ms: 4.688125
+  type: 'test'
+  ...
+# Subtest: Half steps, stairs and head clearance
+ok 88 - Half steps, stairs and head clearance
+  ---
+  duration_ms: 5.405958
+  type: 'test'
+  ...
+# Subtest: Gravity, jumping, respawn and floor selection under plants
+ok 89 - Gravity, jumping, respawn and floor selection under plants
+  ---
+  duration_ms: 1.167875
+  type: 'test'
+  ...
+# Subtest: Head-relative movement normalizes diagonal speed
+ok 90 - Head-relative movement normalizes diagonal speed
+  ---
+  duration_ms: 0.102958
+  type: 'test'
+  ...
+# Subtest: WebXR thumbstick deadzone, handedness, trigger and grip mapping
+ok 91 - WebXR thumbstick deadzone, handedness, trigger and grip mapping
+  ---
+  duration_ms: 0.18975
+  type: 'test'
+  ...
+# Subtest: Walk uses the visible base above empty padding, while flight can pass below it
+ok 92 - Walk uses the visible base above empty padding, while flight can pass below it
+  ---
+  duration_ms: 0.316667
+  type: 'test'
+  ...
+# Subtest: Water-only builds do not trap the visitor in a respawn loop
+ok 93 - Water-only builds do not trap the visitor in a respawn loop
+  ---
+  duration_ms: 9.485667
+  type: 'test'
+  ...
+# Subtest: walk inherits the scaled Orbit eye and direction before physics
+ok 94 - walk inherits the scaled Orbit eye and direction before physics
+  ---
+  duration_ms: 1.645583
+  type: 'test'
+  ...
+# Subtest: walk boost normalizes diagonals and replaces sprint
+ok 95 - walk boost normalizes diagonals and replaces sprint
+  ---
+  duration_ms: 0.397834
+  type: 'test'
+  ...
+# Subtest: fly inherits the scaled Orbit eye and direction before physics
+ok 96 - fly inherits the scaled Orbit eye and direction before physics
+  ---
+  duration_ms: 0.964792
+  type: 'test'
+  ...
+# Subtest: fly boost normalizes diagonals and replaces sprint
+ok 97 - fly boost normalizes diagonals and replaces sprint
+  ---
+  duration_ms: 0.146375
+  type: 'test'
+  ...
+# Subtest: boosted Walk cannot tunnel through glass
+ok 98 - boosted Walk cannot tunnel through glass
+  ---
+  duration_ms: 0.217875
+  type: 'test'
+  ...
+# Subtest: rotation samples the click pose and an evenly spaced seam without altering live controls
+ok 99 - rotation samples the click pose and an evenly spaced seam without altering live controls
+  ---
+  duration_ms: 2.6195
+  type: 'test'
+  ...
+# Subtest: rotation resolution is bounded with even video dimensions and preserves aspect
+ok 100 - rotation resolution is bounded with even video dimensions and preserves aspect
+  ---
+  duration_ms: 0.182125
+  type: 'test'
+  ...
+# Subtest: sway keeps the click framing and passes through center with a continuous seam
+ok 101 - sway keeps the click framing and passes through center with a continuous seam
+  ---
+  duration_ms: 0.325459
+  type: 'test'
+  ...
+# Subtest: figure-eight keeps the click framing and passes through center with a continuous seam
+ok 102 - figure-eight keeps the click framing and passes through center with a continuous seam
+  ---
+  duration_ms: 0.271417
+  type: 'test'
+  ...
+# Subtest: widescreen footage expands the click view without stretching or altering the live camera
+ok 103 - widescreen footage expands the click view without stretching or altering the live camera
+  ---
+  duration_ms: 0.254084
+  type: 'test'
+  ...
+# Subtest: fragmented stream keeps UTF-8 content and ignores non-output fields
+ok 104 - fragmented stream keeps UTF-8 content and ignores non-output fields
+  ---
+  duration_ms: 4.940958
+  type: 'test'
+  ...
+# Subtest: draft activity counts complete operations only and strips block states
+ok 105 - draft activity counts complete operations only and strips block states
+  ---
+  duration_ms: 0.595083
+  type: 'test'
+  ...
+# Subtest: incomplete, failed and oversized responses cannot produce a plan
+ok 106 - incomplete, failed and oversized responses cannot produce a plan
+  ---
+  duration_ms: 2.633708
+  type: 'test'
+  ...
+# Subtest: provider framing can exceed 4 MiB without losing a small plan
+ok 107 - provider framing can exceed 4 MiB without losing a small plan
+  ---
+  duration_ms: 246.98475
+  type: 'test'
+  ...
+# Subtest: stop includes the last delta and does not wait for transport shutdown
+ok 108 - stop includes the last delta and does not wait for transport shutdown
+  ---
+  duration_ms: 0.23225
+  type: 'test'
+  ...
+# Subtest: DONE cannot turn a filtered response into a successful plan
+ok 109 - DONE cannot turn a filtered response into a successful plan
+  ---
+  duration_ms: 0.474333
+  type: 'test'
+  ...
+# Subtest: the plan budget still applies to UTF-8 bytes, not character count
+ok 110 - the plan budget still applies to UTF-8 bytes, not character count
+  ---
+  duration_ms: 36.412
+  type: 'test'
+  ...
+# Subtest: byte-split SSE emits only complete operations in order before DONE
+ok 111 - byte-split SSE emits only complete operations in order before DONE
+  ---
+  duration_ms: 51.569417
+  type: 'test'
+  ...
+# Subtest: workshop and decorative settings survive editable import, refinement and save
+ok 112 - workshop and decorative settings survive editable import, refinement and save
+  ---
+  duration_ms: 89.839833
+  type: 'test'
+  ...
+# Subtest: opaque records keep typed data through resizing, recovery and repeated edits
+ok 113 - opaque records keep typed data through resizing, recovery and repeated edits
+  ---
+  duration_ms: 42.486084
+  type: 'test'
+  ...
+# Subtest: actor identities, equipment, passengers and trades survive edits without duplicate entities
+ok 114 - actor identities, equipment, passengers and trades survive edits without duplicate entities
+  ---
+  duration_ms: 20.22725
+  type: 'test'
+  ...
+# Subtest: literal beds and hanging lanterns survive edits without generating halves or supports
+ok 115 - literal beds and hanging lanterns survive edits without generating halves or supports
+  ---
+  duration_ms: 8.557959
+  type: 'test'
+  ...
+# Subtest: provider readiness, precedence, endpoint policy and redirect handling
+ok 116 - provider readiness, precedence, endpoint policy and redirect handling
+  ---
+  duration_ms: 50.142458
+  type: 'test'
+  ...
+# Subtest: interview: ordinary, specified, contextual and delegated requests
+ok 117 - interview: ordinary, specified, contextual and delegated requests
+  ---
+  duration_ms: 2.484084
+  type: 'test'
+  ...
+# Subtest: static builds have no circuit
+ok 118 - static builds have no circuit
+  ---
+  duration_ms: 13.796291
+  type: 'test'
+  ...
+# Subtest: 2×4 Sponge round trip: all cells retract, latch and return through alternating controls
+ok 119 - 2×4 Sponge round trip: all cells retract, latch and return through alternating controls
+  ---
+  duration_ms: 69.44275
+  type: 'test'
+  ...
+# Subtest: 2×5 Sponge round trip: all cells retract, latch and return through alternating controls
+ok 120 - 2×5 Sponge round trip: all cells retract, latch and return through alternating controls
+  ---
+  duration_ms: 105.550375
+  type: 'test'
+  ...
+# Subtest: 2×6 Sponge round trip: all cells retract, latch and return through alternating controls
+ok 121 - 2×6 Sponge round trip: all cells retract, latch and return through alternating controls
+  ---
+  duration_ms: 50.154458
+  type: 'test'
+  ...
+# Subtest: same collision grid allows falling to the cellar and walking back up without jumping
+ok 122 - same collision grid allows falling to the cellar and walking back up without jumping
+  ---
+  duration_ms: 14.516334
+  type: 'test'
+  ...
+# Subtest: delayed lever, button, pressure plate and two-high doorway
+ok 123 - delayed lever, button, pressure plate and two-high doorway
+  ---
+  duration_ms: 28.624625
+  type: 'test'
+  ...
+# Subtest: reject missing support, obstruction, disconnected dust, unsupported timing and states
+ok 124 - reject missing support, obstruction, disconnected dust, unsupported timing and states
+  ---
+  duration_ms: 2.237292
+  type: 'test'
+  ...
+# Subtest: recommended wall entrance opens both cells, and ordinary door and lamp route locally
+ok 125 - recommended wall entrance opens both cells, and ordinary door and lamp route locally
+  ---
+  duration_ms: 6.14175
+  type: 'test'
+  ...
+# Subtest: refinement cannot obstruct a sliding deck or desynchronize the banks
+ok 126 - refinement cannot obstruct a sliding deck or desynchronize the banks
+  ---
+  duration_ms: 14.359375
+  type: 'test'
+  ...
+# Subtest: custom torch inverter retains requirements on refinement
+ok 127 - custom torch inverter retains requirements on refinement
+  ---
+  duration_ms: 4.480875
+  type: 'test'
+  ...
+# Subtest: existing build: supply unchanged size for a delta, preserve all 945 operations and ignore empty moves
+ok 128 - existing build: supply unchanged size for a delta, preserve all 945 operations and ignore empty moves
+  ---
+  duration_ms: 130.352666
+  type: 'test'
+  ...
+# Subtest: reject shrink and request a corrected delta against the unchanged build
+ok 129 - reject shrink and request a corrected delta against the unchanged build
+  ---
+  duration_ms: 1.643625
+  type: 'test'
+  ...
+# Subtest: invalid coordinates never commit or trigger more than one correction
+ok 130 - invalid coordinates never commit or trigger more than one correction
+  ---
+  duration_ms: 1.306958
+  type: 'test'
+  ...
+# Subtest: cancel before correction stops the second request
+ok 131 - cancel before correction stops the second request
+  ---
+  duration_ms: 10.600834
+  type: 'test'
+  ...
+# Subtest: Sponge 1: sparse palette and multibyte VarInts
+ok 132 - Sponge 1: sparse palette and multibyte VarInts
+  ---
+  duration_ms: 6.008167
+  type: 'test'
+  ...
+# Subtest: Sponge 2: sparse palette and multibyte VarInts
+ok 133 - Sponge 2: sparse palette and multibyte VarInts
+  ---
+  duration_ms: 9.839625
+  type: 'test'
+  ...
+# Subtest: Sponge 3: sparse palette and multibyte VarInts
+ok 134 - Sponge 3: sparse palette and multibyte VarInts
+  ---
+  duration_ms: 5.304333
+  type: 'test'
+  ...
+# Subtest: Reject broken and oversized schematics
+ok 135 - Reject broken and oversized schematics
+  ---
+  duration_ms: 2.546709
+  type: 'test'
+  ...
+# Subtest: Sakura Cottage has solids, glass, water, lights, occlusion and spill
+ok 136 - Sakura Cottage has solids, glass, water, lights, occlusion and spill
+  ---
+  duration_ms: 138.462584
+  type: 'test'
+  ...
+# Subtest: WorldEdit v1: player is at clipboard origin, independent of source coordinates
+ok 137 - WorldEdit v1: player is at clipboard origin, independent of source coordinates
+  ---
+  duration_ms: 1.245584
+  type: 'test'
+  ...
+# Subtest: WorldEdit v2: player is at clipboard origin, independent of source coordinates
+ok 138 - WorldEdit v2: player is at clipboard origin, independent of source coordinates
+  ---
+  duration_ms: 0.374458
+  type: 'test'
+  ...
+# Subtest: WorldEdit v3: player is at clipboard origin, independent of source coordinates
+ok 139 - WorldEdit v3: player is at clipboard origin, independent of source coordinates
+  ---
+  duration_ms: 0.258042
+  type: 'test'
+  ...
+# Subtest: Missing offsets use the WorldEdit corner default; corrupt ones do not invent an origin
+ok 140 - Missing offsets use the WorldEdit corner default; corrupt ones do not invent an origin
+  ---
+  duration_ms: 0.721792
+  type: 'test'
+  ...
+# Subtest: An occupied head block warns without moving the reference player
+ok 141 - An occupied head block warns without moving the reference player
+  ---
+  duration_ms: 0.413459
+  type: 'test'
+  ...
+# Subtest: Occupied guides follow edits inside an unchanged padded volume
+ok 142 - Occupied guides follow edits inside an unchanged padded volume
+  ---
+  duration_ms: 1.541375
+  type: 'test'
+  ...
+# Subtest: Facing only changes the way fixed world offsets are described
+ok 143 - Facing only changes the way fixed world offsets are described
+  ---
+  duration_ms: 0.158959
+  type: 'test'
+  ...
+# Subtest: requested mechanisms survive provider streaming and draft recovery
+ok 144 - requested mechanisms survive provider streaming and draft recovery
+  ---
+  duration_ms: 32.925209
+  type: 'test'
+  ...
+# Subtest: production requires external storage across releases
+ok 145 - production requires external storage across releases
+  ---
+  duration_ms: 677.867125
+  type: 'test'
+  ...
+# Subtest: grass, horizontal logs, facing and partial block mappings
+ok 146 - grass, horizontal logs, facing and partial block mappings
+  ---
+  duration_ms: 2.5385
+  type: 'test'
+  ...
+# Subtest: slabs crop side UVs rather than squeezing a whole tile
+ok 147 - slabs crop side UVs rather than squeezing a whole tile
+  ---
+  duration_ms: 2.017833
+  type: 'test'
+  ...
+# Subtest: original tiles are distinct, deterministic and preserve cutouts and translucent glass
+ok 148 - original tiles are distinct, deterministic and preserve cutouts and translucent glass
+  ---
+  duration_ms: 6.227959
+  type: 'test'
+  ...
+# Subtest: built-in wall pigments and vertex brightness do not mark block boundaries
+ok 149 - built-in wall pigments and vertex brightness do not mark block boundaries
+  ---
+  duration_ms: 3.30075
+  type: 'test'
+  ...
+# Subtest: reject oversized and malformed packs before decoding images
+ok 150 - reject oversized and malformed packs before decoding images
+  ---
+  duration_ms: 0.593292
+  type: 'test'
+  ...
+# Subtest: beacon renders separate glass, obsidian and emissive crystal surfaces in one cell
+ok 151 - beacon renders separate glass, obsidian and emissive crystal surfaces in one cell
+  ---
+  duration_ms: 0.463583
+  type: 'test'
+  ...
+# Subtest: beacon beam starts at the crystal only with a complete mineral base and open sky
+ok 152 - beacon beam starts at the crystal only with a complete mineral base and open sky
+  ---
+  duration_ms: 1.916083
+  type: 'test'
+  ...
+# Subtest: workshop, utility, terrain and architectural families compile with Java states
+ok 153 - workshop, utility, terrain and architectural families compile with Java states
+  ---
+  duration_ms: 26.474792
+  type: 'test'
+  ...
+# Subtest: rail curves, grades and crops derive from the final unsupported or supported cells
+ok 154 - rail curves, grades and crops derive from the final unsupported or supported cells
+  ---
+  duration_ms: 4.280417
+  type: 'test'
+  ...
+# Subtest: sign faces, banner patterns and books survive raw export and safe display
+ok 155 - sign faces, banner patterns and books survive raw export and safe display
+  ---
+  duration_ms: 5.146125
+  type: 'test'
+  ...
+# Subtest: machine capacities, furnace shorts, brewing fields, disabled slots and mob data
+ok 156 - machine capacities, furnace shorts, brewing fields, disabled slots and mob data
+  ---
+  duration_ms: 3.774292
+  type: 'test'
+  ...
+# Subtest: configuration-only changes retain other records and overlays discard stale settings
+ok 157 - configuration-only changes retain other records and overlays discard stale settings
+  ---
+  duration_ms: 3.645291
+  type: 'test'
+  ...
+# Subtest: reject illegal states, items, content and mismatched or conflicting settings
+ok 158 - reject illegal states, items, content and mismatched or conflicting settings
+  ---
+  duration_ms: 1.936833
+  type: 'test'
+  ...
+# Subtest: Java models have no overlapping coplanar faces pointing the same way
+ok 159 - Java models have no overlapping coplanar faces pointing the same way
+  ---
+  duration_ms: 58.201958
+  type: 'test'
+  ...
+# Subtest: walls, glass and roof fade without flooding a doorway or open courtyard
+ok 160 - walls, glass and roof fade without flooding a doorway or open courtyard
+  ---
+  duration_ms: 0.801709
+  type: 'test'
+  ...
+# Subtest: repeated toggles restore indices and materials without changing schematic or water
+ok 161 - repeated toggles restore indices and materials without changing schematic or water
+  ---
+  duration_ms: 1.885625
+  type: 'test'
+  ...
+1..161
+# tests 173
+# suites 0
+# pass 173
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 8959.159583

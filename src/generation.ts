@@ -417,7 +417,7 @@ export async function generate(
   signal: AbortSignal,
   previous: Plan | undefined,
   update: (info: Activity) => void,
-  draft?: (plan: Plan) => void,
+  draft?: (plan: Plan, reset?: boolean) => void,
   checkpoint: Checkpoint = { pages: [] },
   request: PlanRequest = requestPlan,
   checked?: () => void,
@@ -434,7 +434,7 @@ export async function generate(
   })
   const imported = previous && await importContext(previous)
   const current = previous ? `Current plan: ${JSON.stringify({...context(previous),imported})}\nUse global size [${previous.size}] unless expanding. Return only new ops in global coordinates, not a replacement model. Apply only this change: ` : ''
-  return stages(text, previous, checkpoint, signal, async (instruction, label) => {
+  return stages(text, previous, checkpoint, signal, async (instruction, label, stream) => {
     const planning = label === 'Planning sections'
     const messages = [
       { role: 'system', content: planning ? instruction : prompt + `
@@ -450,7 +450,7 @@ ${instruction}` },
       ),
     ]
     for (let attempt = 0; ; attempt++) {
-      const result = await request(messages, signal, info => update(label ? {...info, stage:label} : info), label ? undefined : draft, planning)
+      const result = await request(messages, signal, info => update(label ? {...info, stage:label} : info), label ? stream : draft, planning)
       signal.throwIfAborted()
       if (!result || typeof result !== 'object') return result
       if ('preserved' in result) throw Error('Unexpected import data from provider.')

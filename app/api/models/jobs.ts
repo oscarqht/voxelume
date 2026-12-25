@@ -6,7 +6,7 @@ import { preset } from '../../../src/interview.ts'
 import { capacity } from '../../../src/capacity.ts'
 import { type Activity } from '../../../src/plan-stream.ts'
 import { jobActive, type JobSnapshot, type JobStatus, type ModelJob } from '../../../src/model-job.ts'
-import type { Checkpoint } from '../../../src/sections.ts'
+import { previewOps, type Checkpoint } from '../../../src/sections.ts'
 import { generateResponse } from '../generate/provider.ts'
 import type { ResolvedProvider } from '../generate/settings.ts'
 import { json, transaction } from './storage.ts'
@@ -158,10 +158,10 @@ async function runJob(model: string, job: Row, controller: AbortController, prov
     signal.throwIfAborted()
     if (!result.ok) throw Error('Could not update job storage. Check disk space and retry.')
   }
-  let lastWrite = 0, dirty = false, current: Activity = { characters: 0 }, lastText = '', pending: ModelJob['preview']
+  let lastWrite = 0, dirty = false, current: Activity = { characters: 0 }, lastText = '', pending: (() => ModelJob['preview']) | undefined
   const flush = (force = false) => {
     if (!force && Date.now() - lastWrite < 350) return
-    const preview = pending ? JSON.stringify(pending) : null
+    const preview = JSON.stringify(pending?.()) ?? null
     owned(db => {
       db.prepare(`UPDATE model_jobs SET activity=?,preview=COALESCE(?,preview),
         preview_seq=preview_seq+?,seq=seq+1 WHERE id=?`).run(JSON.stringify(current), preview, Number(!!preview), job.id)
@@ -200,23 +200,27 @@ async function runJob(model: string, job: Row, controller: AbortController, prov
       dirty = true
       flush(important)
     }
-    const draft = (plan: Plan) => {
-      signal.throwIfAborted()
-      // Keep display-only snapshots bounded independently of the full plan and checkpoint.
-      if (!Array.isArray(plan?.ops) || !Array.isArray(plan.size)) return
-      const ops = plan.ops.slice(0, 2048).filter(op => validOperation(op, plan.size) &&
-        (blockState(op[1]) || /^floating_(water|lava)$/.test(op[1])))
-      if (!ops.some(op => op[1] !== 'air')) return
+    const previewFor = (plan: Plan): ModelJob['preview'] => {
       try {
-        const { cells, bytes } = capacity(plan.size, plan.ops.length + (base?.ops.length ?? 0))
-        if (cells * 48 + ops.length * 1024 < bytes) pending = { plan: { size: plan.size, ops } }
-        else if (!base && state.pages.length) {
+        const ops = previewOps(plan.ops).filter(op => validOperation(op, plan.size) &&
+          (blockState(op[1]) || /^floating_(water|lava)$/.test(op[1])))
+        if (!ops.length || (!base && !ops.some(op => op[1] !== 'air'))) return
+        const { cells, bytes } = capacity(plan.size, ops.length + (base?.ops.length ?? 0))
+        if (cells * 48 + ops.length * 1024 < bytes) return { plan: { size: plan.size, ops } }
+        if (!base && state.outline) {
           const scale = 4, size = plan.size.map(n => Math.ceil(n / scale))
-          if (size.reduce((a,b) => a*b, 1) * 48 + ops.length * 1024 < bytes) pending = { originalSize: plan.size,
+          if (size.reduce((a,b) => a*b, 1) * 48 + ops.length * 1024 < bytes) return { originalSize: plan.size,
             plan: { size, ops: ops.map(([kind, block, ...xyz]) => [kind, block, ...xyz.map(n => Math.floor(n / scale))] as Plan['ops'][number]) } }
         }
       } catch { /* An invalid draft cannot prevent final validation. */ }
-      if (pending) flush()
+    }
+    const draft = (plan: Plan, reset = false) => {
+      signal.throwIfAborted()
+      if (!Array.isArray(plan?.ops) || !Array.isArray(plan.size)) return
+      // Validate only the latest snapshot per flush. JSON null explicitly clears
+      // a rejected first page, while SQL NULL leaves the previous frame alone.
+      pending = () => previewFor(plan) ?? (reset ? null : undefined)
+      flush(reset)
     }
     const checked = () => {
       const data = JSON.stringify(state)
@@ -297,7 +301,8 @@ async function runJob(model: string, job: Row, controller: AbortController, prov
     })
   } catch (error) {
     transaction(db => {
-      if (pending) db.prepare(`UPDATE model_jobs SET preview=?,preview_seq=preview_seq+1 WHERE id=? AND status IN ${activeSQL}`).run(JSON.stringify(pending), job.id)
+      const preview = pending?.()
+      if (preview) db.prepare(`UPDATE model_jobs SET preview=?,preview_seq=preview_seq+1 WHERE id=? AND status IN ${activeSQL}`).run(JSON.stringify(preview), job.id)
       db.prepare(`UPDATE model_jobs SET status=CASE WHEN status='cancelling' THEN 'cancelled' ELSE 'failed' END,
         message=CASE WHEN status='cancelling' THEN 'Cancelled. The saved Model is unchanged.' ELSE ? END,
         replacement=NULL,selected=NULL,seq=seq+1 WHERE id=? AND status IN ${activeSQL}`).run(

@@ -482,6 +482,10 @@ export function bindGenerator(
             staleModel = model.rev !== rev
             const compatible = job && !staleModel && job.rev === model.rev && job.parent === model.active
             if (!job || (job.status !== 'completed' && !compatible)) restoreSaved()
+            if (compatible && job.preview === null && live) {
+              restoreSaved()
+              previewSeq = job.previewSeq
+            }
             if (compatible && job.preview && (current?.id !== job.id || previewSeq !== job.previewSeq)) {
               hideDraft()
               if (!live) {

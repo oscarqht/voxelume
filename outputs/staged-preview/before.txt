@@ -1,0 +1,17 @@
+✓ Running next.config.mjs took 9ms
+0 ms base complete operation sent via SSE
+1 ms adapter received complete operation
+3757 ms viewer: empty
+4002 ms pillar complete operation sent via SSE
+4004 ms adapter received complete operation
+6757 ms viewer: empty
+7008 ms pair complete operation sent via SSE
+7018 ms adapter received complete operation
+9755 ms viewer: empty
+10001 ms section 1 page 1 DONE
+10444 ms checked foundation: 191 blocks · Preview
+10444 ms crown complete operation sent via SSE
+10446 ms adapter received complete operation
+13753 ms viewer: 191 blocks · Preview
+14005 ms adapter received complete operation
+14112 ms saved

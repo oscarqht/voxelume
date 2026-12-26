@@ -63,7 +63,7 @@
           </div>
         </div>
         <div class="surface" id="modes" role="group" aria-label="Explore schematic" hidden>
-          <button id="overview" title="Back to orbit (Esc)"><i data-lucide="orbit"></i><span>Orbit</span></button>
+          <button id="overview" title="Back to Orbit"><i data-lucide="orbit"></i><span>Orbit</span></button>
           <button id="walk" aria-pressed="false" title="First person · Walk">
             <i data-lucide="footprints"></i><span>Walk</span>
           </button>
@@ -108,11 +108,11 @@
             <i data-lucide="rotate-ccw"></i>
           </button>
           <span class="desktop"><b>WASD</b> move</span><span class="desktop" id="vertical"></span>
-          <span class="desktop" id="look-tip">Drag to look</span>
-          <button id="lock" class="desktop" title="Lock mouse to look around">
+          <span id="look-tip" role="status">Drag to look</span>
+          <button id="lock" title="Lock mouse to look around">
             <i data-lucide="mouse-pointer-2"></i>Lock mouse
           </button>
-          <span class="touch">Drag to look</span>
+          <span id="touch-look-tip" class="touch">Drag to look</span>
           <span class="divider"></span><span id="coords" title="Position in blocks · X Y Z"></span>
           <button id="pov-full" title="Fullscreen" aria-label="Fullscreen">
             <i data-lucide="maximize"></i>

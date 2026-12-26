@@ -72,10 +72,14 @@ In Orbit, turn on **Placement** to see the standing player, facing arrow and X/Y
 
 Select **Walk** to enter the build at eye level, or **Fly** to pass through walls and floors. Movement uses one block per metre. Walk supports gravity, jumping, sliding against walls, and stepping up stairs and slabs. Step off the build to walk and jump on the surrounding floor at the base of the lowest visible blocks. Switching from Fly to Walk lands on the nearest surface below, including the floor, or returns to the start if obstructed. **Orbit** returns to your previous overview. A successful import resets the camera to Orbit.
 
+On desktop, selecting **Walk** or **Fly** in the toolbar locks the mouse so moving it turns the camera. Press **Esc** to release the cursor and stay in the current mode. **F** and double-tapping **Space** switch modes and preserve the current mouse-lock state. With the cursor free, drag the scene to look around or choose **Lock mouse** to capture it again. If the browser blocks mouse lock, the viewer shows the drag-to-look hint. Returning to **Orbit** or entering **VR** releases mouse lock.
+
+In **Walk**, move toward a one-block ledge to jump up automatically when there is headroom. This works with keyboard movement and the touch joystick. You can still jump manually, including with the left trigger in VR.
+
 | Action | Laptop | Touch | WebXR controllers |
 | --- | --- | --- | --- |
 | Move | WASD; Shift to sprint in Walk | Left joystick | Left stick, relative to headset direction |
-| Look | Drag, or Lock mouse; Esc releases | Drag the scene | Turn your head; right stick left/right turns 30° |
+| Look | Move the locked mouse, or drag with the cursor free | Drag the scene | Turn your head; right stick left/right turns 30° |
 | Switch Walk / Fly | Double-tap Space, F or toolbar | Toolbar | Right trigger |
 | Jump in Walk | Space | Jump | Left trigger |
 | Rise / descend in Fly | Space or E / Shift or Q | Hold Up / Down | Right stick up / down |

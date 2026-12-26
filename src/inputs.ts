@@ -60,7 +60,7 @@ export function bindExploration(stage: HTMLCanvasElement, explore: ReturnType<ty
     )
       return
     if (e.code === 'Escape') {
-      if (!document.pointerLockElement) explore.setMode('orbit')
+      if (document.pointerLockElement === stage) document.exitPointerLock()
       return
     }
     if (e.code === 'KeyF' && !e.repeat) toggleFlight()
@@ -116,20 +116,49 @@ export function bindExploration(stage: HTMLCanvasElement, explore: ReturnType<ty
       explore.look(e.movementX * 0.0025, e.movementY * 0.0025)
   })
   const lock = el('lock')
-  lock.hidden = !stage.requestPointerLock
-  lock.onclick = async () => {
+  const lookTip = el('look-tip')
+  let lockPending = false
+  let lockDenied = false
+  function updateMouseHint() {
+    const locked = document.pointerLockElement === stage
+    lock.hidden = locked || !stage.requestPointerLock
+    lookTip.textContent = locked
+      ? 'Mouse locked · Esc to release'
+      : lockDenied
+        ? 'Mouse lock unavailable · drag to look'
+        : 'Drag to look'
+  }
+  function lockFailed() {
+    if (!lockPending) return
+    lockPending = false
+    lockDenied = active()
+    updateMouseHint()
+  }
+  async function requestMouse() {
+    if (!active() || lockPending || document.pointerLockElement === stage) return
+    if (!stage.requestPointerLock) {
+      lockDenied = true
+      updateMouseHint()
+      return
+    }
+    lockPending = true
     try {
       await stage.requestPointerLock()
     } catch {
-      el('look-tip').textContent = 'Mouse lock unavailable · drag to look'
+      lockFailed()
     }
   }
+  lock.onclick = requestMouse
+  document.addEventListener('pointerlockerror', lockFailed)
   document.addEventListener('pointerlockchange', () => {
     const locked = document.pointerLockElement === stage
-    lock.hidden = locked || !stage.requestPointerLock
-    el('look-tip').textContent = locked ? 'Esc to release mouse' : 'Drag to look'
-    if (!locked) clear()
+    if (locked) {
+      lockPending = lockDenied = false
+      if (!active()) document.exitPointerLock()
+    } else clear()
+    updateMouseHint()
   })
+  updateMouseHint()
   function steer(e: PointerEvent) {
     if (e.pointerId !== stickID) return
     const rect = stick.getBoundingClientRect()
@@ -168,8 +197,14 @@ export function bindExploration(stage: HTMLCanvasElement, explore: ReturnType<ty
       sync()
     }
   }
-  el('walk').onclick = () => explore.setMode('walk')
-  el('fly').onclick = () => explore.setMode('fly')
+  for (const mode of ['walk', 'fly'] as const) {
+    el(mode).onclick = (e) => {
+      explore.setMode(mode)
+      const pointer = e instanceof PointerEvent ? e.pointerType : ''
+      if (e.isTrusted && (pointer === 'mouse' || (!pointer && matchMedia('(any-pointer: fine)').matches)))
+        void requestMouse()
+    }
+  }
   el('overview').onclick = () => explore.setMode('orbit')
   el('respawn').onclick = explore.reset
   el('pov-full').onclick = () => el('fullscreen').click()
@@ -193,7 +228,11 @@ export function bindExploration(stage: HTMLCanvasElement, explore: ReturnType<ty
       input.jump = false
       sync()
     }
-    if (!active() && document.pointerLockElement === stage) document.exitPointerLock()
+    if (!active()) {
+      lockDenied = false
+      if (document.pointerLockElement === stage) document.exitPointerLock()
+    }
+    updateMouseHint()
     document.body.classList.toggle('exploring', mode !== 'orbit')
     el('pov').hidden = !active()
     el('walk').ariaPressed = String(mode === 'walk')

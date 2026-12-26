@@ -10,6 +10,7 @@ export const radius = 0.28,
   step = 0.51,
   epsilon = 0.00001
 export const eyes = 1.62
+const jumpSpeed = 7.4
 
 function shapes(palette: string[]) {
   return palette.map((state, id) => {
@@ -118,7 +119,7 @@ export function player(world: World, floorY = 0) {
         }
     return top
   }
-  function horizontal(axis: 'x' | 'z', amount: number) {
+  function horizontal(axis: 'x' | 'z', amount: number, autoJump: boolean) {
     if (!amount) return
     const before = pos[axis]
     pos[axis] += amount
@@ -128,11 +129,18 @@ export function player(world: World, floorY = 0) {
       pos.y = top
       return
     }
+    const rise = top - pos.y
+    const clearLanding = autoJump && grounded && rise > step && rise <= 1 + epsilon &&
+      obstacle(pos.x, top, pos.z) === -Infinity
     pos[axis] = before
+    if (clearLanding && obstacle(pos.x, pos.y, pos.z, height + rise) === -Infinity) {
+      velocity = jumpSpeed
+      grounded = false
+    }
   }
-  function walk(dx: number, dz: number) {
-    horizontal('x', dx)
-    horizontal('z', dz)
+  function walk(dx: number, dz: number, autoJump = false) {
+    horizontal('x', dx, autoJump)
+    horizontal('z', dz, autoJump)
   }
   function land() {
     velocity = 0
@@ -168,13 +176,13 @@ export function player(world: World, floorY = 0) {
       return
     }
     if (jump && grounded) {
-      velocity = 7.4
+      velocity = jumpSpeed
       grounded = false
     }
     // Substep so even a slow frame cannot tunnel through a thin wall.
     const steps = Math.max(1, Math.ceil(dt * 120))
     for (let n = 0; n < steps; n++) {
-      walk(dx / steps, dz / steps)
+      walk(dx / steps, dz / steps, !vr)
       velocity = Math.max(-18, velocity - (20 * dt) / steps)
       const y = pos.y + (velocity * dt) / steps
       const top = obstacle(pos.x, y, pos.z)

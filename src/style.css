@@ -1056,6 +1056,24 @@ body:not(.exploring) #overview,
     bottom: max(10px, env(safe-area-inset-bottom));
   }
 }
+@media (any-pointer: fine) {
+  #guide {
+    width: max-content;
+    max-width: calc(100% - 16px);
+  }
+  #pov #touch-look-tip {
+    display: none;
+  }
+  #look-tip {
+    white-space: normal;
+  }
+}
+@media (not (any-pointer: fine)) {
+  #look-tip,
+  #lock {
+    display: none;
+  }
+}
 @media (max-width: 355px) {
   #modes button {
     padding: 0 5px;

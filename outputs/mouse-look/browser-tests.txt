@@ -1,0 +1,78 @@
+
+> voxelume@1.0.0 test:browser
+> node tests/browser.mjs && node tests/explore.mjs && node tests/navigation.mjs && node tests/generator.mjs && node tests/models-browser.mjs && node tests/model-selection.mjs
+
+✓ Running next.config.mjs took 11ms
+Production build: player, orientation, dimensions and Orbit restoration OK
+Offline: orbit, camera presets, zoom controls and sunset PNG export OK
+Walked off imported blocks onto the floor with shadows disabled
+Lighting controls, invalid file recovery, v2 import, sample reload, mobile layout and zero offline HTTP requests OK
+✓ Running next.config.mjs took 11ms
+web: Walk and Fly auto-lock, Esc keeps mode, manual recapture, keyboard toggles and Orbit release OK
+offline: Walk and Fly auto-lock, Esc keeps mode, manual recapture, keyboard toggles and Orbit release OK
+Pointer-lock denial hint and drag-to-look fallback, keyboard movement, jump, flight and respawn OK
+Mobile joystick + simultaneous look, ascend/descend and release OK
+Quest 3 emulator: WebXR entry releases mouse, walk, fly toggle, lift, snap turn and session exit OK
+walk centred block coordinates {"before":{"eye":[42.91852768634042,32.14873824043033,69.35051048476382],"direction":[-0.4542012908645499,-0.3984221849689037,-0.7968443699378074]},"after":{"eye":[42.91852768634041,32.14873824043033,69.35051048476382],"direction":[-0.45420129086455,-0.3984221849689038,-0.7968443699378075]}}
+walk: locked mouse movement changes camera yaw and pitch independently
+walk blocks/sec {"rows":[{"key":"KeyW","normal":4.3,"repeat":4.3,"boost":21.5,"released":0,"late":4.3,"refocused":4.3},{"key":"KeyA","normal":4.3,"repeat":4.3,"boost":21.5,"released":0,"late":4.3,"refocused":4.3},{"key":"KeyS","normal":4.3,"repeat":4.3,"boost":21.5,"released":0,"late":4.3,"refocused":4.3},{"key":"KeyD","normal":4.3,"repeat":4.3,"boost":21.5,"released":0,"late":4.3,"refocused":4.3}],"diagonal":21.5,"remaining":4.3,"stopped":0,"modeCleared":true}
+fly centred block coordinates {"before":{"eye":[42.91852768634042,32.14873824043033,69.35051048476382],"direction":[-0.4542012908645499,-0.3984221849689037,-0.7968443699378074]},"after":{"eye":[42.91852768634041,32.14873824043033,69.35051048476382],"direction":[-0.45420129086455,-0.3984221849689038,-0.7968443699378075]}}
+fly: locked mouse movement changes camera yaw and pitch independently
+fly blocks/sec {"rows":[{"key":"KeyW","normal":6,"repeat":6,"boost":30,"released":0,"late":6,"refocused":6},{"key":"KeyA","normal":6,"repeat":6,"boost":30,"released":0,"late":6,"refocused":6},{"key":"KeyS","normal":6,"repeat":6,"boost":30,"released":0,"late":6,"refocused":6},{"key":"KeyD","normal":6,"repeat":6,"boost":30,"released":0,"late":6,"refocused":6}],"diagonal":30,"remaining":6,"stopped":0,"modeCleared":true}
+✓ Running next.config.mjs took 10ms
+
+page.waitForSelector: Timeout 12000ms exceeded.
+Call log:
+  - waiting for locator('.ml-tools button') to be visible
+    26 × locator resolved to 3 elements. Proceeding with the first one: <button class="" type="button">Test Model ▾</button>
+
+    at newModel (/Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-auto-mouse-look/tests/generator.mjs:140:16)
+    at async file:///Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-auto-mouse-look/tests/generator.mjs:154:3 {
+  log: [
+    "  - waiting for locator('.ml-tools button') to be visible",
+    '    26 × locator resolved to 3 elements. Proceeding with the first one: <button class="" type="button">Test Model ▾</button>'
+  ],
+  name: 'TimeoutError'
+}
+⨯ uncaughtException:  page.waitForSelector: Timeout 12000ms exceeded.
+Call log:
+  - waiting for locator('.ml-tools button') to be visible
+    26 × locator resolved to 3 elements. Proceeding with the first one: <button class="" type="button">Test Model ▾</button>
+
+    at newModel (/Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-auto-mouse-look/tests/generator.mjs:140:16)
+    at async file:///Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-auto-mouse-look/tests/generator.mjs:154:3 {
+  log: [
+    "  - waiting for locator('.ml-tools button') to be visible",
+    '    26 × locator resolved to 3 elements. Proceeding with the first one: <button class="" type="button">Test Model ▾</button>'
+  ],
+  name: 'TimeoutError'
+}
+✓ Running next.config.mjs took 10ms
+Isolated production browser test; AI responses simulated
+empty
+create
+generate-panel
+generated
+export
+hover
+move
+import
+refine-panel
+refinement-saved
+Refinement recording: 6.35–10.38 seconds
+restored
+Second session restored image/video turn
+switcher
+isolated
+versions
+preview
+restore
+clear
+home
+search
+project
+delete-project
+delete-model
+PASS: organization, direct AI creation/refinement, session persistence, switching, preview, restore, clearing, search and deletion
+✓ Running next.config.mjs took 10ms
+Selection, group drop, reload, single drop, open and live themes passed

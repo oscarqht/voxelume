@@ -1,14 +1,23 @@
 import { chromium } from 'playwright'
 import { preview } from './site.mjs'
-import { readFile } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
+import { write, Int16, Int32 } from 'nbtify'
 
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
 const site = await preview()
 const errors = []
 const desktop = new URL('../outputs/Voxelume.html', import.meta.url).href
-async function open(width, height, touch = false, vr = false) {
-  const p = await browser.newPage({ viewport: { width, height }, hasTouch: touch, isMobile: touch })
+const web = site.url + '/?viewer'
+const artifacts = process.env.MOUSE_LOOK_ARTIFACTS
+async function open(width, height, touch = false, vr = false, url = vr ? web : desktop, record = false) {
+  const viewport = { width, height }
+  const p = await browser.newPage({
+    viewport,
+    hasTouch: touch,
+    isMobile: touch,
+    recordVideo: record ? { dir: artifacts, size: viewport } : undefined,
+  })
   p.setDefaultTimeout(9000)
   p.on('pageerror', (e) => {
     errors.push(e.message)
@@ -28,7 +37,7 @@ async function open(width, height, touch = false, vr = false) {
         `\nwindow.device=new IWER.XRDevice(IWER.metaQuest3);device.stereoEnabled=true;device.installRuntime({forceInstall:true});`,
     })
   }
-  await p.goto(vr ? site.url + '/?viewer' : desktop)
+  await p.goto(url)
   await p.locator('#walk').waitFor()
   return p
 }
@@ -38,17 +47,111 @@ const moved = (p, axis, target, dir = 1) =>
     ([i, t, d]) => d * (Number(document.querySelector('#coords').textContent.split('/')[i]) - t) > 0,
     [axis, target, dir],
   )
+const lockState = (p, locked) => p.waitForFunction(
+  (expected) => (document.pointerLockElement === document.querySelector('#stage')) === expected,
+  locked,
+)
+const selected = (p, mode) => p.locator(`#${mode}[aria-pressed=true]`).waitFor()
+const ledge = new Int8Array(7 * 7 * 2)
+ledge.fill(1, 0, 49)
+ledge.fill(1, 49 + 3 * 7, 49 + 4 * 7)
+const jumpFixture = await write({
+  Width: new Int16(7),
+  Height: new Int16(2),
+  Length: new Int16(7),
+  Version: new Int32(2),
+  Palette: { 'minecraft:air': new Int32(0), 'minecraft:stone': new Int32(1) },
+  BlockData: ledge,
+}, { rootName: 'Schematic', compression: 'gzip' })
+
 try {
+  if (artifacts) await mkdir(artifacts, { recursive: true })
+  for (const [label, url] of [['web', web], ['offline', desktop]]) {
+    const record = !!artifacts && label === 'web'
+    const page = await open(1280, 720, false, false, url, record)
+    for (const mode of ['walk', 'fly']) {
+      const button = await page.locator(`#${mode}`).boundingBox()
+      await page.click(`#${mode}`)
+      await lockState(page, true)
+      await selected(page, mode)
+      await page.getByText('Mouse locked · Esc to release').waitFor()
+      await page.keyboard.press('r')
+      if (record && mode === 'fly') {
+        const [, height] = await position(page)
+        await page.keyboard.down('e')
+        await moved(page, 1, height + 5)
+        await page.keyboard.up('e')
+      }
+      const dx = mode === 'walk' ? -100 : 90
+      await page.mouse.move(button.x + button.width / 2 + dx, button.y + button.height / 2 + 55, { steps: 10 })
+      if (record) {
+        await page.waitForTimeout(800)
+        await page.screenshot({ path: `${artifacts}/${mode}.png` })
+      }
+      await page.keyboard.press('Escape')
+      await lockState(page, false)
+      await selected(page, mode)
+      await page.locator('#lock').waitFor()
+      if (record) await page.waitForTimeout(850)
+    }
+    // Keyboard mode changes keep the current capture state.
+    await page.keyboard.press('f')
+    await selected(page, 'walk')
+    await lockState(page, false)
+    await page.click('#lock')
+    await lockState(page, true)
+    await page.keyboard.press('f')
+    await selected(page, 'fly')
+    await lockState(page, true)
+    for (const mode of ['walk', 'fly']) {
+      await page.keyboard.press('Space')
+      await page.keyboard.press('Space')
+      await selected(page, mode)
+      await lockState(page, true)
+    }
+    await page.locator('#overview').press('Enter')
+    await lockState(page, false)
+    await page.locator('nav').waitFor()
+    await page.setInputFiles('#picker', { name: 'Auto jump.schem', mimeType: 'application/octet-stream', buffer: Buffer.from(jumpFixture) })
+    await page.waitForFunction(() => document.querySelector('#count').textContent === '56 blocks')
+    await page.click('#walk')
+    await selected(page, 'walk')
+    await page.keyboard.press('r')
+    await page.keyboard.down('w')
+    try {
+      await moved(page, 1, 2.1)
+      await moved(page, 2, 4, -1)
+    } finally {
+      await page.keyboard.up('w')
+    }
+    console.log(`${label}: Walk auto-jumps onto a one-block ledge with movement input alone`)
+    await page.close()
+    if (record) {
+      await page.video().saveAs(`${artifacts}/mouse-look.webm`)
+      await page.video().delete()
+    }
+    console.log(`${label}: Walk and Fly auto-lock, Esc keeps mode, manual recapture, keyboard toggles and Orbit release OK`)
+  }
+
   const p = await open(1366, 800)
   await p.click('#vr')
   await p.getByText(/No immersive headset/).waitFor()
   await p.click('#close-vr')
+  // Older browsers report denial through an event and return no Promise.
+  await p.locator('#stage').evaluate((stage) => {
+    stage.requestPointerLock = () => {
+      setTimeout(() => document.dispatchEvent(new Event('pointerlockerror')))
+    }
+  })
   await p.click('#walk')
+  await p.getByText('Mouse lock unavailable · drag to look').waitFor()
+  await lockState(p, false)
   // Jump and respawn assertions below use the grounded spawn, not the airborne Orbit pose.
   await p.keyboard.press('r')
   await p.waitForTimeout(500)
   const start = await position(p)
   await p.screenshot({ path: 'outputs/walk.png' })
+  if (artifacts) await p.screenshot({ path: `${artifacts}/drag-fallback.png` })
   await p.click('#export-model')
   const [download] = await Promise.all([p.waitForEvent('download'), p.click('#save')])
   const image = await readFile(await download.path())
@@ -58,12 +161,6 @@ try {
   await p.keyboard.press('f')
   assert.equal(await p.getAttribute('#walk', 'aria-pressed'), 'true')
   await p.click('#close')
-  await p.click('#lock')
-  await p.waitForFunction(() => document.pointerLockElement === document.querySelector('#stage'))
-  await p.locator('#lock').waitFor({ state: 'hidden' })
-  await p.evaluate(() => document.exitPointerLock())
-  await p.locator('#lock').waitFor({ state: 'visible' })
-  assert.ok(await p.evaluate(() => !document.pointerLockElement))
   await p.keyboard.down('w')
   await moved(p, 2, start[2] - 0.4, -1)
   await p.keyboard.up('w')
@@ -84,6 +181,7 @@ try {
     await p.keyboard.press('Space')
     await p.keyboard.press('Space')
     await p.locator(`#${mode}[aria-pressed=true]`).waitFor()
+    await lockState(p, false)
   }
   await p.keyboard.press('r')
   await p.waitForTimeout(180)
@@ -95,13 +193,24 @@ try {
   await p.keyboard.down('w')
   await moved(p, 0, start[0] + 0.3)
   await p.keyboard.up('w')
-  await p.keyboard.press('Escape')
+  await p.click('#overview')
   assert.ok(await p.isVisible('nav'))
   assert.ok(await p.isVisible('aside'))
+  await p.locator('#stage').evaluate((stage) => {
+    stage.requestPointerLock = () => Promise.reject(new DOMException('Denied'))
+  })
+  await p.click('#fly')
+  await selected(p, 'fly')
+  await p.getByText('Mouse lock unavailable · drag to look').waitFor()
+  await lockState(p, false)
+  await p.locator('#stage').evaluate((stage) => delete stage.requestPointerLock)
+  await p.click('#lock')
+  await lockState(p, true)
   await p.close()
-  console.log('Keyboard walk, jump, flight, mouse look, respawn, VR fallback and orbit restore OK')
+  console.log('Pointer-lock denial hint and drag-to-look fallback, keyboard movement, jump, flight and respawn OK')
   const phone = await open(390, 844, true)
   await phone.tap('#walk')
+  await lockState(phone, false)
   await phone.tap('#respawn')
   await phone.waitForTimeout(350)
   await phone.screenshot({ path: 'outputs/walk-mobile.png' })
@@ -116,6 +225,7 @@ try {
   await moved(phone, 0, start[0] + 0.2)
   await touch('touchEnd')
   await phone.tap('#fly')
+  await lockState(phone, false)
   for (const [selector, dir] of [
     ['#up', 1],
     ['#down', -1],
@@ -134,10 +244,16 @@ try {
   await phone.close()
   console.log('Mobile joystick + simultaneous look, ascend/descend and release OK')
   const vr = await open(960, 640, false, true)
-  await vr.click('#vr')
-  await vr.click('#start-vr')
+  await vr.click('#walk')
+  await lockState(vr, true)
+  await vr.keyboard.press('r')
+  await vr.locator('#vr').press('Enter')
+  await vr.locator('#start-vr').waitFor()
+  await lockState(vr, true)
+  await vr.locator('#start-vr').press('Enter')
   try {
     await vr.waitForSelector('#vr[aria-label="Exit VR"]', { state: 'attached' })
+    await lockState(vr, false)
     await vr.waitForTimeout(500)
     await vr.screenshot({ path: 'outputs/vr-emulated.png' })
     const views = await vr.evaluate(async () => {
@@ -179,7 +295,7 @@ try {
     await vr.locator('#overview:enabled').waitFor()
     await vr.click('#overview')
     await vr.locator('nav').waitFor()
-    console.log('Quest 3 emulator: WebXR entry, walk, fly toggle, lift, snap turn and session exit OK')
+    console.log('Quest 3 emulator: WebXR entry releases mouse, walk, fly toggle, lift, snap turn and session exit OK')
   } catch (err) {
     console.log(
       await vr.evaluate(() => [
@@ -191,6 +307,9 @@ try {
     throw err
   }
   assert.deepEqual(errors, [])
+} catch (err) {
+  process.exitCode = 1
+  throw err
 } finally {
   await browser.close()
   await site.close()

@@ -1,0 +1,8 @@
+✓ Running next.config.mjs took 7ms
+web: Walk auto-jumps onto a one-block ledge with movement input alone
+web: Walk and Fly auto-lock, Esc keeps mode, manual recapture, keyboard toggles and Orbit release OK
+offline: Walk auto-jumps onto a one-block ledge with movement input alone
+offline: Walk and Fly auto-lock, Esc keeps mode, manual recapture, keyboard toggles and Orbit release OK
+Pointer-lock denial hint and drag-to-look fallback, keyboard movement, jump, flight and respawn OK
+Mobile joystick + simultaneous look, ascend/descend and release OK
+Quest 3 emulator: WebXR entry releases mouse, walk, fly toggle, lift, snap turn and session exit OK

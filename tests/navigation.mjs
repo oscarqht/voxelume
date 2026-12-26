@@ -23,10 +23,16 @@ const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsa
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
   page.on('pageerror', e => console.error(e.message))
-  await page.setContent(html.replace(/<script type="module">[\s\S]*?<\/script>/,
-    () => `<script type="module">${script.replaceAll('</script', '<\\/script')}</script>`))
+  const url = 'http://localhost/voxelume-navigation'
+  await page.route(url, route => route.fulfill({
+    contentType: 'text/html',
+    body: html.replace(/<script type="module">[\s\S]*?<\/script>/,
+      () => `<script type="module">${script.replaceAll('</script', '<\\/script')}</script>`),
+  }))
+  await page.goto(url)
   await page.locator('#walk').waitFor({ timeout: 8000 })
-  await mkdir('outputs/navigation', { recursive: true })
+  const screenshots = !process.env.MOUSE_LOOK_ARTIFACTS
+  if (screenshots) await mkdir('outputs/navigation', { recursive: true })
   // Advance the actual render loop one frame at a time for first-frame comparisons.
   await page.evaluate(async () => {
     const queue = []
@@ -35,7 +41,7 @@ try {
     await new Promise(resolve => raf(() => raf(resolve)))
     window.frameStep = () => queue.splice(0).forEach(cb => cb(performance.now()))
   })
-  const shot = mode => page.screenshot({ path: `outputs/navigation/${mode}.png` })
+  const shot = mode => screenshots && page.screenshot({ path: `outputs/navigation/${mode}.png` })
   await shot('orbit')
   for (const mode of ['walk', 'fly']) {
     const pose = await page.evaluate(mode => {
@@ -53,6 +59,26 @@ try {
     for (const key of ['eye', 'direction'])
       pose.before[key].forEach((v, i) => assert.ok(Math.abs(v - pose.after[key][i]) < 1e-10))
     await shot(mode)
+    const button = await page.locator(`#${mode}`).boundingBox()
+    await page.click(`#${mode}`)
+    await page.getByText('Mouse locked · Esc to release').waitFor({ timeout: 9000 })
+    const direction = () => page.evaluate(() => {
+      window.frameStep()
+      const { camera } = window.probe.explore
+      return camera.getWorldDirection(camera.position.clone()).toArray()
+    })
+    const x = button.x + button.width / 2, y = button.y + button.height / 2
+    const before = await direction()
+    await page.mouse.move(x - 100, y)
+    const horizontal = await direction()
+    assert.ok(Math.hypot(horizontal[0] - before[0], horizontal[2] - before[2]) > 0.1, `${mode} yaw`)
+    assert.ok(Math.abs(horizontal[1] - before[1]) < 1e-10)
+    await page.mouse.move(x - 100, y + 80)
+    const vertical = await direction()
+    assert.ok(Math.abs(vertical[1] - horizontal[1]) > 0.05, `${mode} pitch`)
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => !document.pointerLockElement, null, { polling: 50, timeout: 9000 })
+    console.log(`${mode}: locked mouse movement changes camera yaw and pitch independently`)
     const speeds = await page.evaluate(() => {
       const { explore } = window.probe
       const send = (code, type = 'keydown', repeat = false, time = 100) => {

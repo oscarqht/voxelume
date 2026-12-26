@@ -1,0 +1,17 @@
+desktop door-closed Open
+desktop door-open Close
+W crossed doorway from z=8.2 to 3.613620000000002
+desktop through Close
+desktop behind Open
+desktop trapdoor-closed Open
+desktop trapdoor-open Close
+desktop gate-closed Open
+desktop gate-open Close
+PASS: session retained in Fly/Orbit/Walk; reload reset; no page errors
+touch door-closed Open
+touch door-open Close
+touch trapdoor-closed Open
+touch trapdoor-open Close
+touch gate-closed Open
+touch gate-open Close
+PASS: session retained in Fly/Orbit/Walk; reload reset; no page errors

@@ -20,6 +20,7 @@ function world() {
 test('Walk collides with glass; free flight goes through and can land again', () => {
   const w = world()
   w.ids[25 + 2 + 5 * 2] = 4
+  w.ids[50 + 2 + 5 * 2] = 4
   const p = player(w)
   p.move({ ...rest, forward: 1 }, 0, 0.6, false)
   assert.ok(p.pos.z >= 3.28 && p.pos.z < 3.33)
@@ -33,6 +34,25 @@ test('Walk collides with glass; free flight goes through and can land again', ()
   p.land()
   assert.equal(p.pos.x, -50)
   assert.equal(p.pos.y, 0)
+})
+test('Walk auto-jumps onto a one-block obstacle with space to take off and land', () => {
+  const w = world()
+  w.ids[25 + 2 + 5 * 3] = 1
+  const forward = { ...rest, forward: 1 }
+  const p = player(w)
+  p.move(forward, 0, 0.42, false)
+  assert.ok(p.pos.y > 2 && p.pos.z < 4)
+  p.move(rest, 0, 0.5, false)
+  assert.equal(p.pos.y, 2)
+  for (const [ceiling, vr] of [[75 + 2 + 5 * 4, false], [75 + 2 + 5 * 3, false], [0, true]]) {
+    const blocked = world()
+    blocked.ids[25 + 2 + 5 * 3] = 1
+    if (ceiling) blocked.ids[ceiling] = 1
+    const p = player(blocked)
+    p.move(forward, 0, 0.8, false, vr)
+    assert.equal(p.pos.y, 1)
+    assert.ok(p.pos.z >= 4.28)
+  }
 })
 test('Half steps, stairs and head clearance', () => {
   for (const [id, y] of [
@@ -145,6 +165,7 @@ for (const mode of ['walk', 'fly']) {
 test('boosted Walk cannot tunnel through glass', () => {
   const w = world()
   w.ids[25 + 2 + 5 * 2] = 4
+  w.ids[50 + 2 + 5 * 2] = 4
   const p = player(w)
   p.move({ ...rest, forward: 1, boost: true }, 0, 0.6, false)
   assert.ok(p.pos.z >= 3.28 && p.pos.z < 3.46)

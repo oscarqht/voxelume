@@ -1,0 +1,32 @@
+Voxelume: double-click/double-tap to center the Orbit pivot
+
+[browser] quick ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version) accelerated
+PASS production web viewer loaded sample; renderer=ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)
+PASS offline file loaded sample; renderer=ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)
+PASS single mouse click does not set a pivot or move the camera
+PASS left off-center surface -3.70,2.79,6.00; centered without changing heading, orbit radius 76.01, NDC drift 5.75e-15
+PASS right off-center surface 16.27,-0.71,-2.31; centered without changing heading, orbit radius 89.26, NDC drift 1.20e-9
+PASS blank double-click, right-button pan, Pan mode double-click and wheel zoom preserve selected world point
+PASS double-tap selects and centers; single tap and two-finger pinch do not
+PASS auto-rotate and looping capture follow the selected point; export starts at current pose
+PASS creature placement gestures do not change the Orbit anchor
+PASS Walk and Fly activate and ignore Orbit selection; return preserves anchor
+PASS emulated Quest 3 stereo session starts and ends without replacing the anchor
+PASS fit, preset and replacement model restore ordinary framing
+
+Video capture:
+[browser] full ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version) accelerated
+PASS left off-center surface -3.70,2.79,6.00; centered without changing heading, orbit radius 76.01, NDC drift 5.08e-15
+PASS right off-center surface 16.27,-0.71,-2.31; centered without changing heading, orbit radius 89.26, NDC drift 7.62e-14
+
+ℹ tests 182
+ℹ suites 0
+ℹ pass 182
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9096.31475
+TypeScript, Next.js production build, and Vite single-file offline packaging: PASS
+Vite reported a chunk-size warning (>500 kB).
+No CPU fallback warnings. Touch and Quest 3 were emulated.

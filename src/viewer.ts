@@ -11,7 +11,7 @@ import { exploration } from './explore.ts'
 import { fallingLeaves } from './leaves.ts'
 import type { World } from './movement.ts'
 import * as T from 'three'
-import { AnchoredOrbitControls, OrbitCamera, orbitTap } from './orbit-anchor.ts'
+import { AnchoredOrbitControls, OrbitCamera, orbitDoubleTap } from './orbit-anchor.ts'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
@@ -621,7 +621,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   scene.add(creatures.group)
   bindInventories(canvas, model, () => pass.camera, () => saved ? draftWorld : gridWorld)
   const anchorRay = new T.Raycaster(), anchorCursor = new T.Vector2(), eyePoint = new T.Vector3()
-  const cancelAnchorTap = orbitTap(canvas, e => !!gridWorld && !saved && !capturing &&
+  const cancelAnchorTap = orbitDoubleTap(canvas, e => !!gridWorld && !saved && !capturing &&
     controls.enabled && !explore.presenting && !creatures.active &&
     !document.pointerLockElement && !document.querySelector('dialog[open]') &&
     (e.pointerType === 'touch' ? controls.touches.ONE === T.TOUCH.ROTATE : controls.mouseButtons.LEFT === T.MOUSE.ROTATE), (x, y) => {
@@ -636,11 +636,21 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         return depth >= camera.near && depth <= camera.far
       })
     if (!hit) return
+    // Finish any old gesture inertia before framing the new pivot.
+    controls.enableDamping = false
+    controls.update(0)
+    controls.enableDamping = true
+    // Slide the camera parallel to the screen, retaining heading and depth.
+    // Unproject through the actual canvas center, including panel view offsets.
+    const depth = eyePoint.copy(hit.point).project(camera).z
+    camera.position.add(hit.point).sub(eyePoint.set(0, 0, depth).unproject(camera))
     camera.aimAtAnchor(hit.point)
     controls.target.copy(hit.point)
-    // An already zoomed view can sit outside the normal range of the new pivot.
-    controls.minDistance = Math.min(.2, hit.distance)
-    controls.maxDistance = Math.max(controls.maxDistance, hit.distance)
+    const distance = camera.position.distanceTo(hit.point)
+    controls.minDistance = Math.min(.2, distance)
+    controls.maxDistance = Math.max(controls.maxDistance, distance)
+    controls.update(0)
+    invalidate()
   })
   function clearStage() {
     if (saved) return

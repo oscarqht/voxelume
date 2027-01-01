@@ -62,7 +62,7 @@ try {
     '\nwindow.device = new IWER.XRDevice(IWER.metaQuest3); device.stereoEnabled = true; device.installRuntime({ forceInstall: true });' })
   await ready('https://orbit-anchor.test/')
   if (deliver) await page.evaluate(() => {
-    // Demo-only cursor to make the two clicks and drag paths visible in the video.
+    // Demo-only cursor to make the double-clicks and drag paths visible in the video.
     const dot = document.createElement('div')
     dot.style.cssText = 'position:fixed;z-index:9999;pointer-events:none;width:14px;height:14px;border-radius:50%;border:2px solid white;background:#1368c9;box-shadow:0 0 0 1px #183a61;translate:-50% -50%;visibility:hidden'
     document.body.append(dot)
@@ -111,18 +111,29 @@ try {
     }
     await page.mouse.up({ button })
   }
+  const doubleClick = p => page.mouse.dblclick(p.x, p.y, { delay: 50 })
+  if (!deliver) {
+    const p = await point('left'), before = await pose()
+    await page.mouse.click(p.x, p.y)
+    assert.deepEqual((await pose()).anchor, before.anchor)
+    near((await pose()).eye, before.eye)
+    await wait(550)
+    console.log('PASS single mouse click does not set a pivot or move the camera')
+  }
   await shot('before')
   let selected
   for (const [side, dx, dy] of [['left', 92, 24], ['right', -105, -22]]) {
     await settle()
     const p = await point(side, selected?.world), before = await pose()
-    await page.mouse.click(p.x, p.y)
+    await doubleClick(p)
     await wait(deliver ? 750 : 120)
     const picked = await pose()
     near(picked.anchor, p.world)
-    near(picked.eye, before.eye)
+    assert.ok(distance(picked.eye, before.eye) > 1)
     near(picked.q, before.q)
     const screen = await project(p.world), radius = distance(picked.eye, p.world)
+    near(screen, [0, 0])
+    await shot(`centered-${side}`)
     await drag(p, dx, dy)
     await wait(deliver ? 1000 : 350)
     const rotated = await pose()
@@ -131,14 +142,14 @@ try {
     const error = distance(screen, await project(p.world))
     assert.ok(error < 1e-6)
     near(rotated.target, p.world)
-    console.log(`PASS ${side} off-center surface ${p.world.map(x => x.toFixed(2))}; no pose jump, orbit radius ${radius.toFixed(2)}, NDC drift ${error.toExponential(2)}`)
+    console.log(`PASS ${side} off-center surface ${p.world.map(x => x.toFixed(2))}; centered without changing heading, orbit radius ${radius.toFixed(2)}, NDC drift ${error.toExponential(2)}`)
     selected = p
     await shot(`after-${side}`)
   }
   if (!deliver) {
     const stillSelected = async () => near((await pose()).anchor, selected.world)
     const blank = await point('left', undefined, true)
-    await page.mouse.click(blank.x, blank.y)
+    await doubleClick(blank)
     await stillSelected()
     const p = await point('left')
     await drag(p, 56, 15, 'right')
@@ -150,15 +161,18 @@ try {
     await wait()
     await stillSelected()
     await page.locator('#pan').click()
-    await page.mouse.click(p.x, p.y)
+    await doubleClick(p)
     await stillSelected()
     await page.locator('#orbit').click()
-    console.log('PASS blank click, right-button pan, pan mode click and wheel zoom preserve selected world point')
+    console.log('PASS blank double-click, right-button pan, Pan mode double-click and wheel zoom preserve selected world point')
 
     await settle()
     const tap = await point('right', selected.world)
     await page.touchscreen.tap(tap.x, tap.y)
+    await stillSelected()
+    await page.touchscreen.tap(tap.x, tap.y)
     near((await pose()).anchor, tap.world)
+    near(await project(tap.world), [0, 0])
     selected = tap
     const cdp = await context.newCDPSession(page)
     const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
@@ -167,7 +181,7 @@ try {
     await touch('touchMove', [{ ...fingers[0], x: tap.x - 25 }, { ...fingers[1], x: tap.x + 65 }])
     await touch('touchEnd', [])
     await stillSelected()
-    console.log('PASS single-finger touch selects; two-finger pinch does not')
+    console.log('PASS double-tap selects and centers; single tap and two-finger pinch do not')
 
     await settle()
     await page.locator('#spin').click()
@@ -212,7 +226,7 @@ try {
     for (const mode of ['walk', 'fly']) {
       await page.locator(`#${mode}`).click()
       await page.waitForFunction(mode => window.anchorProbe.explore.mode === mode, mode)
-      await page.mouse.click(edit.x, edit.y)
+      await doubleClick(edit)
       await stillSelected()
       await page.locator('#overview').press('Enter')
       await page.waitForFunction(() => window.anchorProbe.explore.mode === 'orbit')
@@ -238,18 +252,20 @@ try {
     assert.equal((await pose()).anchor, undefined)
     await wait(500) // Let the layout settle after returning from XR.
     const fit = await pose(), q = await point('right')
-    await page.mouse.click(q.x, q.y)
+    await doubleClick(q)
+    near((await pose()).anchor, q.world)
     await page.locator('#fit').click()
     await wait(350)
     const refit = await pose()
     near(refit.q, fit.q)
     assert.ok(distance(refit.target, fit.target) < 1 && distance(refit.eye, fit.eye) < 1)
-    await page.mouse.click(q.x, q.y)
+    await doubleClick(q)
+    near((await pose()).anchor, q.world)
     await page.locator('#views > button').click()
     await page.locator('#angles').getByRole('button', { name: 'Front', exact: true }).click()
     assert.equal((await pose()).anchor, undefined)
     const next = await point('left')
-    await page.mouse.click(next.x, next.y)
+    await doubleClick(next)
     assert.ok((await pose()).anchor)
     await page.locator('#picker').setInputFiles('outputs/Cottage.schem')
     await page.waitForFunction(() => document.querySelector('#name').textContent === 'Cottage.schem')

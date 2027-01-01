@@ -1,0 +1,38 @@
+Voxelume — Orbit surface pivot verification
+Base dd722c62ed6e2018a9c9cec7e17f25da5d80269c
+
+WebGL browser checks (quick mode)
+[browser] quick ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version) accelerated
+PASS production web viewer loaded sample; renderer=ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)
+PASS offline file loaded sample; renderer=ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)
+PASS left off-center surface -3.70,2.79,6.00; no pose jump, orbit radius 76.05, NDC drift 6.02e-15
+PASS right off-center surface 18.83,-5.26,-0.89; no pose jump, orbit radius 91.98, NDC drift 7.51e-10
+PASS blank click, right-button pan, pan mode click and wheel zoom preserve selected world point
+PASS single-finger touch selects; two-finger pinch does not
+PASS auto-rotate and looping capture follow the selected point; export starts at current pose
+PASS creature placement gestures do not change the Orbit anchor
+PASS Walk and Fly activate and ignore Orbit selection; return preserves anchor
+PASS emulated Quest 3 stereo session starts and ends without replacing the anchor
+PASS fit, preset and replacement model restore ordinary framing
+
+Visual capture (full mode; no software/CPU warning reported):
+[browser] full ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version) accelerated
+PASS left off-center surface -3.70,2.79,6.00; no pose jump, orbit radius 76.05, NDC drift 2.53e-14
+PASS right off-center surface 18.83,-5.26,-0.89; no pose jump, orbit radius 91.98, NDC drift 3.09e-14
+
+Unit suite: env -u NODE_TEST_CONTEXT npm test
+ℹ tests 182
+ℹ suites 0
+ℹ pass 182
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9122.969
+
+TypeScript: tsc --noEmit after Next generated route types — PASS
+Production Web: next build --webpack — PASS
+Offline: vite build and scripts/offline.mjs packaged the standalone file in an isolated checkout subdirectory — PASS
+Offline build emitted a Vite chunk-size warning (>500 kB).
+Touch and Quest 3 stereo were emulated; no physical device tested.
+Looping rotation verified rendered capture frames, not all encoders/resolutions.

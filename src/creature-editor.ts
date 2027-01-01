@@ -115,6 +115,7 @@ export function creatureEditor(
       note.textContent = 'Could not safely export this schematic.'
     }
   }
+  const active = () => !panel.hidden && group.visible && !!toolbar.getClientRects().length
   let down: PointerEvent | undefined
   canvas.addEventListener('pointerdown', (e) => {
     down = e.isPrimary && !e.button ? e : undefined
@@ -124,9 +125,7 @@ export function creatureEditor(
   })
   canvas.addEventListener('pointerup', (e) => {
     if (
-      panel.hidden ||
-      !group.visible ||
-      !toolbar.getClientRects().length ||
+      !active() ||
       document.pointerLockElement ||
       down?.pointerId !== e.pointerId
     )
@@ -166,6 +165,7 @@ export function creatureEditor(
   })
   return {
     group,
+    get active() { return active() },
     load(
       world: Schematic,
       original: Blob,

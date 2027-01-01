@@ -11,7 +11,7 @@ import { exploration } from './explore.ts'
 import { fallingLeaves } from './leaves.ts'
 import type { World } from './movement.ts'
 import * as T from 'three'
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { AnchoredOrbitControls, OrbitCamera, orbitTap } from './orbit-anchor.ts'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
@@ -109,8 +109,8 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     sun = new T.DirectionalLight(),
     hemi = new T.HemisphereLight()
   const sky = atmosphere(scene, model, renderer)
-  const camera = new T.PerspectiveCamera(31, 1, 0.025, 5000)
-  const controls = new OrbitControls(camera, canvas)
+  const camera = new OrbitCamera(31, 1, 0.025, 5000)
+  const controls = new AnchoredOrbitControls(camera, canvas)
   controls.enableDamping = true
   controls.dampingFactor = 0.14
   controls.autoRotateSpeed = 0.75
@@ -497,6 +497,9 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     controls.enableDamping = false
     controls.update()
     controls.enableDamping = true
+    cancelAnchorTap()
+    camera.aimAtAnchor()
+    controls.minDistance = .2
     controls.target.copy(right.multiplyScalar((x1 + x0) / 2)).addScaledVector(up, (y1 + y0) / 2)
     camera.position.copy(controls.target).addScaledVector(forward, distance)
     controls.maxDistance = Math.max(distance * 6, 250)
@@ -606,7 +609,9 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   // Keep the committed geometry and physics grid until the final file succeeds.
   function snapshot() {
     return { tiles, children: model.children.slice(), center: center.clone(), size: size.clone(),
-      position: camera.position.clone(), target: controls.target.clone(), orbitScale, view, guide }
+      position: camera.position.clone(), orientation: camera.quaternion.clone(), anchor: camera.anchor,
+      target: controls.target.clone(), minDistance: controls.minDistance, maxDistance: controls.maxDistance,
+      orbitScale, view, guide }
   }
   let saved: ReturnType<typeof snapshot> | undefined
   const creatures = creatureEditor(canvas, model, () => pass.camera, () => {
@@ -615,8 +620,31 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   })
   scene.add(creatures.group)
   bindInventories(canvas, model, () => pass.camera, () => saved ? draftWorld : gridWorld)
+  const anchorRay = new T.Raycaster(), anchorCursor = new T.Vector2(), eyePoint = new T.Vector3()
+  const cancelAnchorTap = orbitTap(canvas, e => !!gridWorld && !saved && !capturing &&
+    controls.enabled && !explore.presenting && !creatures.active &&
+    !document.pointerLockElement && !document.querySelector('dialog[open]') &&
+    (e.pointerType === 'touch' ? controls.touches.ONE === T.TOUCH.ROTATE : controls.mouseButtons.LEFT === T.MOUSE.ROTATE), (x, y) => {
+    const rect = canvas.getBoundingClientRect()
+    anchorCursor.set(2 * (x - rect.left) / rect.width - 1, 1 - 2 * (y - rect.top) / rect.height)
+    camera.updateMatrixWorld()
+    model.updateWorldMatrix(true, true)
+    anchorRay.setFromCamera(anchorCursor, camera)
+    const hit = anchorRay.intersectObjects(model.children.filter(child => child.visible && !child.userData.beam), false)
+      .find(({ point }) => {
+        const depth = -eyePoint.copy(point).applyMatrix4(camera.matrixWorldInverse).z
+        return depth >= camera.near && depth <= camera.far
+      })
+    if (!hit) return
+    camera.aimAtAnchor(hit.point)
+    controls.target.copy(hit.point)
+    // An already zoomed view can sit outside the normal range of the new pivot.
+    controls.minDistance = Math.min(.2, hit.distance)
+    controls.maxDistance = Math.max(controls.maxDistance, hit.distance)
+  })
   function clearStage() {
     if (saved) return
+    cancelAnchorTap()
     explore.setMode('orbit')
     creatures.group.visible = false
     saved = snapshot()
@@ -650,7 +678,11 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     center.copy(saved.center)
     size.copy(saved.size)
     camera.position.copy(saved.position)
+    camera.quaternion.copy(saved.orientation)
+    camera.aimAtAnchor(saved.anchor)
     controls.target.copy(saved.target)
+    controls.minDistance = saved.minDistance
+    controls.maxDistance = saved.maxDistance
     ;({ orbitScale, view, guide } = saved)
     creatures.group.visible = true
     saved = undefined
@@ -664,8 +696,9 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   }
   function load(world: World & { batches: Batch[] }, placement: PlacementGuide) {
     explore.setMode('orbit')
+    cancelAnchorTap()
     guide = placement
-    const preservedView = !!draftWorld
+    const preservedView = !!draftWorld && !camera.anchor
     pack = new Map()
     const bounds = replaceMeshes(world.batches)
     if (!preservedView) {

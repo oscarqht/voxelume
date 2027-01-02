@@ -1,8 +1,9 @@
+import type { CircuitTrace } from './circuit-check.ts'
 import { CircuitError, type circuit } from './circuit.ts'
 import { player, type World } from './movement.ts'
 
 type Network = NonNullable<ReturnType<typeof circuit>>
-export function checkLift(world: World, c: Network, count: number) {
+export function checkLift(world: World, c: Network, count: number, trace?: CircuitTrace) {
   const fail = (reason: string): never => {
     throw new CircuitError(`Elevator: ${reason}`)
   }
@@ -14,7 +15,14 @@ export function checkLift(world: World, c: Network, count: number) {
     fail(`Expected ${count} floors, found ${stops.length} (supported: 2–6)`)
   const layer = world.width * world.length
   c.validate(true)
-  if (c.controls.length !== count || c.doors.size !== count || c.outputs.length !== count + 2)
+  const brakes = c.outputs.filter(i => c.name(i) === 'piston')
+  const expectedBrakes = count === 3 ? [stops[1].gate + layer - 2 * world.width - 2, stops[1].gate - 4 * layer - 4 * world.width - 2] : []
+  for (const i of expectedBrakes) {
+    if (!brakes.includes(i) || c.direction(i) !== 1)
+      fail(`Expected east-facing F2 brake at ${c.xyz(i)}, found ${c.state(i)}`)
+  }
+  if (brakes.length !== expectedBrakes.length) fail('Unverified extra brake piston')
+  if (c.controls.length !== count || c.doors.size !== count || c.outputs.length !== count + 2 + brakes.length)
     fail('Unverified extra or missing controls, gates or actuators')
   for (const [n, s] of stops.entries()) {
     if (s.button === undefined || (n && s.y - stops[n - 1].y < 3))
@@ -77,6 +85,7 @@ export function checkLift(world: World, c: Network, count: number) {
       if (!pending) {
         if (y !== target || !c.on(stops[to].gate, 'open'))
           fail(`${route}: stopped at Y${y}; check direction bus and dock contact`)
+        trace?.step(c, press ? [stops[to].button!] : [], [], press, { deck: deck + (y - stops[0].y) * layer, riding })
         return
       }
     }

@@ -1,3 +1,4 @@
+import { contract } from './circuit-check.ts'
 import { bindProviderSettings } from './provider-settings.ts'
 import { importedPlan } from './generation-input.ts'
 import { buildDraft, type BuildDraft } from './build-drafts.ts'
@@ -279,7 +280,7 @@ export function bindGenerator(
     }
   }
   const cost = el('repair-cost')
-  const showCost = () => { cost.hidden = !/redstone|lever|piston|pressure plate|button|automatic door|item[ -]sort|sorting warehouse|分[類类]|紅石|拉桿|活塞|壓力板|自動門|按鈕/i.test(prompt.value) && !plan?.circuitIntent }
+  const showCost = () => { cost.hidden = !plan?.circuitIntent && !contract(prompt.value).required && !/redstone|紅石|红石/i.test(prompt.value) }
   prompt.addEventListener('input', showCost)
   const card = el('build-progress'), stage = el('build-stage'), detail = el('build-detail')
   const wait = el('build-wait'), elapsed = el('elapsed'), reply = el('build-reply')
@@ -542,7 +543,8 @@ export function bindGenerator(
             stage.textContent = job.status === 'replacement' ? 'Choose a replacement' :
               job.status === 'cancelling' ? 'Cancelling…' : info?.stage ?? 'Generating'
             detail.textContent = job.replacement ? `Unsupported block: ${job.replacement.block}. Replace all uses without regenerating.` :
-              [info?.detail, info?.dimensions && `${info.dimensions} blocks`, info?.operations && `${info.operations} operations`,
+              [info?.detail, info?.dimensions && `${info.dimensions} blocks`, info?.operations && `${info.operations} operation${info.operations === 1 ? '' : 's'}`,
+                info?.material && `Latest: ${info.material}`,
                 info?.checkedPages ? `${info.checkedPages} pages checked` : '', info?.characters ?
                   `${info.characters.toLocaleString()} characters received` : ''].filter(Boolean).join(' · ')
             reply.textContent = info?.text ?? ''

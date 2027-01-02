@@ -66,6 +66,12 @@ test('a shifted bay compiles to editable blocks and cannot silently regress on r
   await assert.rejects(make({ ...raw, elevatorOrigin: [5, 0, 0] }), /bay needs/)
 })
 
+test('the preview drive cannot substitute for both missing F2 brakes', async () => {
+  const design = liftDesign()
+  design.ops.push(cell('air', 7, 9, 9), cell('air', 7, 4, 7))
+  await assert.rejects(make(design), /Expected east-facing F2 brake at \(7, 9, 9\), found air/)
+})
+
 test('reject broken motors, blocked deck, missing headroom, wrong door timing, broken bus and unsafe exits', async () => {
   for (const [op, error] of [
     [cell('air', 9, 2, 7), /Missing .*floor elevator/],

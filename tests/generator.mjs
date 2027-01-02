@@ -111,17 +111,25 @@ process.env.VOXELUME_CUSTOM_MODEL = 'ignored-override'
 const storage = await mkdtemp(join(tmpdir(), 'voxelume-generator-'))
 process.env.VOXELUME_BUILD_DIR = storage
 const site = await preview()
-const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
 const viewport = { width: 1440, height: 960 }
 const record = process.env.RECORD === '1'
-const page = await browser.newPage({
-  viewport,
-  recordVideo: record ? { dir: 'node_modules/.capture', size: viewport } : undefined,
-})
-page.setDefaultTimeout(12000)
-const pause = (ms) => page.waitForTimeout(record ? ms : 50)
-const shot = (name) => page.screenshot({ path: `outputs/ai-${name}.png` })
+const launcher = process.env.ALPHA_BRO_BROWSER_LAUNCHER
+let browser, run, page
 try {
+  const context = { viewport, recordVideo: record ? { dir: 'node_modules/.capture', size: viewport } : undefined }
+  if (launcher) {
+    const { launchBrowser } = await import(launcher)
+    // One scoped context for the app and the short WebM fixture below.
+    context.recordVideo ??= { dir: storage, size: { width: 400, height: 320 } }
+    run = await launchBrowser(chromium, { mode: 'full', webgl: true, context })
+    page = await run.context.newPage()
+  } else {
+    browser = await chromium.launch({ channel: 'chrome' })
+    page = await browser.newPage(context)
+  }
+  page.setDefaultTimeout(12000)
+  const pause = (ms) => page.waitForTimeout(record ? ms : 50)
+  const shot = (name) => page.screenshot({ path: `outputs/ai-${name}.png` })
   let catalogCalls = 0
   await page.route('**/models', (route) => {
     if (route.request().url() === site.url + "/api/models") return route.continue()
@@ -132,12 +140,18 @@ try {
   page.on('request', (req) => {
     if (req.method() === 'POST') posts.push(req)
   })
+  async function ready() {
+    const tools = page.locator('.ml-tools button').first()
+    await tools.waitFor({ state: 'attached' })
+    if (!await tools.isVisible()) await page.click('#ai-toggle')
+    await tools.waitFor()
+  }
   async function newModel() {
     const id = crypto.randomUUID()
     const created = await page.request.post(site.url + '/api/models', {data:{action:'create',id,name:'Test Model'}})
     assert.equal(created.status(), 200)
     await page.goto(site.url + '/?model=' + id)
-    await page.waitForSelector('.ml-tools button')
+    await ready()
   }
   await page.goto(site.url + '/?viewer')
   await page.waitForSelector('#export-model:enabled')
@@ -157,7 +171,7 @@ try {
     localStorage.setItem('voxelume.provider', JSON.stringify({ endpoint: 'https://old.example', key: 'old' }))
   })
   await page.reload()
-  await page.waitForSelector('.ml-tools button')
+  await ready()
   assert.equal(await page.evaluate(() => localStorage.getItem('voxelume.provider')), null)
   await page.fill('#prompt', 'Piston door with a lever')
   await page.click('#send')
@@ -196,7 +210,8 @@ try {
   assert.deepEqual(original.map(part => part.type), ['text', 'video_url'])
   assert.ok(original[1].video_url.url === 'data:video/mp4;base64,' + mp4.buffer.toString('base64'))
   // Use a short browser recording as a WebM fixture without an external encoder.
-  const fixturePage = await browser.newPage({ recordVideo: { dir: storage }, viewport: { width: 400, height: 320 } })
+  const fixturePage = run ? await run.context.newPage() : await browser.newPage({ recordVideo: { dir: storage } })
+  await fixturePage.setViewportSize({ width: 400, height: 320 })
   await fixturePage.setContent(`<img width="400" src="data:image/png;base64,${first.buffer.toString('base64')}">`)
   await fixturePage.waitForTimeout(500)
   await fixturePage.close()
@@ -312,14 +327,14 @@ try {
   await page.click('#send')
   await page.getByText(/Latest: grass block/).waitFor({ timeout: 5000 })
   await page.locator('#elapsed').getByText('0:01').waitFor({ timeout: 5000 })
-  assert.match(await page.innerText('#build-detail'), /23 × 17 × 19 blocks · 1 build operation/)
+  assert.match(await page.innerText('#build-detail'), /23 × 17 × 19 blocks · 1 operation/)
   assert.equal(await page.isVisible('#schem'), false)
   const previewCount = page.locator('#count').filter({ hasText: 'Preview' })
   await previewCount.waitFor()
   console.log('Early:', await previewCount.textContent())
   const foundation = await image()
   await shot('progress')
-  await page.getByText(/22 build operations/).waitFor()
+  await page.getByText(/22 operations/).waitFor()
   await page.waitForTimeout(350)
   assert.notDeepEqual((await image()).buffer, foundation.buffer)
   console.log('Intermediate:', await previewCount.textContent())
@@ -571,13 +586,18 @@ process.env.VOXELUME_CUSTOM_MODEL = 'ignored-override'
     'Server credentials, legacy cleanup, invalid plan, retry, cancellation, mobile layout OK',
   )
 } catch (e) {
-  console.error(await page.innerText('#feedback'))
+  process.exitCode = 1
+  if (page) console.error(await page.innerText('#feedback', { timeout: 1000 }).catch(() => ''))
   throw e
 } finally {
-  await page.unrouteAll({ behavior: 'wait' })
-  await page.close()
-  if (record) console.log(await page.video().path())
-  await browser.close()
+  try {
+    await page?.unrouteAll({ behavior: 'wait' })
+    await page?.close()
+    if (record && page) console.log(await page.video().path())
+  } finally {
+    await run?.close()
+    await browser?.close()
+  }
   await site.close()
   await rm(storage, { recursive: true })
   await provider[Symbol.asyncDispose]()

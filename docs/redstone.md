@@ -20,7 +20,7 @@ Use the exact prompts below in AI Generate, or open the [offline viewer](../outp
 
 For custom plans, use `vaultOrigin` (14×8×15) and/or `sorterOrigin` (14×8×11), with non-overlapping bays. Both face +Z. The combined sample puts the vault at `[0,0,11]` and the sorter at `[0,0,0]`. The origins expand once into editable block operations and inventories, not preview triggers. Combined validation requires two levers with a direct intake lock. It tests nine matching face blocks, three walkable lanes in both directions, two resets, filter strengths 2 → 3 → 2, two mixed batches, bin contents and retained filter stock. The movement safety interlock and refill button are viewer controls, not extra blocks exported to Java.
 
-The sorter models one-item hopper transfers with a four-step cooldown and a bounded 160-step run. It uses stocked containers, not dropped item entities or minecarts. The sample uses four renamed filler sticks in each filter. Keep those names intact. Verify paste updates, movable assemblies, filters and timing in a disposable Java world before relying on them; the tests exercise Voxelume, not a Minecraft server. Run `node tests/automation-browser.mjs` with the scoped browser launcher after building the offline viewer.
+The sorter models one-item hopper transfers with a four-step cooldown and a bounded 160-step run. It uses stocked containers, not dropped item entities or minecarts. The sample uses four renamed filler sticks in each filter. Keep those names intact. Verify paste updates, movable assemblies, filters and timing in a disposable Java world before relying on them; the offline simulator cannot reproduce every Java update. The separate server checks below replay AI builds before saving. Run `node tests/automation-browser.mjs` with the scoped browser launcher after building the offline viewer.
 
 ## Logic lab
 
@@ -35,6 +35,47 @@ Enter one of these exact prompts in AI Generate, or import the linked schematic 
 | [Observer pulse extender](../outputs/logic-lab/Pulse.schem) · 偵測器脈衝延長器 | Each lever edge causes a one-tick observer pulse. After five ticks the piston pushes the gold block out for four ticks and pulls it back. |
 
 The sequential checks cover standalone lamp memory, a one-button 2–4 bit counter and lever-edge pulse extension. They do not certify arbitrary combinations with passage tests. The lamp strip lists outputs in descending grid index order, not an inferred numerical value for arbitrary imports. Hover for coordinates. Run `node tests/logic-lab-browser.mjs` with the scoped browser launcher after building the offline viewer.
+
+## Minecraft acceptance for AI builds
+
+Walk, circuit controls, collision previews, imports and the standalone HTML run locally. Ordinary non-circuit builds do not launch Java. For a new circuit or refinement, the job derives checks from the user request and saved circuit intent, not the proposed plan or a model-authored script.
+
+1. **Local circuit test** checks the compiled layout, inputs, outputs, timing and relevant movement or inventories. The backend decodes the exported `.schem` again in strict mode and records the accepted actions and expected states.
+2. **Minecraft circuit test** pastes the decoded blocks, states and supported inventory data into a fresh official Java 26.1 GameTestServer world. It operates the controls and samples the world each game tick. A successful process exit alone is not a pass: all steps must finish with the expected tick total and no fault. One redstone tick is two game ticks. A requested delay applies to the first requested output; lamp/piston order is checked separately. A lamp can take four game ticks to turn off.
+3. **Repairing circuit** gives the provider the failing step, tick, coordinates, observed state and nearby signals. Each correction must pass both stages again. There are at most eight extra AI calls for circuit correction per run, with extra time and possible API charges. The third occurrence of the same normalized fault stops automatic repair. Missing dependencies, an invalid server result or a timeout stop the run without requesting a circuit correction.
+4. **Saving to shared library** checks job ownership, revision and parent version. A failure, cancellation or stale edit does not replace the last successful version. Use **Continue repair** when a candidate is available. Fix server configuration first if the test was unavailable.
+
+### Deploy the server check
+
+Use a long-lived Node worker with child processes, a writable system temp directory and a full **JDK 25** (the runner uses Java source-file mode). Obtain the official **Minecraft Java Edition 26.1** server JAR from Mojang under the [Minecraft EULA](https://www.minecraft.net/eula). It is not bundled or downloaded by the app. From the [official version manifest](https://piston-meta.mojang.com/mc/game/version_manifest_v2.json), use the entry with `id` **26.1**, then its metadata's `downloads.server.url`, not the latest release or a client JAR.
+
+```sh
+# Set these in the backend worker environment, not the browser.
+export VOXELUME_JAVA=/absolute/path/to/jdk-25/bin/java
+export VOXELUME_MINECRAFT_JAR=/absolute/path/to/server-26.1.jar
+"$VOXELUME_JAVA" -version
+shasum -a 256 "$VOXELUME_MINECRAFT_JAR"
+# Expected: 98ab064389a8b34d48ac3d4c5ed858dd9433d0dfd1a12e1cbbda916448d92994
+```
+
+The default JAR is `.voxelume/gametest-26.1/server.jar` relative to the working directory. Java defaults to `/opt/homebrew/opt/openjdk@25/bin/java` if present, otherwise `java` on `PATH`. Start the worker from the project root with `scripts/CircuitServer.java` present. The `/api/models/job` Next.js trace includes this source; deploy the JDK and JAR separately. Each attempt copies and verifies the JAR before unpacking in a private temporary directory, then cleans up. No shared Minecraft world or running multiplayer server is needed.
+
+- Each worker runs one JVM at a time (`-Xmx960m`, three active processors). Budget additional memory for native allocations and Node. Limit worker count separately; the queue is not global. Each server attempt has a 90-second deadline including queue time. The overall generation job has a 90-minute deadline.
+- Replay bounds: 96 blocks per axis, 262,144 cells, 65,536 non-air blocks and 8,000 game ticks. Steps use 84 ticks for ordinary circuits, 210 for lifts and 340 for vaults or sorters. Unsafe blocks and written books are refused. The runner does not execute imported entities or demonstrate WorldEdit paste behavior.
+- The registry/export remains Java 1.21.1 (Sponge v3, `DataVersion=3955`); the test server is 26.1. A pass applies to the replayed behaviors on that server, not all versions, plugins or surrounding terrain.
+
+### Coverage and limits
+
+The sorter checks each batch independently. Only filters matching that batch should reach strength 3 or higher, then all must return to 2. The first batch can contain just one item type. The refill exercises every filter, duplicates and overflow. Each hopper slot must return to its original item, components and count; output chests are checked by item totals. The combined vault also tests that moving its door does not unlock intake.
+
+The **two- and three-floor** passenger lift designs passed empty recall, boarding, riding, exiting, door interlocks and return to the initial component states. The three-floor replay covers F1 → F3 → F1 empty, then F1 → F3 → F2 → F1 → F2 → F3 → F1 with a passenger. The local preview accepts 2–6 floors, but the **four-, five- and six-floor** designs opened F2 in transit in Java and were rejected. Do not use these taller presets as working lifts.
+
+Run these separately from the project root after configuring Java. The flag enables live **tests** only; production circuit jobs always require the server check. The background test uses a fixture AI provider and temporary SQLite storage, not a paid API.
+
+```sh
+env -u NODE_TEST_CONTEXT VOXELUME_LIVE_MINECRAFT=1 node --test tests/minecraft.test.mjs
+env -u NODE_TEST_CONTEXT VOXELUME_LIVE_MINECRAFT=1 node --test tests/background-generation.test.mjs
+```
 
 ## Recover unfinished work
 

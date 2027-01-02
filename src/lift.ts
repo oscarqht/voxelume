@@ -11,6 +11,7 @@ type Drive = {
   name(i: number): string
   direction(i: number): number
   near(i: number): number[]
+  state(i: number): string
   on(i: number, k?: string): boolean
   set(i: number, k: string, v: boolean): void
   id(s: string): number
@@ -80,8 +81,16 @@ export function liftDrive(d: Drive) {
       return { y, gate: i, button, up: a - front + offset, down: b - front + offset }
     })
   if (stops.length < 2 || !stops.some((s) => s.y === base)) return
-  const lower = new Set([up, a, down - layer, b - layer])
-  if (name(b - layer) !== 'honey_block') return
+  const lower = new Set([down - layer])
+  for (const i of lower) {
+    if (lower.size > 12) fail(`Lift exceeds the 12-block payload at ${xyz(i)}`)
+    if (name(i) !== 'honey_block') continue
+    for (const j of near(i)) {
+      if (j === down || j === b || !ids[j] || /glazed_terracotta|^slime_block$|^obsidian$/.test(name(j))) continue
+      lower.add(j)
+    }
+  }
+  if (!lower.has(up) || !lower.has(a)) return
   const upper = new Set([up + layer])
   for (const i of upper) {
     if (upper.size > 12) fail(`Lift exceeds the 12-block payload at ${xyz(i)}`)
@@ -181,7 +190,8 @@ export function liftDrive(d: Drive) {
         [s.up, 1],
         [s.down, -1],
       ]) {
-        if (name(port) !== 'repeater' || direction(port) !== -front || !on(port)) continue
+        const dot = name(port) === 'redstone_wire' && /power=[1-9]/.test(d.state(port))
+        if (!dot && (name(port) !== 'repeater' || direction(port) !== -front || !on(port))) continue
         if (ports.has(s.y) && ports.get(s.y) !== sign) fail(`Lift conflicting signals at Y${s.y}`)
         ports.set(s.y, sign)
       }

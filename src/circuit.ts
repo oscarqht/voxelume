@@ -90,7 +90,7 @@ export function circuit(grid: Pick<Schematic, 'ids' | 'palette' | 'width' | 'len
           : `${s}[${pair}]`,
     )
   }
-  const lift = liftDrive({ids,w,layer,nodes,outputs,controls,doors,name,direction,near,on,set,id,xyz,
+  const lift = liftDrive({ids,w,layer,nodes,outputs,controls,doors,name,state,direction,near,on,set,id,xyz,
     fail(message) { throw new CircuitError(message) }})
   const cargo = transport(nodes.filter(i => name(i) === 'hopper'), grid.inventories, w, layer, name, direction, valid, set)
   // Find the intake switch from its powered support, independent of control order.

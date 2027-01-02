@@ -50,9 +50,21 @@ type Rules = ReturnType<typeof contract>
 const active = (c: Network, i: number) => /lit=true|extended=true|open=true/.test(c.state(i))
 const fail = (message: string): never => { throw new CircuitError(message) }
 
+// Optional observation of accepted actions, not a model-supplied test script.
+export interface Observation {
+  targets?: number[]
+  face?: number[]; direction?: number; refill?: { feed: number; items: import('./inventories.ts').Stack[] }
+  deck?: number; riding?: boolean
+}
+export interface CircuitTrace {
+  step(c: Network, pressed: number[], trace?: boolean[][], primary?: boolean, observation?: Observation): void
+  reset(): void
+  lane(input: number, center: number, dx: number, dz: number, initiallyOpen: boolean): void
+}
+
 // Use the same world, avatar bounds, gravity and step-up physics as Walk. A lane
 // must block a closed traversal and admit a real player twice without teleporting through it.
-function crossing(world: World, c: Network, rules: Rules, input: number, gate: number) {
+function crossing(world: World, c: Network, rules: Rules, input: number, gate: number, trace?: CircuitTrace) {
   const w = world.width, d = world.length, layer = w * d
   const piston = c.name(gate).endsWith('piston'), dir = c.direction(gate)
   const center = piston ? gate + dir * 2 : gate
@@ -71,6 +83,7 @@ function crossing(world: World, c: Network, rules: Rules, input: number, gate: n
   const distance = () => (avatar.pos[axis] - origin[axis]) * sign
   const settle = () => { for (let t = 0; t < 40; t++) if (!c.tick()) return; fail(`${where}: unstable reset`) }
   const initiallyOpen = open()
+  trace?.lane(input, center, alongX ? sign : 0, alongX ? 0 : sign, initiallyOpen)
   if (initiallyOpen && (pad || rules.initial !== true)) fail(`${where}: must start closed`)
   for (let cycle = 1; cycle <= 2; cycle++) {
     if (initiallyOpen) { c.press(input); settle() }
@@ -99,7 +112,7 @@ function crossing(world: World, c: Network, rules: Rules, input: number, gate: n
   }
 }
 
-export function checkCircuit(grid: Pick<Schematic, 'width' | 'length' | 'ids' | 'palette' | 'inventories'>, rules: Rules, requirePiston = false) {
+export function checkCircuit(grid: Pick<Schematic, 'width' | 'length' | 'ids' | 'palette' | 'inventories'>, rules: Rules, requirePiston = false, trace?: CircuitTrace) {
   const world: World = { ...grid, ids: grid.ids.slice(), palette: [...grid.palette], height: grid.ids.length / grid.width / grid.length,
     count: 0, pasteOffset: null, defaultOffset: true, spawn: { x: 0, y: 0, z: 0 } }
   const c = circuit(world)
@@ -132,17 +145,17 @@ export function checkCircuit(grid: Pick<Schematic, 'width' | 'length' | 'ids' | 
     if (both && c.intakeControl === undefined) fail('Connect the intake lever directly to the first hopper or its adjacent support.')
     c.validate(true)
     const reports = []
-    if (rules.vault) reports.push(checkVault(world,c,rules.ticks))
-    if (rules.sorter) reports.push(checkSorter(c,world.width*world.length))
+    if (rules.vault) reports.push(checkVault(world,c,rules.ticks,trace))
+    if (rules.sorter) reports.push(checkSorter(c,world.width*world.length,trace))
     return reports.join(' · ')
   }
   if (c.lift) {
     if (rules.sequential || rules.xor || rules.joint || rules.either || rules.lamp || rules.plate || rules.lever || rules.ticks !== undefined || rules.delayed || rules.initial !== undefined)
       fail('Additional timing, control or output requirements cannot be certified by the elevator scenario')
-    return checkLift(world, c, rules.elevator || c.lift.stops.length)
+    return checkLift(world, c, rules.elevator || c.lift.stops.length, trace)
   }
   c.validate(rules.joint || rules.latch || !!rules.bits)
-  if (rules.sequential) return checkSequential(c, rules)
+  if (rules.sequential) return checkSequential(c, rules, trace)
   const truthTable = rules.joint || rules.either || rules.xor
   if (!rules.required) return `Inputs: ${inputs.length} · Outputs: ${c.outputs.length}`
   const targets = [...(rules.lamp ? lamps : []), ...(rules.piston ? pistons : []), ...(rules.passage && !rules.piston ? c.doors : [])]
@@ -150,23 +163,25 @@ export function checkCircuit(grid: Pick<Schematic, 'width' | 'length' | 'ids' | 
   const changedParts = new Set<string>()
   function settle() { for (let t = 0; t < 40; t++) if (!c!.tick()) return; fail('Unstable feedback loop after 40 ticks') }
   settle()
+  trace?.step(c, [])
   const initial = c.outputs.map(i => active(c, i))
   const restored = () => c.outputs.every((i, n) => active(c, i) === initial[n])
   if (!rules.passage && rules.initial !== undefined && targets.some(i => active(c, i) !== rules.initial)) fail(`Wrong initial state at ${c.xyz(targets[0])}`)
   const inputStates = inputs.map(i => c.on(i))
-  const prepare = (last?: number) => {
-    if (!truthTable) return
-    inputs.forEach((i, n) => {
-      const desired = last === undefined ? inputStates[n] : rules.joint && i !== last
-      if (c.on(i) !== desired) c.press(i)
-    })
+  const switches = (desired: boolean[], record = true) => {
+    const pressed = inputs.filter((i, n) => c.on(i) !== desired[n])
+    pressed.forEach(c.press)
     settle()
+    if (record && pressed.length) trace?.step(c, pressed)
+  }
+  const prepare = (last?: number, record = true) => {
+    if (!truthTable) return
+    switches(last === undefined ? inputStates : inputs.map(i => rules.joint && i !== last), record)
   }
   if (truthTable) {
     if (inputs.length > 4 || inputs.some(i => c.name(i) !== 'lever')) fail('Truth table requires 2–4 levers')
     for (let mask = 0; mask < 1 << inputs.length; mask++) {
-      inputs.forEach((i, n) => { if (c.on(i) !== !!(mask & (1 << n))) c.press(i) })
-      settle()
+      switches(inputs.map((_, n) => !!(mask & (1 << n))))
       const enabled = inputs.filter(i => c.on(i)).length
       const expected = rules.xor ? enabled % 2 === 1 : rules.joint ? enabled === inputs.length : enabled > 0
       for (const i of targets) if (active(c, i) !== expected) fail(`Truth table ${mask.toString(2)} at ${c.xyz(i)}: expected ${expected}, got ${c.state(i)}`)
@@ -180,14 +195,17 @@ export function checkCircuit(grid: Pick<Schematic, 'width' | 'length' | 'ids' | 
     const baseline = c.outputs.map(i => active(c, i))
     for (let cycle = 0; cycle < 2; cycle++) {
       const before = c.nodes.map(c.signal), times = new Map<number, number>()
+      const samples: boolean[][] = []
       c.press(input)
       for (let t = 0; t < 40; t++) {
         const pending = c.tick()
+        if (trace) samples.push(c.outputs.map(i => active(c, i)))
         c.nodes.forEach((i, n) => { if (c.signal(i) !== before[n]) changedParts.add(component(i)) })
         c.outputs.forEach((i, n) => { if (active(c, i) !== baseline[n] && !times.has(i)) times.set(i, t) })
         if (!pending) break
         if (t === 39) fail(`Unstable circuit at ${c.xyz(input)}`)
       }
+      trace?.step(c, [input], samples, true, { targets })
       const first = (group: number[]) => Math.min(...group.map(i => times.get(i) ?? Infinity))
       const delay = first(targets)
       if (!Number.isFinite(delay) || (rules.lamp && !Number.isFinite(first(lamps))) || (rules.piston && !Number.isFinite(first(pistons))))
@@ -196,7 +214,7 @@ export function checkCircuit(grid: Pick<Schematic, 'width' | 'length' | 'ids' | 
         fail(`Wrong delay from ${c.xyz(input)} to ${c.xyz(targets[0])}: ${delay} ticks, expected ${rules.ticks ?? 'a delay'}`)
       if (rules.sequence && !(rules.sequence * (first(pistons) - first(lamps)) > 0)) fail(`Wrong output order: lamp ${first(lamps)}, piston ${first(pistons)}`)
       const reset = () => c.outputs.every((i, n) => active(c, i) === baseline[n])
-      if (c.name(input) === 'lever' || (!reset() && !rules.passage)) { c.press(input); settle() }
+      if (c.name(input) === 'lever' || (!reset() && !rules.passage)) { c.press(input); settle(); trace?.step(c, [input]) }
       if (!reset()) fail(`Failed to reset after cycle ${cycle + 1} at ${c.xyz(input)}`)
     }
   }
@@ -207,9 +225,9 @@ export function checkCircuit(grid: Pick<Schematic, 'width' | 'length' | 'ids' | 
     if (!gates.length) fail('Missing functional doorway')
     for (const input of inputs) {
       const gate = gates.find(i => Math.floor(i / (grid.width * grid.length)) === Math.floor(input / (grid.width * grid.length))) ?? gates[0]
-      prepare(input)
-      crossing(world, c, rules, input, gate)
-      prepare()
+      prepare(input, false)
+      crossing(world, c, rules, input, gate, trace)
+      prepare(undefined, false)
     }
   }
   return `Inputs: ${inputs.length} · Outputs: ${c.outputs.length} · ${truthTable ? 'truth table · 2 cycles' : '2 cycles'}${rules.passage ? ' · passage & reset' : ''}`

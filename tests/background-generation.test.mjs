@@ -7,21 +7,24 @@ import { join } from 'node:path'
 import sharp from 'sharp'
 import { GET, POST } from '../app/api/models/job/route.ts'
 import { GET as modelGet, POST as modelPost } from '../app/api/models/route.ts'
+import { delayedAnd, serverAnd } from './redstone-logic.mjs'
 import { switchboard } from '../src/designs.ts'
 import { compile } from '../src/generation.ts'
 import { decode } from '../src/schematic.ts'
 import { lines } from '../src/plan-stream.ts'
+import { minecraft } from '../app/api/models/minecraft.ts'
+import { CircuitError } from '../src/circuit.ts'
 import { fixtureProvider, until, summary } from './job-provider.mjs'
 
 const url = 'http://localhost/api/models'
 const get = (id, part = '') => modelGet(new Request(`${url}?id=${id}${part}`))
 const state = async (id) => (await GET(new Request(`${url}/job?id=${id}`))).json()
-const status = (id, expected) => until(async () => {
+const status = (id, expected, timeout) => until(async () => {
   const { job } = await state(id)
   if (job && ['completed', 'failed', 'cancelled', 'interrupted', 'replacement'].includes(job.status) && job.status !== expected)
     assert.fail(`Expected ${expected}, got ${job.status}: ${job.message ?? job.replacement?.block}`)
   return job?.status === expected && job
-})
+}, timeout)
 async function post(handler, body, code = 200, signal) {
   const res = await handler(new Request(url, { method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }))
   const result = await res.json()
@@ -30,6 +33,8 @@ async function post(handler, body, code = 200, signal) {
 }
 
 test('Durable model jobs exercise the real transport, validation and SQLite save', async t => {
+  const verify = minecraft.verify
+  const server = t.mock.method(minecraft, 'verify', async () => 'Fixture server')
   const dir = process.env.VOXELUME_BUILD_DIR = await mkdtemp(join(tmpdir(), 'voxelume-jobs-'))
   let releaseOutline
   const outlineGate = new Promise(resolve => { releaseOutline = resolve })
@@ -66,6 +71,9 @@ test('Durable model jobs exercise the real transport, validation and SQLite save
       return job.preview && job
     })
     assert.equal(preview.activity.text, summary)
+    assert.equal(preview.activity.dimensions, '13 × 10 × 5')
+    assert.equal(preview.activity.material, 'cut sandstone')
+    assert.equal(preview.activity.operations, 3)
     assert.equal(preview.preview.plan.ops.length, 3)
     await reader.return()
     call.advance()
@@ -78,12 +86,15 @@ test('Durable model jobs exercise the real transport, validation and SQLite save
     assert.equal(caughtUp.seq, later.seq)
     assert.ok(caughtUp.seq >= first.job.seq)
     assert.equal(caughtUp.preview.plan.ops.length, 4)
+    assert.equal(caughtUp.activity.operations, 4)
+    assert.equal(caughtUp.activity.material, 'cut sandstone')
     await reconnected.return()
     call.finish()
     await status(id, 'completed')
     const row = await build(id)
     assert.equal(row.active, result.id)
     assert.equal(row.versions.length, 1)
+    assert.equal(server.mock.callCount(), 0, 'ordinary architecture must not start Minecraft')
     assert.deepEqual(row.turns, [{ text: 'build an arch', references: [], reply: summary }])
     assert.equal(fixture.calls.length, 1)
     assert.equal((await decode(await get(result.id, '&part=file').blob())).count > 100, true)
@@ -365,6 +376,51 @@ test('Durable model jobs exercise the real transport, validation and SQLite save
       assert.match((await status(id, 'failed')).message, /No progress.*Lift blocked/)
       assert.equal((await state(id)).active, saved.id)
       assert.equal((await build(id)).versions.length, 1)
+    } finally { circuitReply = undefined }
+  })
+
+  if (process.env.VOXELUME_LIVE_MINECRAFT === '1') await t.test('real GameTest failure reaches provider; only corrected bytes become a version', async () => {
+    const id = await model(), start = fixture.calls.length
+    server.mock.mockImplementation(verify)
+    circuitReply = call => call.text.includes('Validation failures') ? serverAnd() : delayedAnd()
+    try {
+      await begin(id, 'Custom two levers AND gate with repeater and redstone lamp, 4 ticks')
+      const saved = await status(id, 'completed', 190000)
+      assert.match(saved.message, /Minecraft Java 26.1.*16 checks.*1 repair/)
+      assert.equal(fixture.calls.length - start, 2)
+      assert.match(fixture.calls.at(-1).text, /Minecraft Java 26.1 circuit:.*expected redstone_lamp.*dust/)
+      assert.equal((await build(id)).versions.length, 1)
+      assert.equal((await state(id)).active, saved.id)
+    } finally {
+      circuitReply = undefined
+      server.mock.mockImplementation(async () => 'Fixture server')
+    }
+  })
+
+  await t.test('server rejection requires revalidation; infrastructure failure keeps the saved revision without an AI retry', async () => {
+    const id = await model(), good = switchboard(false)
+    const start = server.mock.callCount()
+    server.mock.mockImplementationOnce(async () => { throw new CircuitError('Minecraft Java circuit: no power (4, 1, 2)') })
+    circuitReply = () => good
+    try {
+      await begin(id, 'Custom lever redstone lamp delay 2 ticks')
+      const saved = await status(id, 'completed')
+      assert.match(saved.message, /Fixture server.*1 repair/)
+      assert.match(fixture.calls.at(-1).text, /Minecraft Java circuit: no power/)
+      assert.equal(server.mock.callCount() - start, 2)
+      const calls = fixture.calls.length
+      circuitReply = () => ({size:good.size,ops:[['fill','granite',0,0,0,8,0,4]]})
+      server.mock.mockImplementationOnce(async () => { throw Error('Minecraft circuit test unavailable') })
+      await begin(id, 'Use granite for the base', 2)
+      const failed = await status(id, 'failed')
+      assert.match(failed.message, /test unavailable/)
+      assert.equal(fixture.calls.length, calls+1)
+      assert.equal((await state(id)).active, saved.id)
+      assert.equal((await build(id)).versions.length, 1)
+      await post(POST, {action:'retry',id,rev:2,job:failed.id},202)
+      await status(id, 'completed')
+      assert.equal(fixture.calls.length, calls+1)
+      assert.equal((await build(id)).versions.length, 2)
     } finally { circuitReply = undefined }
   })
 

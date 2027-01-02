@@ -1,5 +1,6 @@
 import { circuit, CircuitError } from './circuit.ts'
 import { player, type World } from './movement.ts'
+import type { CircuitTrace, Observation } from './circuit-check.ts'
 import type { Stack } from './inventories.ts'
 
 type Network = NonNullable<ReturnType<typeof circuit>>
@@ -26,7 +27,7 @@ export function threshold(c: Network, w: number, d: number) {
   return { face, start, spawn:{ x:start%w+1.5, y, z:z+2.5 } }
 }
 
-export function checkVault(world: World, c: Network, ticks?: number) {
+export function checkVault(world: World, c: Network, ticks?: number, trace?: CircuitTrace) {
   const w = world.width, layer = w*world.length
   const gate = threshold(c,w,world.length)
   if (!gate) fail('Missing 3×3 threshold: install three adjacent upward sticky pistons with a clear approach and exit.')
@@ -58,6 +59,7 @@ export function checkVault(world: World, c: Network, ticks?: number) {
     }
   }
   sealed()
+  trace?.step(c, [], [], false, { face })
   const baseline = world.ids.slice()
   for (const sign of [-1,1]) {
     traverse(false,sign)
@@ -69,17 +71,19 @@ export function checkVault(world: World, c: Network, ticks?: number) {
       fail(`${where}: blocked by ${c.state(obstruction)} at ${c.xyz(obstruction)}. Check double extension and return pulse.`)
     }
     if (ticks !== undefined && opened!==ticks) fail(`${where}: cleared at tick ${opened}, expected ${ticks}`)
+    trace?.step(c, [input], [], true, { face, direction: sign })
     traverse(true,sign)
     c.press(input)
     settle(c,locked)
     sealed()
+    trace?.step(c, [input], [], false, { face })
     const changed = baseline.findIndex((v,i) => world.ids[i]!==v)
     if (changed>=0) fail(`${where}: failed to reset ${c.state(changed)} at ${c.xyz(changed)}`)
   }
   return '3×3 sealed · 3 lanes walked both ways · 2 resets'
 }
 
-export function checkSorter(c: Network, layer: number) {
+export function checkSorter(c: Network, layer: number, trace?: CircuitTrace) {
   const cargo = c.cargo
   if (!cargo || cargo.feeds.length!==1 || cargo.boxes.length<4) fail('Sorter needs one intake, three filtered outputs and a separate overflow chest. Check hopper directions.')
   const { feeds:[feed], boxes, hoppers, stock, count } = cargo
@@ -106,10 +110,17 @@ export function checkSorter(c: Network, layer: number) {
     if ((expected && routes.get(expected)!==box) || (label==='overflow' && box!==overflow[0]))
       fail(`Misrouted ${label} chest at ${c.xyz(box)}. Restore its filter and extraction path.`)
   }
-  const reserve = hoppers.map(i => JSON.stringify(items(i)))
+  const key = (s:Stack) => JSON.stringify([s.id,s.name,s.book])
+  const reserve = new Map(hoppers.map(i => [i,structuredClone(items(i))]))
   const checkReserve = () => {
-    const stuck = hoppers.find((i,n) => JSON.stringify(items(i))!==reserve[n])
-    if (stuck!==undefined) fail(`Hopper ${c.xyz(stuck)} retained or leaked stock (${count(stuck)} items). Check locks, timing and output capacity.`)
+    for (const [i,original] of reserve) {
+      for (let slot=0; slot<5; slot++) {
+        const before = original.find(item => item.slot===slot), after = items(i).find(item => item.slot===slot)
+        if (before?.count!==after?.count || (before && after && key(before)!==key(after)))
+          fail(`Hopper ${c.xyz(i)} slot ${slot}: expected ${JSON.stringify(before ?? null)}, got ${JSON.stringify(after ?? null)}. Check locks, timing and output capacity.`)
+      }
+    }
+    for (const i of filters) if (c.signal(i)!==2) fail(`Comparator ${c.xyz(i)} expected strength 2, got ${c.signal(i)}`)
   }
   const initial = count(feed)
   settle(c)
@@ -120,14 +131,15 @@ export function checkSorter(c: Network, layer: number) {
   }
   if (c.on(feed-layer,'enabled') || count(feed)!==initial) fail(`Intake ${c.xyz(feed)} must remain locked before activation`)
   checkReserve()
-  const seen = new Set<number>()
-  const key = (s:Stack) => JSON.stringify([s.id,s.name,s.book])
+  trace?.step(c, [])
   for (let cycle=0; cycle<2; cycle++) {
+    let refill: Observation['refill']
     if (cycle || !initial) {
       const other = ['cobblestone','dirt','sand','gravel'].map(id => 'minecraft:'+id).find(id => !routes.has(id))
       if (!other || routes.size>16) fail('Unsupported sorter test batch')
       const ids = [...routes.keys()].reverse()
       items(feed).push(...[other,...ids,ids[0]].map((id,slot) => ({id,slot,count:1})))
+      if (trace) refill = { feed, items: structuredClone(items(feed)) }
     }
     const expected = new Map<number,Map<string,number>>()
     function add(box:number, item:Stack) {
@@ -138,7 +150,11 @@ export function checkSorter(c: Network, layer: number) {
       expected.set(box,new Map())
       for (const item of items(box)) add(box,item)
     }
-    for (const item of items(feed)) add(item.name ? overflow[0] : routes.get(item.id) ?? overflow[0],item)
+    const seen = new Set<number>(), batch = new Set<string>()
+    for (const item of items(feed)) {
+      batch.add(key(item))
+      add(item.name || item.book ? overflow[0] : routes.get(item.id) ?? overflow[0],item)
+    }
     c.press(input)
     settle(c,() => { independent(); for (const i of filters) if (c.signal(i)>=3) seen.add(i) })
     if (count(feed)) fail(`Sorter stalled at ${c.xyz(feed)}: ${count(feed)} items left. Check lever and hopper line.`)
@@ -146,12 +162,18 @@ export function checkSorter(c: Network, layer: number) {
       for (const item of items(box)) counts.set(key(item),(counts.get(key(item)) ?? 0)-item.count)
       for (const [item,n] of counts) if (n) fail(`Chest ${c.xyz(box)}: ${Math.abs(n)} ${item} ${n>0?'missing':'misrouted'}. Check filter slot 0 and comparator threshold.`)
     }
+    checkReserve()
+    for (const i of filters) {
+      const required = batch.has(key(items(i+c.direction(i))[0]))
+      if (seen.has(i)!==required)
+        fail(`Batch ${cycle+1} comparator ${c.xyz(i)}: ${required ? 'never reached' : 'unexpectedly reached'} strength 3`)
+    }
+    trace?.step(c, [input], [], true, { refill })
     c.press(input)
     settle(c,independent)
+    trace?.step(c, [input])
     if (c.on(feed-layer,'enabled')) fail(`Intake ${c.xyz(feed)} did not relock`)
     checkReserve()
-    for (const i of filters) if (c.signal(i)!==2) fail(`Comparator ${c.xyz(i)} did not reset to strength 2`)
   }
-  for (const i of filters) if (!seen.has(i)) fail(`Comparator ${c.xyz(i)} never reached strength 3`)
   return `${routes.size} filters · overflow · 2 mixed batches · stock conserved`
 }

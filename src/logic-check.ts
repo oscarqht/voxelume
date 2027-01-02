@@ -1,12 +1,12 @@
 import { CircuitError, type circuit } from './circuit.ts'
-import type { contract } from './circuit-check.ts'
+import type { contract, CircuitTrace } from './circuit-check.ts'
 
 type Network = NonNullable<ReturnType<typeof circuit>>
 type Rules = ReturnType<typeof contract>
 
 // Stateful circuits cannot be validated by pressing each input once from reset.
 // Observe real transitions through release, not just the peak signal or block names.
-export function checkSequential(c: Network, rules: Rules) {
+export function checkSequential(c: Network, rules: Rules, replay?: CircuitTrace) {
   const { controls, outputs } = c
   const fail = (message: string): never => { throw new CircuitError(message) }
   if (rules.joint || rules.either || rules.xor || rules.passage || rules.sequence || rules.plate ||
@@ -25,7 +25,10 @@ export function checkSequential(c: Network, rules: Rules) {
       if (input !== undefined) c.nodes.forEach((i, n) => {
         if (c.signal(i) !== before[n]) parts.add(c.name(i).replace('redstone_wall_torch', 'redstone_torch'))
       })
-      if (!pending) return trace
+      if (!pending) {
+        replay?.step(c, input === undefined ? [] : [input], trace, input !== undefined)
+        return trace
+      }
     }
     return fail(`Unstable sequential circuit after 40 ticks at ${c.xyz(input ?? outputs[0])}`)
   }
@@ -46,6 +49,7 @@ export function checkSequential(c: Network, rules: Rules) {
     run(controls[0])
     const [data, lock] = state().every(Boolean) ? controls : [controls[1], controls[0]]
     c.reset()
+    replay?.reset()
     run()
     for (let cycle = 0; cycle < 2; cycle++) {
       for (const [input, expected, hold] of [

@@ -1439,9 +1439,17 @@ body:not(.exploring) #overview,
 #ai #interview button { margin: 2px; padding: 6px 9px; height: auto; width: auto; font-size: 12px; }
 #ai #interview button[aria-pressed=true] { background: #176956; color: white; }
 #interview input { width: 100%; padding: 8px; border: 1px solid #87959c66; border-radius: 8px; margin-top: 6px; }
-#circuit { position: fixed; z-index: 9; left: 16px; bottom: 80px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; background: #162629ee; color: white; border-radius: 16px; font-size: 12px; max-width: min(580px, 90vw); max-height: 25vh; overflow: auto; }
+#circuit { position: fixed; z-index: 9; left: 16px; bottom: calc(var(--dock) + 28px); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; background: #162629ee; color: white; border-radius: 16px; font-size: 12px; max-width: min(580px, 90vw); max-height: 25vh; overflow: auto; }
 #circuit button { padding: 8px; border-radius: 9px; background: #32494b; color: white; text-transform: capitalize; }
+body:not(.exploring):has(#ai:not([hidden])) #circuit { left: 380px; max-width: calc(100vw - 410px); }
+@media (max-width: 850px) { body:not(.exploring):has(#ai:not([hidden])) #circuit { display: none; } }
+body:has(#angles:not([hidden])) #circuit { visibility: hidden; }
 #circuit button:hover { background: #186854; }
+#circuit button[aria-pressed=true] { background: #b63e2c; box-shadow: inset 0 0 0 1px #ffaf89; }
+#circuit .signal { color: #ffbfa8; font-variant-numeric: tabular-nums; }
+#circuit .signal:empty { display: none; }
+@media (pointer: coarse) { #circuit button { min-height: 44px; } }
+#repair-cost { font-size: 12px; line-height: 1.45; color: inherit; opacity: .8; }
 
 #set-thumbnail, #export-model { color: var(--mint); background: light-dark(#193b4d12, #ffffff12); }
 #export-panel { width: min(480px,94vw); padding: 22px; max-height: 92dvh; overflow: auto; font-size: 13px; }

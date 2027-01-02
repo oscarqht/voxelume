@@ -1,0 +1,15 @@
+logic 290 Inputs: 2 · Outputs: 1 · truth table · 2 cycles
+lamp 316 Inputs: 1 · Outputs: 1 · 2 cycles
+door 289 Inputs: 1 · Outputs: 1 · 2 cycles · passage & reset
+piston 443 Inputs: 1 · Outputs: 2 · 2 cycles · passage & reset
+[32m[1m✓[22m[39m Running next.config.mjs took 7ms
+[browser] visual ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version) accelerated
+building []
+repairing []
+passed [ '0/1 activeDust · 0/15lever · Y1Reset circuit' ]
+Download unchanged after toggle: 316 bytes
+failed [ '1/1 activeDust · 15/15lever · Y1Reset circuit' ]
+Mock provider: failed edit left one accepted version.
+cancelled [ '1/1 activeDust · 15/15lever · Y1Reset circuit' ]
+continued [ '0/1 activeDust · 0/15lever · Y1Reset circuit' ]
+Mock provider: cancellation preserved bytes; explicit continue saved only the checked edit.

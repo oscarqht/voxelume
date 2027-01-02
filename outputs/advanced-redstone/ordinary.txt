@@ -1,0 +1,6 @@
+[32m[1m✓[22m[39m Running next.config.mjs took 8ms
+[browser] visual ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version) accelerated
+Production build: player, orientation, dimensions and Orbit restoration OK
+Offline: orbit, camera presets, zoom controls and sunset PNG export OK
+Walked off imported blocks onto the floor with shadows disabled
+Lighting controls, invalid file recovery, v2 import, sample reload, mobile layout and zero offline HTTP requests OK

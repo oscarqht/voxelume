@@ -1,9 +1,13 @@
+import { automationDesign } from './automation-design.ts'
+import { logicDesign } from './logic-design.ts'
+import { floors, liftDesign, liftRequest } from './lift-design.ts'
 import { concealedEntrance, cottage, switchboard } from './designs.ts'
 
 export const mechanical =
   /(?:button|lever).{0,24}(?:lamp|door|light)|(?:lamp|door|light).{0,24}(?:lever|button)|redstone|retract|piston|secret (entrance|door|passage)|(hidden|concealed) (entrance|door|basement|passage)|moving floor|switchable|controlled light|toggle (lamp|light)|pressure plate|lever.controlled/i
 export function questions(text: string, previous = '') {
   const result: { title: string; choices: string[]; reason: string }[] = []
+  if (liftRequest.test(text) || logicDesign(text) || automationDesign(text)) return result
   if (
     (!mechanical.test(text) &&
       !(
@@ -49,13 +53,32 @@ export function questions(text: string, previous = '') {
 }
 
 export function preset(text: string) {
+  const logic = automationDesign(text) ?? logicDesign(text)
+  if (logic) return logic
+  if (liftRequest.test(text)) {
+    // Bespoke architecture goes through the normal provider + module path.
+    if (/custom|hotel|building|tower|house|castle|apartment|mansion|station|museum|office|[建大]廈|酒店|建築|建筑|大楼|大樓|城堡|木屋|客製|定制|別墅|别墅|公寓|\d+\s*[×x]\s*\d+/i.test(text)) return
+    const frame = /copper|銅|铜/i.test(text) ? 'cut_copper' : /oak|橡木/i.test(text) ? 'oak_planks' : 'quartz_block'
+    return liftDesign(floors(text), frame)
+  }
   const request = text.replace(/\nHow should it activate\?: /, ' ')
   if (
-    /^(?:build |make )?(?:a )?(?:hidden|secret|concealed) (?:door|entrance|passage)(?: with a)? lever$/i.test(
+    /^(?:build |make )?(?:a )?(?:hidden|secret|concealed|piston) (?:door|entrance|passage)(?: with a)? lever$/i.test(
       request,
     )
   )
     return concealedEntrance()
+  if (/^(?:build |make )?(?:an? )?(?:automatic |redstone )?door with (?:a )?(?:pressure plate|lever|button)$/i.test(request)) {
+    const control = /plate/i.test(request) ? 'stone_pressure_plate' : /lever/i.test(request) ? 'lever[face=floor]' : 'stone_button[face=floor]'
+    const x = /plate/i.test(request) ? 3 : 2, z = x === 3 ? 4 : 3
+    return { size: [7, 5, 7], ops: [
+      ['fill', 'stone_bricks', 0, 0, 0, 6, 0, 6],
+      ['fill', 'oak_planks', 1, 1, 3, 5, 3, 3],
+      ['fill', 'air', 3, 1, 3, 3, 2, 3],
+      ['fill', 'oak_door[facing=north,hinge=left]', 3, 1, 3, 3, 1, 3],
+      ['fill', control, x, 1, z, x, 1, z],
+    ], summary: 'Automatic oak doorway' } as ReturnType<typeof switchboard>
+  }
   if (!mechanical.test(text) || /custom|pulse|timed|automatic|sensor|exposed/i.test(text)) return
   if (
     /castle|tower|modern|large|pool|garden|fireplace|chimney|secret door|ladder|bedroom|rooms|balcony|floating|medieval|timber frame|automatic|stone cottage|mansion/i.test(

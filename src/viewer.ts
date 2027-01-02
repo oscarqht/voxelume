@@ -280,7 +280,8 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   const direction = new T.Vector3()
   function aimed() {
     if (!doors || doors.busy || explore.mode !== 'walk' || explore.presenting || document.querySelector('dialog[open]')) return
-    return doors.target(explore.pos, explore.camera.getWorldDirection(direction))
+    const target = doors.target(explore.pos, explore.camera.getWorldDirection(direction))
+    if (target !== undefined && !panel?.wired.has(target)) return target
   }
   function interact() {
     const i = aimed()
@@ -311,7 +312,7 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     replaceMeshes(batches, ticking)
     bindDoors(batches)
   }
-  let clearCircuit: (() => void) | undefined
+  let panel: ReturnType<typeof circuitPanel> | undefined
   let gridWorld: World | undefined, draftWorld: World | undefined
   const ghost = ghostExterior(model, materials[2])
   let xray = false
@@ -619,22 +620,25 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     invalidate()
   })
   scene.add(creatures.group)
-  bindInventories(canvas, model, () => pass.camera, () => saved ? draftWorld : gridWorld)
+  bindInventories(canvas, model, () => pass.camera, () => saved ? draftWorld : panel?.inventoryWorld ?? gridWorld)
   const anchorRay = new T.Raycaster(), anchorCursor = new T.Vector2(), eyePoint = new T.Vector3()
-  const cancelAnchorTap = orbitDoubleTap(canvas, e => !!gridWorld && !saved && !capturing &&
-    controls.enabled && !explore.presenting && !creatures.active &&
-    !document.pointerLockElement && !document.querySelector('dialog[open]') &&
-    (e.pointerType === 'touch' ? controls.touches.ONE === T.TOUCH.ROTATE : controls.mouseButtons.LEFT === T.MOUSE.ROTATE), (x, y) => {
+  function pick(x: number, y: number) {
     const rect = canvas.getBoundingClientRect()
     anchorCursor.set(2 * (x - rect.left) / rect.width - 1, 1 - 2 * (y - rect.top) / rect.height)
     camera.updateMatrixWorld()
     model.updateWorldMatrix(true, true)
     anchorRay.setFromCamera(anchorCursor, camera)
-    const hit = anchorRay.intersectObjects(model.children.filter(child => child.visible && !child.userData.beam), false)
+    return anchorRay.intersectObjects(model.children.filter(child => child.visible && !child.userData.beam), false)
       .find(({ point }) => {
         const depth = -eyePoint.copy(point).applyMatrix4(camera.matrixWorldInverse).z
         return depth >= camera.near && depth <= camera.far
       })
+  }
+  const cancelAnchorTap = orbitDoubleTap(canvas, e => !!gridWorld && !saved && !capturing &&
+    controls.enabled && !explore.presenting && !creatures.active &&
+    !document.pointerLockElement && !document.querySelector('dialog[open]') &&
+    (e.pointerType === 'touch' ? controls.touches.ONE === T.TOUCH.ROTATE : controls.mouseButtons.LEFT === T.MOUSE.ROTATE), (x, y) => {
+    const hit = pick(x, y)
     if (!hit) return
     // Finish any old gesture inertia before framing the new pivot.
     controls.enableDamping = false
@@ -651,6 +655,15 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     controls.maxDistance = Math.max(controls.maxDistance, distance)
     controls.update(0)
     invalidate()
+  }, (x, y) => {
+    if (!panel?.press || !gridWorld || explore.mode !== 'orbit') return false
+    const hit = pick(x, y)
+    if (!hit?.face) return false
+    const { width, height, length } = gridWorld
+    const p = model.worldToLocal(hit.point).addScaledVector(hit.face.normal, -.0001)
+    p.add(new T.Vector3(width / 2, height / 2, length / 2)).floor()
+    if (p.x < 0 || p.x >= width || p.y < 0 || p.y >= height || p.z < 0 || p.z >= length) return false
+    return panel.press(p.x + width * (p.z + length * p.y))
   })
   function clearStage() {
     if (saved) return
@@ -729,16 +742,18 @@ export function viewer(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     gridWorld = grid
     simulation = simulate(grid)
     nextTick = performance.now() + 250
-    const live = simulation?.world ?? grid
+    // The export source must never acquire simulated palette entries or piston positions.
+    const interactive = grid.palette.some(s => /^(lever|\w+_button|\w+_pressure_plate)(?:\[|$)/.test(s))
+    const live = simulation?.world ?? (interactive ? { ...grid, ids: grid.ids.slice(), palette: grid.palette.slice() } : grid)
     leaves?.dispose()
     hasWind = world.batches.some(batch => batch.wind)
     leaves = fallingLeaves(live)
     leafTime = 0
     foliage.visible = true
     if (leaves) foliage.add(leaves.mesh)
-    clearCircuit?.()
-    clearCircuit = circuitPanel(live, next => { remesh(mesh(next)); invalidate() },
-      () => !!saved, () => explore.mode === 'orbit' ? undefined : explore.pos)
+    panel?.dispose()
+    panel = circuitPanel(live, next => { remesh(mesh(next)); invalidate() },
+      () => !!saved || capturing || !!document.querySelector('dialog[open]'), () => explore.mode === 'walk' ? explore.pos : undefined)
     explore.load(live, center, size)
     doors = hinges(live, explore.overrides)
     bindDoors(world.batches)

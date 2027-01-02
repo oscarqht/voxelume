@@ -1,0 +1,5 @@
+lamp.schem: 316 bytes, 9×4×5 · Inputs: 1 · Outputs: 1 · 2 cycles · source unchanged
+logic.schem: 290 bytes, 9×4×5 · Inputs: 2 · Outputs: 1 · truth table · 2 cycles · source unchanged
+door.schem: 289 bytes, 7×5×7 · Inputs: 1 · Outputs: 1 · 2 cycles · passage & reset · source unchanged
+piston.schem: 443 bytes, 9×4×5 · Inputs: 1 · Outputs: 2 · 2 cycles · passage & reset · source unchanged
+deck.schem: 967 bytes, 14×12×14 · Inputs: 2 · Outputs: 12 · 2 cycles · source unchanged

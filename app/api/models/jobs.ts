@@ -1,6 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { setTimeout as pause } from 'node:timers/promises'
-import { blockState, validOperation, compileGenerated, consumePlan, generate, type Plan, type PlanRequest, type Turn } from '../../../src/generation.ts'
+import { repairCircuit, repairLimit } from '../../../src/circuit-repair.ts'
+import { contract } from '../../../src/circuit-check.ts'
+import { prompt, blockState, validOperation, compileGenerated, consumePlan, generate, type Plan, type PlanRequest, type Turn } from '../../../src/generation.ts'
 import { importedPlan, providerContext } from '../../../src/generation-input.ts'
 import { preset } from '../../../src/interview.ts'
 import { capacity } from '../../../src/capacity.ts'
@@ -274,14 +276,41 @@ async function runJob(model: string, job: Row, controller: AbortController, prov
     draft(candidate)
     const summary = (candidate as Plan & {summary?: unknown})?.summary
     update({ characters: 0, stage: 'Building schematic', detail: 'Checking dimensions and placing blocks…', text: typeof summary === 'string' ? summary.slice(0, 300) : undefined })
-    const result = await compileGenerated(candidate, base, replace, signal, update, requestPlan)
+    // Keep the contract outside the provider response, including across resumed edits.
+    const intent = [base?.circuitIntent, input.text].filter(Boolean).join('\n')
+    const rules = contract(intent)
+    let fixes = 0
+    const result = await repairCircuit(candidate, base, signal, async (plan, requirePiston) => {
+      if (rules.required || fixes) {
+        update({ characters: 0, stage: `Testing circuit · ${fixes}/${repairLimit} repairs`,
+          detail: rules.sorter && rules.vault ? 'Testing passage, separate levers and two mixed batches…' : rules.sorter ? 'Checking mixed batches, filters, overflow and stock counts…' : rules.vault ? 'Testing all nine blocks, three Walk lanes and two resets…' : rules.elevator ? `Testing ${rules.elevator} floors, Walk rides, door locks and return…` : rules.passage ? 'Checking trigger, collision, passage and reset…' : 'Checking inputs, timing, outputs and reset…' })
+        await pause(0, undefined, { signal })
+      }
+      return compileGenerated(plan, base, replace, signal, update, requestPlan, intent, requirePiston)
+    }, async (instruction, stage, reason) => {
+      fixes++
+      update({ characters: 0, stage, detail: reason })
+      const context = JSON.stringify({ request: intent, checks: rules, current: base && { size: base.size, ops: base.ops, inventories: rules.sorter ? base.inventories : undefined } })
+      if (context.length + instruction.length > 2 ** 20) throw Error(`Circuit repair context too large. ${reason}`)
+      const corrected = await requestPlan([
+        { role: 'system', content: prompt },
+        { role: 'user', content: [{ type: 'text', text: `${context}\n${instruction}` }] },
+      ], signal, info => update({ ...info, stage }), draft)
+      signal.throwIfAborted()
+      if (!Array.isArray(corrected?.ops) || !Array.isArray(corrected.size)) throw Error(`Invalid repair response. ${reason}`)
+      candidate = corrected
+      storeCandidate(corrected)
+      draft(corrected, true)
+      return corrected
+    })
+    const passed = result.report ? `Circuit passed · ${result.report} · ${fixes} repair${fixes === 1 ? '' : 's'}` : ''
     // Store the validated delta, including support fixes, before thumbnail or save can fail.
     const validated = { ...candidate, ops: result.plan.ops.slice(base?.ops.length ?? 0) }
     draft(validated)
     storeCandidate(validated)
     if (base?.requirements && result.plan.requirements === base.requirements)
       result.plan.requirements = [base.requirements, input.text].filter(Boolean).join('\n').slice(-4000)
-    update({ characters: 0, stage: 'Saving to shared library', detail: 'Preparing the saved version and thumbnail…' })
+    update({ characters: 0, stage: 'Saving to shared library', detail: passed || 'Preparing the saved version and thumbnail…' })
     const file = new Uint8Array(await result.file.arrayBuffer())
     const image = await modelThumbnail(result.file)
     owned(db => {
@@ -297,7 +326,7 @@ async function runJob(model: string, job: Row, controller: AbortController, prov
       db.prepare('INSERT INTO turns VALUES(?,?)').run(model, JSON.stringify({ ...input, reply: result.reply }))
       db.prepare('UPDATE models SET active=?,updated=?,rev=rev+1 WHERE id=?').run(job.id, now, model)
       db.prepare(`UPDATE model_jobs SET status='completed',message=?,seq=seq+1,input=NULL,text='',preview=NULL,
-        candidate=NULL,checkpoint=NULL,choices=NULL WHERE id=?`).run('Saved to shared library.', job.id)
+        candidate=NULL,checkpoint=NULL,choices=NULL WHERE id=?`).run(passed || 'Saved to shared library.', job.id)
     })
   } catch (error) {
     transaction(db => {

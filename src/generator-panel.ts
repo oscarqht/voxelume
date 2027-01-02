@@ -278,6 +278,9 @@ export function bindGenerator(
       updateCoverButton()
     }
   }
+  const cost = el('repair-cost')
+  const showCost = () => { cost.hidden = !/redstone|lever|piston|pressure plate|button|automatic door|item[ -]sort|sorting warehouse|分[類类]|紅石|拉桿|活塞|壓力板|自動門|按鈕/i.test(prompt.value) && !plan?.circuitIntent }
+  prompt.addEventListener('input', showCost)
   const card = el('build-progress'), stage = el('build-stage'), detail = el('build-detail')
   const wait = el('build-wait'), elapsed = el('elapsed'), reply = el('build-reply')
   const discardButton = el<HTMLButtonElement>('job-discard')
@@ -486,7 +489,8 @@ export function bindGenerator(
               restoreSaved()
               previewSeq = job.previewSeq
             }
-            if (compatible && job.preview && (current?.id !== job.id || previewSeq !== job.previewSeq)) {
+            const circuitJob = /circuit/i.test(`${job?.message} ${job?.activity?.stage}`) || !!plan?.circuitIntent
+            if (compatible && (!circuitJob || jobActive(job.status)) && job.preview && (current?.id !== job.id || previewSeq !== job.previewSeq)) {
               hideDraft()
               if (!live) {
                 live = livePreview(plan, signal)
@@ -506,11 +510,13 @@ export function bindGenerator(
                 }
                 live?.commit()
                 live = undefined
-                if (saved === job.id) note.textContent = `Saved to shared library · ${model.name}`
+                if (saved === job.id) note.textContent = `Saved to shared library · ${model.name}` + (job.message?.startsWith('Circuit passed') ? ` · ${job.message}` : '')
                 references = []
                 attachments()
                 prompt.value = ''
               } else if (job) {
+                if (circuitJob) restoreSaved()
+                retryButton.textContent = circuitJob ? 'Continue repair' : 'Retry build'
                 feedback.textContent = job.message ?? 'Generation did not finish.'
                 discardButton.hidden = staleModel
                 retryButton.hidden = !compatible
@@ -531,6 +537,7 @@ export function bindGenerator(
             cancel.hidden = job.status === 'cancelling'
             recovery.hidden = true
             if (job.text) prompt.value = job.text
+            showCost()
             const info = job.activity
             stage.textContent = job.status === 'replacement' ? 'Choose a replacement' :
               job.status === 'cancelling' ? 'Cancelling…' : info?.stage ?? 'Generating'

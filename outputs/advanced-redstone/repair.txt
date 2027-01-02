@@ -1,0 +1,26 @@
+▶ Durable model jobs exercise the real transport, validation and SQLite save
+  ✔ detaches, replays the latest snapshot only, and saves one version without a viewer (1128.146042ms)
+  ✔ explicit cancel closes the provider and never adds a version (167.751917ms)
+  ✔ failure and revision conflict preserve the last saved version and turn (428.65575ms)
+  ✔ validation failure keeps usable geometry without saving an invalid operation (104.84175ms)
+  ✔ automatic replacement survives a failed save without requesting geometry again (246.83425ms)
+  ✔ persisted replacement accepts only the current choice and does not regenerate (411.7835ms)
+  ✔ a run retains its provider; explicit retry resumes with current settings (260.380917ms)
+  ✔ expired worker is actionable, and only explicit retry starts another job (249.920125ms)
+  ✔ shares only the derived plan on explicit submission and retry (342.05625ms)
+  ✔ an unsupported import stays view-only without contacting the provider (95.078625ms)
+  ✔ staged SSE rolls back either page, reconnects mid-page and saves only checked geometry (3130.581709ms)
+  ✔ oversized arch streams new visible blocks beyond both 2048 and the bounded window (2190.874958ms)
+Mock AI rejected: ["Disconnected control or insufficient signal strength at (0, 1, 2). Outputs: (4, 1, 2)redstone_lamp[lit=false]. Dust: (1, 1, 2)=15"] → Circuit passed · Inputs: 1 · Outputs: 1 · 2 cycles · 1 repair
+Could not validate the circuit after 2 automatic repairs. No progress. Disconnected control or insufficient signal strength at (0, 1, 2). Outputs: (4, 1, 2)redstone_lamp[lit=false]. Dust: (1, 1, 2)=15 Edit the request or retry. No revision was saved. Active version unchanged.
+Cancelled: 1 accepted version. Continued: Circuit passed · Inputs: 1 · Outputs: 1 · 2 cycles · 1 repair → 2 accepted versions.
+  ✔ mock AI: diagnose, repair, reject regression, cancel and continue without publishing bad versions (421.299459ms)
+✔ Durable model jobs exercise the real transport, validation and SQLite save (9188.101792ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9401.874833

@@ -124,6 +124,7 @@ export async function stages(
     requirements: [previous?.requirements, text, design, ...sections].filter(Boolean).join('\n'),
   }
   function append(part: Page) {
+    if (part.elevatorOrigin !== undefined) plan.elevatorOrigin = part.elevatorOrigin
     for (const op of part.ops) plan.ops.push(op)
     if (part.moves) plan.moves = (plan.moves ?? []).concat(part.moves)
     if (part.entities) plan.entities = (plan.entities ?? []).concat(part.entities)

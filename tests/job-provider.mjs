@@ -22,7 +22,8 @@ export async function fixtureProvider(beforeResponse) {
     const size = text.includes('oversized arch') ? [256, 256, 256] : [13, 10, 5]
     const call = { text, instruction, path: req.url, auth: req.headers.authorization }
     calls.push(call)
-    if (beforeResponse) await beforeResponse(call)
+    const response = await beforeResponse?.(call)
+    if (response !== undefined) return sendJSON(response)
     if (instruction.startsWith('Choose a replacement')) {
       const { block, allowed } = JSON.parse(text)
       if (block === 'weathered_trim' && allowed.includes('copper_block')) return sendJSON({ block: 'copper_block' })

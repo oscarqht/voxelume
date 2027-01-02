@@ -1,0 +1,20 @@
+deck 967 Inputs: 2 · Outputs: 12 · 2 cycles
+logic 290 Inputs: 2 · Outputs: 1 · truth table · 2 cycles
+lamp 316 Inputs: 1 · Outputs: 1 · 2 cycles
+door 289 Inputs: 1 · Outputs: 1 · 2 cycles · passage & reset
+piston 443 Inputs: 1 · Outputs: 2 · 2 cycles · passage & reset
+[32m[1m✓[22m[39m Running next.config.mjs took 7ms
+[browser] visual ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version) accelerated
+plain-viewer []
+cutaway [
+  '12/12 activeDust · 15/15button · Y5button · Y3Show belowReset circuit'
+]
+basement [ '0/12 activeDust · 0/15button · Y5button · Y3Show allReset circuit' ]
+landing [ '0/12 activeDust · 0/15button · Y5button · Y3CutawayReset circuit' ]
+cellar [ '0/12 activeDust · 0/15button · Y5button · Y3CutawayReset circuit' ]
+basement-e [
+  '12/12 activeDust · 15/15button · Y5button · Y3CutawayReset circuit'
+]
+deck-reset [
+  '12/12 activeDust · 15/15button · Y5button · Y3CutawayReset circuit'
+]

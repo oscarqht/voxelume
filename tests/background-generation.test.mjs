@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import sharp from 'sharp'
 import { GET, POST } from '../app/api/models/job/route.ts'
 import { GET as modelGet, POST as modelPost } from '../app/api/models/route.ts'
+import { switchboard } from '../src/designs.ts'
 import { compile } from '../src/generation.ts'
 import { decode } from '../src/schematic.ts'
 import { lines } from '../src/plan-stream.ts'
@@ -32,7 +33,9 @@ test('Durable model jobs exercise the real transport, validation and SQLite save
   const dir = process.env.VOXELUME_BUILD_DIR = await mkdtemp(join(tmpdir(), 'voxelume-jobs-'))
   let releaseOutline
   const outlineGate = new Promise(resolve => { releaseOutline = resolve })
+  let circuitReply
   const fixture = await fixtureProvider(call => {
+    if (circuitReply) return circuitReply(call)
     if (call.text.includes('multi-stage') && call.instruction.startsWith('Plan a Minecraft')) return outlineGate
   })
   t.after(async () => { await fixture.close(); await rm(dir, { recursive: true }) })
@@ -323,5 +326,84 @@ test('Durable model jobs exercise the real transport, validation and SQLite save
     await post(POST, { action: 'cancel', id, job: job.id })
     await status(id, 'cancelled')
     assert.equal((await build(id)).versions.length, 0)
+  })
+  await t.test('mock AI: repair a custom vault and warehouse, preserve both on failed refinements', async () => {
+    for (const [text, key, block, result] of [
+      ['Custom 3×3 seamless piston door', 'vaultOrigin', ['fill','obsidian',4,5,9,4,5,9], /3 lanes walked/],
+      ['Custom automatic item sorting warehouse', 'sorterOrigin', ['fill','air',6,4,4,6,4,4], /stock conserved/],
+    ]) {
+      const id = await model(), size = [15,8,15]
+      const bay = { size, [key]: [0,0,0], ops: [['fill','stone',14,0,0,14,0,0]] }
+      circuitReply = call => call.text.includes('Validation failures') ? bay : { ...bay, ops: [...bay.ops,block] }
+      try {
+        await begin(id,text)
+        const saved = await status(id,'completed')
+        assert.match(saved.message, result)
+        assert.match(saved.message, /1 repair/)
+        circuitReply = () => ({size, ops:[block]})
+        await begin(id,'Change the wall',2)
+        assert.match((await status(id,'failed')).message, /No progress/)
+        if (key === 'sorterOrigin') assert.match(fixture.calls.at(-1).text, /Filter key/)
+        assert.equal((await state(id)).active,saved.id)
+        assert.equal((await build(id)).versions.length,1)
+      } finally { circuitReply = undefined }
+    }
+  })
+
+  await t.test('mock AI: repair an obstructed elevator and protect the working ride on a failed edit', async () => {
+    const id = await model(), size = [21, 16, 17]
+    const blocked = ['fill','obsidian',9,9,10,9,9,10]
+    const bay = { size, elevatorOrigin: [0,0,0], ops: [['fill','stone',20,0,0,20,0,0]] }
+    circuitReply = call => call.text.includes('Validation failures') ? bay : { ...bay, ops: [...bay.ops,blocked] }
+    try {
+      await begin(id, 'Custom three-floor passenger elevator with automatic doors')
+      const saved = await status(id, 'completed')
+      assert.match(saved.message, /Circuit passed.*6 Walk rides.*1 repair/)
+      assert.match(fixture.calls.at(-1).text, /Lift blocked by obsidian/)
+      circuitReply = () => ({ size, ops: [blocked] })
+      await begin(id, 'Update the lobby', 2)
+      assert.match((await status(id, 'failed')).message, /No progress.*Lift blocked/)
+      assert.equal((await state(id)).active, saved.id)
+      assert.equal((await build(id)).versions.length, 1)
+    } finally { circuitReply = undefined }
+  })
+
+  await t.test('mock AI: diagnose, repair, reject regression, cancel and continue without publishing bad versions', async () => {
+    const id = await model(), good = switchboard(false), broken = structuredClone(good)
+    broken.ops.push(['fill', 'air', 2,1,2, 2,1,2])
+    const start = fixture.calls.length
+    circuitReply = call => call.text.includes('Validation failures') ? good : broken
+    try {
+      await begin(id, 'Custom lever and redstone lamp, delay 2 ticks')
+      const saved = await status(id, 'completed')
+      assert.match(saved.message, /Circuit passed.*1 repairs?/)
+      assert.equal(fixture.calls.length - start, 2)
+      const diagnosis = fixture.calls.at(-1).text.split('Validation failures in order: ')[1].split('\n')[0]
+      assert.match(diagnosis, /Disconnected.*Dust/)
+      console.log('Mock AI rejected:',diagnosis,'→',saved.message)
+      const edit = { size: good.size, ops: [broken.ops.at(-1)] }
+      circuitReply = () => edit
+      await begin(id, 'Change the base to granite', 2)
+      const stopped = await status(id, 'failed')
+      assert.match(stopped.message, /after 2 automatic repairs.*No progress/)
+      assert.equal((await state(id)).active, saved.id)
+      assert.equal((await build(id)).versions.length, 1)
+      console.log(stopped.message, 'Active version unchanged.')
+      let release
+      circuitReply = () => new Promise(resolve => { release = resolve })
+      const pending = await post(POST,{action:'retry',id,rev:2,job:stopped.id},202)
+      await until(() => !!release)
+      await post(POST,{action:'cancel',id,job:pending.id})
+      release(edit)
+      await status(id, 'cancelled')
+      assert.equal((await state(id)).active,saved.id)
+      assert.equal((await build(id)).versions.length, 1)
+      circuitReply = () => ({size:good.size,ops:[['fill','granite',0,0,0,8,0,4]]})
+      await post(POST,{action:'retry',id,rev:2,job:pending.id},202)
+      const resumed = await status(id,'completed')
+      assert.match(resumed.message,/Circuit passed/)
+      assert.equal((await build(id)).versions.length, 2)
+      console.log('Cancelled: 1 accepted version. Continued:',resumed.message,'→ 2 accepted versions.')
+    } finally { circuitReply = undefined }
   })
 })

@@ -33,11 +33,11 @@ test('repairs an invalid draft, rejecting a lamp substituted for the pistons', a
     else assert.match(text, /removed the piston/)
     return switchboard(calls.length === 2)
   })
-  assert.deepEqual(calls, ['Repairing circuit · 1 of 2', 'Repairing circuit · 2 of 2'])
+  assert.deepEqual(calls, ['Repairing circuit · 1 of 8', 'Repairing circuit · 2 of 8'])
   assert.ok(result.file.size > 0)
 })
 
-test('stops after two bad repairs, without retrying provider or cancellation errors', async () => {
+test('stops after two identical bad repairs, without retrying provider or cancellation errors', async () => {
   const controller = new AbortController()
   const run = retry => repairCircuit(blocked, undefined, controller.signal, assemble, retry)
   let calls = 0

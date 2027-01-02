@@ -1,3 +1,5 @@
+import { vault, warehouse, translateOps, sorterRequest, vaultRequest } from './automation-design.ts'
+import { floors, liftDesign } from './lift-design.ts'
 import { importContext, restore, mergeActors, type ActorEdit } from './preservation.ts'
 import { stages, context, type Checkpoint } from './sections.ts'
 import { capacity } from './capacity.ts'
@@ -7,7 +9,8 @@ import { pairChests } from './chests.ts'
 import { registry } from './java-registry.ts'
 import { entityKind, settings, tags, type Settings } from './entities.ts'
 import { inventories, type Inventory } from './inventories.ts'
-import { circuit, CircuitError } from './circuit.ts'
+import { checkCircuit, contract } from './circuit-check.ts'
+import { CircuitError } from './circuit.ts'
 import { lines, type Activity } from './plan-stream.ts'
 import { Int16, Int32, write } from 'nbtify'
 
@@ -43,7 +46,7 @@ export function blockState(input: string) {
   return fields.length ? `${name}[${fields.join(',')}]` : name
 }
 
-const prompt = `Create a Minecraft Java WorldEdit schematic of the requested subject from text, reference images or videos. Build the subject itself, not a building themed after it, unless requested.
+export const prompt = `Create a Minecraft Java WorldEdit schematic of the requested subject from text, reference images or videos. Build the subject itself, not a building themed after it, unless requested.
 Any subject and scale are welcome: tiny props, characters, creatures, sculptures, vehicles, trees, terrain, buildings, or entire scenes. These are examples, not a list of restrictions.
 Match the requested dimensions and proportions. If no size is given, choose a scale that captures the defining features without unnecessary bulk or empty space. Keep miniatures simple and recognizable. For large builds, establish the main forms with broad fills, then layer in details. If the request exceeds the limits below, scale it down proportionally and note the change in the summary.
 Default to a full 3D form with a recognizable silhouette, colors and details from multiple angles. Infer unseen sides from the references and description. Honor flat designs such as pixel art or signs when requested. Add walkable interiors, entrances, stairs, lighting and headroom only where appropriate to the subject and scale. Do not add an unrelated base or backdrop.
@@ -56,7 +59,10 @@ For furnished interiors use real crafting_table, chest, barrel, furnace, blast_f
 Trapped chests pair only with trapped chests. Shulker boxes hold slots 0–26, never other shulkers. Ender chests are personal; never stock them.
 Carve two clear cells for each door and bed. Place only the lower door (oak_door[facing=south,hinge=left]) or bed foot (red_bed[facing=north], head extends toward -Z). Use open=true for open doors, trapdoors or gates. Put ladders and wall torches facing away from solid backing. Place torches and lanterns on supports or use lantern[hanging=true] directly below a ceiling. Fence, pane, wall connections and stair corners are automatic; stair facing points uphill.
 For double doors, put two lower blocks of the same door type at the same Y, side by side perpendicular to their shared facing. Looking in that facing direction, give the left leaf hinge=left and the right leaf hinge=right, so the hinges are at the outer jambs. For north the right leaf is at +X from the left leaf; for east at +Z, south at -X, west at -Z. Set open for each leaf as requested.
-Use real Java 1.21.1 workstations and crops on suitable soil. Support rails from below; specify shape for junctions and slopes. Use redstone only when requested. For interactive previews connect floor-mounted lever, stone_button or stone_pressure_plate to redstone_lamp or piston via supported redstone_wire and repeaters. Other machinery exports for Minecraft, not simulation.
+For a 3×3 seamless piston door include vaultOrigin:[x,y,z] and reserve 14×8×15 empty blocks (width,height,depth); the lever-operated door faces +Z, local opening X6–8 Y3–5 Z9. For automatic item sorting include sorterOrigin:[x,y,z] and reserve 14×8×11 for a lever-locked intake, iron, gold and diamond filters plus overflow. For both, include both origins in non-overlapping bays with independent levers. They expand into ordinary blocks and inventories. Keep access clear; do not repeat origins on edits to installed mechanisms.
+For a functional passenger elevator (2-6 floors, default 3), include elevatorOrigin:[x,y,z] in the JSON alongside ordinary ops. Reserve an empty 20 wide × (4*floorCount+4) high × 17 deep bay there. The compiler inserts a two-way piston lift with wired calls, automatic door interlocks and deck, facing +Z. Relative to that origin F1 feet are at Y4, then every 4 blocks; connect landings at X9 Z16. Do not overwrite its controls, shaft or walkways. When editing an existing lift, preserve the expanded blocks and omit elevatorOrigin unless installing a new one.
+Use real Java 1.21.1 workstations and crops on suitable soil. Support rails from below; specify shape for junctions and slopes. Use redstone only when requested. For interactive previews connect floor-mounted lever, stone_button or stone_pressure_plate to redstone_lamp or piston via supported redstone_wire and repeaters. Use paired doors, torches, comparators (compare/subtract), observers or stepped dust where needed. Repeaters/comparators face the input, observers the watched cell. Dust loses one per step. One redstone tick is 100ms. Start doors closed; leave two clear approach cells before a pressure plate doorway and a clear landing beyond. Use two vertically stacked sticky pistons and solid payloads for hidden doors. All requested inputs, timings, passage and reset will be simulated.
+For XOR combine A−B and B−A subtract comparators with isolated outputs. For D latches use two initially off levers: data into a repeater, lock via a second repeater pointing into its side. For a button T flip-flop read a copper_bulb with a comparator into a lamp. For 2–4 bit binary counters use one stone button, one lamp per bit, and invert each comparator output through a block and wall torch into the next bulb (initially powered but unlit) for falling-edge carry. For a pulse extender route a one-tick observer pulse through a delayed repeater. Pulse width is distinct from propagation delay.
 Inventory slots: hopper 0–4, brewing_stand 0–2 one bottle/potion each, 3 ingredient, 4 blaze_powder, dispenser/dropper/crafter 0–8, chiseled_bookshelf 0–5 (one book per slot). written_book items require book:{title,author,pages:[plain strings]}.
 Optional top-level entities array: one object per configured cell, never raw NBT. Examples by block: sign {"pos":[1,2,3],"front":["Welcome"],"back":[],"color":"black","glowing":true,"waxed":false}, banner {"pos":[2,2,3],"patterns":[{"pattern":"cross","color":"white"}]}, lectern {"pos":[3,1,2],"book":{"title":"Guide","author":"Builder","pages":["Welcome"]},"page":0}. Also use pos plus furnace burnTime/cookTime/cookTimeTotal in ticks, brewing_stand fuel/brewTime, hopper cooldown, crafter disabledSlots:[0,1], spawner mob (e.g. zombie) and delay. Only send changed records; pos alone clears configuration.
 Use ONLY these exact block strings (Java properties allowed): floating_water floating_lava ${blocks.join(' ')}`
@@ -76,12 +82,17 @@ export function validOperation(op: Op, size: number[]) {
 }
 
 export interface Plan {
+  /** Provider input only; expanded into ops before saving. */
+  vaultOrigin?: number[]
+  sorterOrigin?: number[]
+  elevatorOrigin?: number[]
   preserved?: string
   pairedDoors?: true
   moves?: ActorEdit[]
   creatures?: Creature[]
   entities?: Settings[]
   inventories?: Inventory[]
+  circuitIntent?: string
   requirements?: string
   size: number[]
   ops: Op[]
@@ -102,9 +113,36 @@ export function compileGenerationPreview(raw: Plan, previous?: Plan) {
 // Generation alone can propose additions. Only the fully compiled candidate leaves this loop.
 export async function compileGenerated(raw: Plan, previous: Plan | undefined,
   replace: Parameters<typeof compile>[2], signal: AbortSignal, update: (info: Activity) => void, request: PlanRequest = requestPlan,
+  intent = '', requirePiston = false,
 ) {
   // Reversed corners still describe the same cuboid. Never clamp out-of-bounds
   // coordinates or modify a previous plan to make an invalid edit fit.
+  // Expand a requested bay into ordinary editable block operations once. Neither
+  // the exported schematic nor the simulator needs a plan or a hidden marker.
+  const keys: ('vaultOrigin' | 'sorterOrigin' | 'elevatorOrigin')[] = []
+  if (vaultRequest.test(intent)) keys.push('vaultOrigin')
+  if (sorterRequest.test(intent)) keys.push('sorterOrigin')
+  if (!keys.length && floors(intent)) keys.push('elevatorOrigin')
+  const bays: { origin: number[], size: number[] }[] = []
+  for (const key of keys) {
+    const origin = raw?.[key]
+    if (origin === undefined) continue
+    if (!Array.isArray(origin) || origin.length !== 3 || !origin.every(Number.isSafeInteger) || !Array.isArray(raw.ops))
+      throw new CircuitError(`Invalid ${key}: provide [x,y,z] within the build`)
+    const bay: Plan = key === 'vaultOrigin' ? vault() : key === 'sorterOrigin' ? warehouse() : liftDesign(floors(intent))
+    if (!Array.isArray(raw.size) || bay.size.some((n,i) => origin[i] < 0 || origin[i]+n > raw.size[i]))
+      throw new CircuitError(`${key === 'elevatorOrigin' ? 'Elevator' : key} bay needs ${bay.size.join('×')} blocks within the build`)
+    if (bays.some(b => origin.every((v,i) => v < b.origin[i]+b.size[i] && v+bay.size[i] > b.origin[i])))
+      throw new CircuitError(`Overlapping automation bays at ${origin}. Reserve separate spaces for the door and sorter.`)
+    bays.push({ origin, size:bay.size })
+    const moduleOps = translateOps(bay.ops, origin)
+    raw = { ...raw, ops: [...moduleOps, ...raw.ops] }
+    if (bay.inventories) {
+      const stock = bay.inventories.map(inv => ({ ...inv, pos: inv.pos.map((v,i) => v+origin[i]) }))
+      if (raw.inventories !== undefined && !Array.isArray(raw.inventories)) throw new CircuitError('Invalid sorter inventory list')
+      raw.inventories = [...stock, ...(raw.inventories ?? [])]
+    }
+  }
   let candidate = raw
   if (Array.isArray(raw?.ops) && Array.isArray(raw.size)) {
     const fixes = new Map<number, Op>()
@@ -130,7 +168,7 @@ export async function compileGenerated(raw: Plan, previous: Plan | undefined,
   for (let attempt = 1; ; attempt++) {
     signal.throwIfAborted()
     try {
-      return await assemblePlan(candidate, previous, choose, false, false, signal, true)
+      return await assemblePlan(candidate, previous, choose, requirePiston, false, signal, true, intent)
     } catch (error) {
       signal.throwIfAborted()
       if (!(error instanceof SupportError) || attempt > 3) throw error
@@ -176,7 +214,7 @@ export function recoverDraft(raw: Plan, previous?: Plan) {
 
 async function assemblePlan(raw: unknown, previous: Plan | undefined,
   replace: ((block: string, choices: readonly string[]) => Promise<string>) | undefined,
-  requirePiston: boolean, draft: boolean, signal?: AbortSignal, generated = false,
+  requirePiston: boolean, draft: boolean, signal?: AbortSignal, generated = false, circuitText?: string,
 ) {
   signal?.throwIfAborted()
   const invalid = Error(
@@ -294,21 +332,30 @@ async function assemblePlan(raw: unknown, previous: Plan | undefined,
   if (draft) {
     if (retained.length <= base.length) throw invalid
     plan.ops = retained
-  } else if (requirePiston || [...palette.keys()].some(s => /^(redstone_lamp|piston|sticky_piston)(\[|$)/.test(s))) {
-    const network = circuit({ width: w, length: d, ids: data.slice(), palette: [...palette.keys()] })
-    if (requirePiston && !network?.outputs.some(i => network.name(i).endsWith('piston')))
-      throw new CircuitError('Repair removed the piston mechanism. Restore functional pistons.')
-    if (network && (requirePiston || network.controls.length && network.outputs.length)) network.validate()
   }
   if (!ops.length) prior = data
   pairChests(data, palette, w, d)
   // Remember derived hinges for recompilation without rewriting the editable operations.
   const pairDoors = generated || (raw as Plan).pairedDoors === true || previous?.pairedDoors === true
   if (resolvePlacement(data, palette, w, d, draft, saved?.cells, pairDoors)) plan.pairedDoors = true
+  // Test the resolved grid (including generated door halves) without changing export data.
+  const request = previous?.circuitIntent && !circuitText?.startsWith(previous.circuitIntent)
+    ? [previous.circuitIntent, circuitText].filter(Boolean).join('\n')
+    : circuitText ?? previous?.circuitIntent ?? (!generated && typeof (raw as Plan).circuitIntent === 'string' ? (raw as Plan).circuitIntent! : '')
+  const rules = contract(request)
+  if (rules.required) plan.circuitIntent = request
   const names = [...palette.keys()].map(s => s.split('[')[0])
-  const stock = inventories(changes ?? [], size, i => names[data[i]],
-    previous?.inventories, i => prior ? names[prior[i]] : '')
+  let stock: Map<number, Inventory>
+  try {
+    stock = inventories(changes ?? [], size, i => names[data[i]],
+      previous?.inventories, i => prior ? names[prior[i]] : '')
+  } catch (error) {
+    if (!rules.sorter) throw error
+    throw new CircuitError(`Sorter inventory mismatch: ${String(error)}. Keep every stocked hopper and chest at its inventory position.`)
+  }
   if (stock.size) plan.inventories = [...stock.values()]
+  const report = !draft && (rules.required || requirePiston || [...palette.keys()].some(s => /^(redstone_lamp|piston|sticky_piston|lever|\w+_button|\w+_pressure_plate)(\[|$)/.test(s)))
+    ? checkCircuit({ width: w, length: d, ids: data, inventories: stock, palette: [...palette.keys()] }, rules, requirePiston) : undefined
   // Only the final cells own entities: later edits may have removed or moved them.
   const configs = settings(entities ?? [],previous?.entities ?? [],size,data,prior,names)
   if (configs.size) plan.entities = [...configs.values()]
@@ -398,7 +445,7 @@ async function assemblePlan(raw: unknown, previous: Plan | undefined,
     ? await streamBlocks(await write(root, { rootName: '' }), data, palette.size, batch, signal)
     : await write(root, { rootName: '', compression: 'gzip' })
   return {
-    plan,
+    plan, report,
     file: new File([bytes as BlobPart], draft ? 'Voxelume-unfinished.schem' : 'Voxelume.schem', { type: 'application/octet-stream' }),
     reply:
       typeof summary === 'string' && summary.trim()

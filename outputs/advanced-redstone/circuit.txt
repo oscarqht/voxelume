@@ -1,0 +1,36 @@
+✔ Sponge export → import → repeat functional checks: Automatic door with a pressure plate (20.494833ms)
+✔ Sponge export → import → repeat functional checks: Piston door with a lever (6.43725ms)
+✔ Sponge export → import → repeat functional checks: Redstone lamp with a lever (4.384792ms)
+✔ Sponge export → import → repeat functional checks: Door with a button (2.742375ms)
+✔ vertical dust climbs and descends, headroom blocks it, 16th dust runs out (3.808125ms)
+✔ analog subtract and compare preserve strength, observer pulses and resets (4.142458ms)
+✔ tests both controls and rejects wrong truth table, delay, order and decorative substitutes (4.101833ms)
+✔ refinement with a blocked exit cannot pass on power alone (1.828458ms)
+✔ eight distinct repair attempts after the first draft; abort after assembly prevents publishing (0.527584ms)
+✔ AND timing: each lever must be able to complete the chain on tick four (6.57875ms)
+✔ shifted copies of the same wiring fault stop early (0.251541ms)
+✔ OR chain rejects asymmetric delay and reversed order despite correct final outputs (5.795625ms)
+✔ AND doorway tests both choices of last lever and rejects blocked passage (9.511875ms)
+✔ distinguishes a blocked lane, build edge, and 13th block; allows exactly 12 (6.024208ms)
+✔ repairs an invalid draft, rejecting a lamp substituted for the pistons (8.556833ms)
+✔ stops after two identical bad repairs, without retrying provider or cancellation errors (1.891583ms)
+✔ unfinished drafts keep usable operations but cannot bypass completed circuit checks (1.976125ms)
+✔ interview: ordinary, specified, contextual and delegated requests (1.994709ms)
+✔ static builds have no circuit (12.129417ms)
+✔ 2×4 Sponge round trip: all cells retract, latch and return through alternating controls (44.161791ms)
+✔ 2×5 Sponge round trip: all cells retract, latch and return through alternating controls (34.905583ms)
+✔ 2×6 Sponge round trip: all cells retract, latch and return through alternating controls (35.104083ms)
+✔ same collision grid allows falling to the cellar and walking back up without jumping (10.391125ms)
+✔ delayed lever, button, pressure plate and two-high doorway (5.987334ms)
+✔ reject missing support, obstruction, disconnected dust, unsupported timing and states (1.387291ms)
+✔ recommended wall entrance opens both cells, and ordinary door and lamp route locally (2.237459ms)
+✔ refinement cannot obstruct a sliding deck or desynchronize the banks (8.177208ms)
+✔ custom torch inverter retains requirements on refinement (1.472875ms)
+ℹ tests 28
+ℹ suites 0
+ℹ pass 28
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 307.747833

@@ -75,7 +75,7 @@ const woods = /^(oak|dark_oak|pale_oak|birch|acacia|spruce|cherry|jungle|mangrov
 export function faceTexture(state: string, face: number) {
   const name = state.split('[')[0]
   if (/redstone_lamp|copper_bulb/.test(name)) return state.includes('lit=true') ? 'glowstone' : 'brown_terracotta'
-  if (name === 'redstone_wire') return state.includes('power=0') ? 'nether_bricks' : 'red_concrete'
+  if (name === 'redstone_wire') return /power=[1-9]/.test(state) ? 'red_concrete' : 'nether_bricks'
   if (/^(dispenser|dropper|observer|crafter|loom|smithing_table|cartography_table|fletching_table)$/.test(name)) {
     const front = state.match(/(?:facing|orientation)=([a-z]+)/)?.[1] ?? 'north'
     if (front === ['east','west','up','down','south','north'][face]) return name + '_front'
@@ -156,7 +156,10 @@ export const hinged = (state: string) => /_(door|trapdoor|fence_gate)(?:\[|$)/.t
 
 export function block(state: string) {
   const name = state.split('[')[0]
-  const group = /lit=true|power=[1-9]|powered=true/.test(state) && /lamp|bulb|wire|repeater|comparator|lever|button/.test(name) ? 3 : /glass/.test(name)
+  const glowing = /lamp|copper_bulb/.test(name)
+    ? state.includes('lit=true')
+    : /power=[1-9]|powered=true/.test(state) && /wire|repeater|comparator|lever|button|pressure_plate|observer/.test(name)
+  const group = glowing ? 3 : /glass/.test(name)
     ? 1
     : name === 'water'
       ? 2
@@ -214,7 +217,24 @@ export function block(state: string) {
     box(0,3,0,16,4,16,wood)
     box(0,4,0,16,9,16)
     if (head) box(1,9,1,15,10,6,{ name: 'white_wool', group: 0 })
-  } else if (/carpet|lily_pad|pressure_plate|redstone_wire/.test(name)) plate(0.063)
+  } else if (name.endsWith('_pressure_plate')) box(1,0,1,15,state.includes('powered=true') ? .5 : 1,15)
+  else if (name === 'redstone_wire') {
+    box(5,0,5,11,.5,11)
+    for (const [n, dir] of directions.entries()) {
+      if (state.includes(`${dir}=none`)) continue
+      box(6,0,0,10,.5,5,p,n)
+      if (state.includes(`${dir}=up`)) box(6,.5,0,10,16,.5,p,n)
+    }
+  } else if (name === 'piston_head') {
+    if (f === 'up' || f === 'down') {
+      const y = f === 'up' ? 12 : 0
+      box(0,y,0,16,y+4,16,wood)
+      box(6,y ? 0 : 4,6,10,y ? 12 : 16,10)
+    } else {
+      box(0,0,0,16,16,4,wood)
+      box(6,6,4,10,10,16)
+    }
+  } else if (/carpet|lily_pad/.test(name)) plate(0.063)
   else if (name === 'snow') plate(Number(state.match(/layers=(\d)/)?.[1] ?? 1) / 8)
   else if (name.endsWith('trapdoor') && !open) plate(3/16)
   else if (/door|vine/.test(name)) {
@@ -273,14 +293,21 @@ export function block(state: string) {
     box(7,0,7,9,8,9,wood)
     box(6.5,8,6.5,9.5,11,9.5)
   } else if (name === 'lever') {
-    plate(0.12)
-    thin(0.09, 0.12, state.includes('powered=true') ? 0.36 : 0.72)
+    const on = state.includes('powered=true')
+    if (state.includes('face=wall')) {
+      box(4,2,12,12,14,16)
+      box(6,on ? 3 : 9,4,10,on ? 7 : 13,12,wood)
+    } else {
+      const y = state.includes('face=ceiling') ? 13 : 0
+      box(3,y,2,13,y+3,14)
+      box(6,y ? 5 : 3,on ? 3 : 9,10,y ? 13 : 11,on ? 7 : 13,wood)
+    }
   } else if (/^(repeater|comparator)$/.test(name)) {
     plate(0.125)
     thin(0.09, 0.125, 0.38)
-  } else if (name.includes('button') && state.includes('face=floor')) thin(0.2, 0, 0.14)
-  else if (name.includes('button') && state.includes('face=ceiling')) thin(0.2, 0.86, 1)
-  else if (name.includes('button')) add(0.32, 0.36, 0, 0.68, 0.64, 0.14)
+  } else if (name.includes('button') && state.includes('face=floor')) thin(0.2, 0, state.includes('powered=true') ? .06 : .14)
+  else if (name.includes('button') && state.includes('face=ceiling')) thin(0.2, state.includes('powered=true') ? .94 : .86, 1)
+  else if (name.includes('button')) box(5,6,state.includes('powered=true') ? 15 : 14,11,10,16)
   else if (/tulip|poppy|daisy|allium|dandelion|orchid|cornflower|peony|rose_bush|sunflower/.test(name)) {
     add(0.45, 0, 0.45, 0.55, 0.7, 0.55, stem)
     add(0.2, 0.24, 0.44, 0.69, 0.38, 0.56, stem)

@@ -1,0 +1,33 @@
+[browser] visual ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version) accelerated
+dev-preview []
+npm run dev -- --port 3000 (localhost): Voxelume · Schematic viewer Voxelume
+Library
+AI Generate
+Export
+Import .schem
+Perspective
+Placement
+Render settings
+ENVIRONMENT
+12:00
+Daylight
+Cloud
+[32m[1m✓[22m[39m Running next.config.mjs took 15ms
+Production regression:
+plain-viewer []
+cutaway [
+  '12/12 activeDust · 15/15button · Y5button · Y3Show belowReset circuit'
+]
+basement [ '0/12 activeDust · 0/15button · Y5button · Y3Show allReset circuit' ]
+page.waitForFunction: Timeout 14000ms exceeded.
+    at wait (/Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-advanced-redstone-agent/[eval1]:2:1155)
+    at /Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-advanced-redstone-agent/[eval1]:3:959 {
+  log: [],
+  name: 'TimeoutError'
+}
+[31m[1m⨯[22m[39m uncaughtException:  page.waitForFunction: Timeout 14000ms exceeded.
+    at wait (/Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-advanced-redstone-agent/[eval1]:2:1155)
+    at /Users/tangqh/Downloads/projects/voxelume/.worktrees/bro-advanced-redstone-agent/[eval1]:3:959 {
+  log: [],
+  name: 'TimeoutError'
+}

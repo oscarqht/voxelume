@@ -1,0 +1,26 @@
+deck 967 Inputs: 2 · Outputs: 12 · 2 cycles
+logic 290 Inputs: 2 · Outputs: 1 · truth table · 2 cycles
+lamp 316 Inputs: 1 · Outputs: 1 · 2 cycles
+door 289 Inputs: 1 · Outputs: 1 · 2 cycles · passage & reset
+piston 443 Inputs: 1 · Outputs: 2 · 2 cycles · passage & reset
+[32m[1m✓[22m[39m Running next.config.mjs took 7ms
+[browser] full ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version) accelerated
+desktop-off [ '0/1 activeDust · 0/15lever · Y1Reset circuit' ]
+desktop-on [ '1/1 activeDust · 15/15lever · Y1Reset circuit' ]
+desktop-reset [ '0/1 activeDust · 0/15lever · Y1Reset circuit' ]
+door-closed [ '0/1 activepressure plate · Y1Reset circuit' ]
+door-open [ '1/1 activepressure plate · Y1Reset circuit' ]
+walk-through [ '0/1 activepressure plate · Y1Reset circuit' ]
+door-open-again [ '1/1 activepressure plate · Y1Reset circuit' ]
+walk-through-again [ '0/1 activepressure plate · Y1Reset circuit' ]
+door-reset [ '0/1 activepressure plate · Y1Reset circuit' ]
+piston-closed [ '2/2 activeDust · 15/15lever · Y1Reset circuit' ]
+piston-open [ '0/2 activeDust · 0/15lever · Y1Reset circuit' ]
+piston-reset [ '2/2 activeDust · 15/15lever · Y1Reset circuit' ]
+logic-one [ '0/1 activeDust · 15/15lever · Y1lever · Y1Reset circuit' ]
+logic-both [ '1/1 activeDust · 0/15lever · Y1lever · Y1Reset circuit' ]
+logic-released [ '0/1 activeDust · 15/15lever · Y1lever · Y1Reset circuit' ]
+[browser] visual ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version) accelerated
+touch-off [ '0/1 activeDust · 0/15lever · Y1Reset circuit' ]
+touch-on [ '1/1 activeDust · 15/15lever · Y1Reset circuit' ]
+touch-reset [ '0/1 activeDust · 0/15lever · Y1Reset circuit' ]

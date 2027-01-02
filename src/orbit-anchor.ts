@@ -43,7 +43,7 @@ export class AnchoredOrbitControls extends OrbitControls {
 }
 
 export function orbitDoubleTap(canvas: HTMLCanvasElement, allowed: (e: PointerEvent) => boolean,
-  select: (x: number, y: number) => void) {
+  select: (x: number, y: number) => void, activate?: (x: number, y: number) => boolean) {
   const doc = canvas.ownerDocument
   let start: PointerEvent | undefined, previous: PointerEvent | undefined
   const cancel = () => { start = previous = undefined }
@@ -66,6 +66,7 @@ export function orbitDoubleTap(canvas: HTMLCanvasElement, allowed: (e: PointerEv
       cancel()
       return
     }
+    if (activate?.(e.clientX, e.clientY)) return cancel()
     const touch = e.pointerType === 'touch'
     if (previous?.pointerType === e.pointerType && e.timeStamp - previous.timeStamp <= (touch ? 350 : 500) &&
         distance(e, previous) <= (touch ? 24 : 5)) {

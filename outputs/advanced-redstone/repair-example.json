@@ -1,0 +1,141 @@
+{
+  "provider": "Deterministic mock, real compile and scenario runner",
+  "request": "Custom lever and redstone lamp with a 4 tick delay",
+  "rejectedDraft": {
+    "size": [
+      9,
+      4,
+      5
+    ],
+    "ops": [
+      [
+        "fill",
+        "stone_bricks",
+        0,
+        0,
+        0,
+        8,
+        0,
+        4
+      ],
+      [
+        "fill",
+        "lever[face=floor,facing=east,powered=false]",
+        4,
+        1,
+        2,
+        4,
+        1,
+        2
+      ],
+      [
+        "fill",
+        "redstone_wire[east=side,west=side,north=none,south=none,power=0]",
+        5,
+        1,
+        2,
+        6,
+        1,
+        2
+      ],
+      [
+        "fill",
+        "repeater[facing=west,delay=4,locked=false,powered=false]",
+        7,
+        1,
+        2,
+        7,
+        1,
+        2
+      ],
+      [
+        "fill",
+        "redstone_lamp[lit=false]",
+        8,
+        1,
+        2,
+        8,
+        1,
+        2
+      ],
+      [
+        "fill",
+        "air",
+        6,
+        1,
+        2,
+        6,
+        1,
+        2
+      ]
+    ],
+    "summary": "Delayed switch lamp"
+  },
+  "attempts": [
+    {
+      "stage": "Repairing circuit · 1 of 8",
+      "detail": "Disconnected control or insufficient signal strength at (4, 1, 2). Outputs: (8, 1, 2)redstone_lamp[lit=false]. Dust: (5, 1, 2)=15"
+    }
+  ],
+  "acceptedDraft": {
+    "size": [
+      9,
+      4,
+      5
+    ],
+    "ops": [
+      [
+        "fill",
+        "stone_bricks",
+        0,
+        0,
+        0,
+        8,
+        0,
+        4
+      ],
+      [
+        "fill",
+        "lever[face=floor,facing=east,powered=false]",
+        4,
+        1,
+        2,
+        4,
+        1,
+        2
+      ],
+      [
+        "fill",
+        "redstone_wire[east=side,west=side,north=none,south=none,power=0]",
+        5,
+        1,
+        2,
+        6,
+        1,
+        2
+      ],
+      [
+        "fill",
+        "repeater[facing=west,delay=4,locked=false,powered=false]",
+        7,
+        1,
+        2,
+        7,
+        1,
+        2
+      ],
+      [
+        "fill",
+        "redstone_lamp[lit=false]",
+        8,
+        1,
+        2,
+        8,
+        1,
+        2
+      ]
+    ],
+    "summary": "Delayed switch lamp"
+  },
+  "report": "Inputs: 1 · Outputs: 1 · 2 cycles"
+}

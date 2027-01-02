@@ -17,7 +17,7 @@ function shapes(palette: string[]) {
     const name = state.split('[')[0]
     if (
       !id ||
-      /^(water|lava|grass|short_grass|tall_grass|fern|wheat|vine|poppy|allium|dandelion|cornflower|peony|sunflower|rose_bush|redstone_wire)$|tulip|daisy|orchid|torch|button|_rail$/.test(
+      /^(water|lava|grass|short_grass|tall_grass|fern|wheat|vine|poppy|allium|dandelion|cornflower|peony|sunflower|rose_bush|lever|redstone_wire)$|tulip|daisy|orchid|torch|button|_rail$/.test(
         name,
       )
     )
@@ -194,5 +194,5 @@ export function player(world: World, floorY = 0) {
       }
     }
   }
-  return { overrides, pos, place, reset, land, move, walk }
+  return { blocked: () => obstacle(pos.x, pos.y, pos.z) !== -Infinity, overrides, pos, place, reset, land, move, walk }
 }

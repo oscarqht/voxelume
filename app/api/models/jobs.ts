@@ -12,6 +12,7 @@ import { previewOps, type Checkpoint } from '../../../src/sections.ts'
 import { generateResponse } from '../generate/provider.ts'
 import type { ResolvedProvider } from '../generate/settings.ts'
 import { json, transaction } from './storage.ts'
+import { minecraft } from './minecraft.ts'
 import { modelThumbnail } from './job-thumbnail.ts'
 
 export interface BuildInput { text: string; references: string[] }
@@ -222,6 +223,13 @@ async function runJob(model: string, job: Row, controller: AbortController, prov
       // Validate only the latest snapshot per flush. JSON null explicitly clears
       // a rejected first page, while SQL NULL leaves the previous frame alone.
       pending = () => previewFor(plan) ?? (reset ? null : undefined)
+      // Progress events are throttled separately from streamed geometry. Keep
+      // single-plan counts in sync even when the next chunk has no progress event.
+      if (!reset && !state.outline && current.stage?.startsWith('Drafting ')) {
+        const block = plan.ops.at(-1)?.[1]
+        if (typeof block === 'string') current = { ...current, operations: plan.ops.length,
+          material: block.split('[', 1)[0].slice(0, 160).replaceAll('_', ' ') }
+      }
       flush(reset)
     }
     const checked = () => {
@@ -282,11 +290,19 @@ async function runJob(model: string, job: Row, controller: AbortController, prov
     let fixes = 0
     const result = await repairCircuit(candidate, base, signal, async (plan, requirePiston) => {
       if (rules.required || fixes) {
-        update({ characters: 0, stage: `Testing circuit · ${fixes}/${repairLimit} repairs`,
+        update({ characters: 0, stage: `Local circuit test · ${fixes}/${repairLimit} repairs`,
           detail: rules.sorter && rules.vault ? 'Testing passage, separate levers and two mixed batches…' : rules.sorter ? 'Checking mixed batches, filters, overflow and stock counts…' : rules.vault ? 'Testing all nine blocks, three Walk lanes and two resets…' : rules.elevator ? `Testing ${rules.elevator} floors, Walk rides, door locks and return…` : rules.passage ? 'Checking trigger, collision, passage and reset…' : 'Checking inputs, timing, outputs and reset…' })
         await pause(0, undefined, { signal })
       }
-      return compileGenerated(plan, base, replace, signal, update, requestPlan, intent, requirePiston)
+      const compiled = await compileGenerated(plan, base, replace, signal, update, requestPlan, intent, requirePiston)
+      if (compiled.report || rules.required) {
+        signal.throwIfAborted()
+        update({ characters: 0, stage: `Minecraft circuit test · ${fixes}/${repairLimit} repairs`,
+          detail: `Preview passed · ${compiled.report}. Replaying the exported schematic on Java 26.1 (up to 90 s)…` })
+        const verified = await minecraft.verify(compiled.file, rules, signal)
+        compiled.report = `${verified} · ${compiled.report}`
+      }
+      return compiled
     }, async (instruction, stage, reason) => {
       fixes++
       update({ characters: 0, stage, detail: reason })

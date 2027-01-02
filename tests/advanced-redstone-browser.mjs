@@ -45,7 +45,7 @@ async function exercise(mode) {
     ...(video ? { recordVideo:{dir:scratch,size:viewport} } : {})}})
   try {
     const page = await run.context.newPage(), errors = []
-    page.setDefaultTimeout(9000)
+    page.setDefaultTimeout(mode === 'agent' ? 100000 : 9000)
     page.on('pageerror',e=>{errors.push(e.message);console.error('Page error',e.message)})
     const shot = async name => { await page.screenshot({path:out+name+'.png'});console.log(name,await page.locator('#circuit').allTextContents()) }
     const wait = (selector,part) => page.waitForFunction(([s,t])=>document.querySelector(s)?.textContent.includes(t),[selector,part])
@@ -79,7 +79,8 @@ async function exercise(mode) {
         await page.fill('#prompt','Custom lever and redstone lamp with a 4 tick delay')
         await page.click('#send'); await page.waitForSelector('#build-progress:visible'); await sleep(300); await shot('building')
         await wait('#build-stage','Repairing circuit'); await shot('repairing')
-        await wait('#save-note','Circuit passed'); await shot('passed')
+        await wait('#build-stage','Minecraft circuit test'); await shot('server-check')
+        await wait('#save-note','Minecraft Java 26.1'); await shot('passed')
         const download = () => page.locator('#schem').evaluate(async link =>
           Array.from(new Uint8Array(await (await fetch(link.href)).arrayBuffer())))
         const bytes = await download()

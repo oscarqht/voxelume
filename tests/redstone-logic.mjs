@@ -12,3 +12,14 @@ export function delayedAnd() {
     ],
   }
 }
+
+// Java needs powered torch supports and a final dust segment pointing at the inverter.
+export function serverAnd() {
+  const corrected = delayedAnd()
+  for (const op of corrected.ops) {
+    if (op[1].startsWith('lever')) op[1] = 'lever[face=wall,facing=west]'
+    if (op[2] > 2) { op[2]++; op[5]++ }
+  }
+  corrected.ops.push(['fill','redstone_wire[east=side,west=side,north=none,south=none,power=0]',3,1,2,3,1,2])
+  return corrected
+}

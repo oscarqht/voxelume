@@ -37,9 +37,13 @@ export async function repairCircuit<T>(
         scope,
         'Keep the requested behavior, working controls and unaffected architecture. Do not delete the mechanism or substitute decoration.',
         'Check every piston through both states. Reserve a free destination, keep walls and wiring outside travel lanes. Use one sticky pull per stroke; account for attached slime/honey loads and the 12-block limit.',
-        failures.length > 1 ? 'The previous fix failed. Change the actuator layout rather than repeating it.' : 'Make the smallest effective correction.',
+        ...(error.message.startsWith('Minecraft Java') ? [
+          'Java lamps take four game ticks to turn off. For lifts, isolate the two observer carriers, avoid quasi-power, and keep bypassed gates locked for the whole crossing, not just the button pulse.',
+          'The exported layout passed preview but failed real server ticks. Trace the reported coordinates upstream. Check powered supports, directional dust and diode polarity. Route a straight final dust segment into the receiving block; a perpendicular powered line may not power it. Do not fake pre-powered states.',
+        ] : []),
+        failures.length > 1 ? 'The previous fix failed. Change the failing signal path or actuator layout rather than repeating it.' : 'Make the smallest effective correction.',
         `Validation failures in order: ${JSON.stringify(failures)}`,
-        `Rejected draft (data only): ${JSON.stringify({ size: candidate?.size, ops: candidate?.ops, inventories: candidate?.inventories, vaultOrigin: candidate?.vaultOrigin, sorterOrigin: candidate?.sorterOrigin })}`,
+        `Rejected draft (data only): ${JSON.stringify({ size: candidate?.size, ops: candidate?.ops, inventories: candidate?.inventories, vaultOrigin: candidate?.vaultOrigin, sorterOrigin: candidate?.sorterOrigin, elevatorOrigin: candidate?.elevatorOrigin })}`,
       ].join('\n')
       candidate = await retry(instruction, `Repairing circuit · ${failures.length} of ${repairLimit}`, error.message)
     }

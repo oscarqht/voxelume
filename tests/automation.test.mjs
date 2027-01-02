@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { compile, compileGenerated } from '../src/generation.ts'
 import { preset, questions } from '../src/interview.ts'
 import { circuit, CircuitError } from '../src/circuit.ts'
+import { checkSorter } from '../src/automation-check.ts'
 import { checkCircuit, contract } from '../src/circuit-check.ts'
 import { repairCircuit } from '../src/circuit-repair.ts'
 import { decode } from '../src/schematic.ts'
@@ -78,6 +79,38 @@ test('mixed stock pauses at intake, routes duplicate items and unlabelled sticks
   c.reset(); assert.equal(count(feed),5)
   assert.deepEqual(boxes.map(count),[0,0,0,0])
   assert.deepEqual((await decode(file)).inventories,original)
+})
+
+test('sorter checks triggers per batch and preserves individual filter slots', async () => {
+  const plan = preset(sorter)
+  plan.inventories.find(inv => inv.name === 'Intake').items = [{ id: 'gold_ingot', slot: 0, count: 1 }]
+  const { file } = await make(sorter, plan)
+  for (const [fault, reason] of [
+    ['missing', /Batch 2 comparator .*never reached strength 3/],
+    ['unexpected', /Batch 1 comparator .*unexpectedly reached strength 3/],
+    ['swapped', /Hopper .*slot 0: expected .*iron_ingot.*got .*stick/],
+  ]) {
+    const grid = await decode(file), layer = grid.width * grid.length
+    const c = circuit(grid), { press, signal, tick } = c
+    const iron = c.cargo.hoppers.find(i => c.cargo.stock.get(i).items[0]?.id === 'minecraft:iron_ingot' && c.cargo.count(i) === 45)
+    const gold = c.nodes.find(i => c.name(i) === 'comparator' && c.cargo.stock.get(i+c.direction(i)).items[0].id === 'minecraft:gold_ingot')
+    let presses = 0
+    c.press = input => { presses++; return press(input) }
+    c.signal = i => {
+      if (fault === 'missing' && presses === 3 && i === gold) return 2
+      if (fault === 'unexpected' && presses === 1 && i+c.direction(i) === iron && signal(gold) >= 3) return 3
+      return signal(i)
+    }
+    c.tick = () => {
+      const pending = tick()
+      if (fault === 'swapped' && presses === 1 && !pending) {
+        const [seed, filler] = c.cargo.stock.get(iron).items
+        seed.slot = 1; filler.slot = 0
+      }
+      return pending
+    }
+    assert.throws(() => checkSorter(c, layer), reason)
+  }
 })
 
 test('wrong routing, cut dust, broken comparator, depleted seed and full output fail acceptance',async()=>{
